@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xichun.ustbmanager.data.ByytClient
 import com.xichun.ustbmanager.data.ByytRepository
+import com.xichun.ustbmanager.data.CourseSnatchStore
 import com.xichun.ustbmanager.data.DashboardData
 import com.xichun.ustbmanager.data.SessionExpiredException
 import com.xichun.ustbmanager.data.SessionStore
@@ -93,6 +94,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        if (CourseSnatchStore(getApplication()).load()?.task?.status in setOf("scheduled", "running")) {
+            CourseSnatchService.stop(getApplication())
+        }
         viewModelScope.launch {
             try {
                 sessionStore.clearAllCookies()

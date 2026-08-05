@@ -67,6 +67,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 enum class ServiceDestination(val title: String) {
+    Exams("考试安排"),
     Notices("通知公告"),
     Calendar("校历"),
     Progress("学业进度"),
@@ -80,6 +81,7 @@ private data class ServiceItem(
 )
 
 private val serviceItems = listOf(
+    ServiceItem(ServiceDestination.Exams, "当前学期考试时间、地点和座位", Icons.AutoMirrored.Filled.List),
     ServiceItem(ServiceDestination.Notices, "教务处通知和系统公告", Icons.AutoMirrored.Filled.List),
     ServiceItem(ServiceDestination.Calendar, "按月查看教学周安排", Icons.Default.DateRange),
     ServiceItem(ServiceDestination.Progress, "培养方案、学分要求与学业警示", Icons.Default.Star),

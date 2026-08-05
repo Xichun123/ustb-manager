@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xichun.ustbmanager.ui.AcademicFeatureScreen
+import com.xichun.ustbmanager.ui.CourseSelectionScreen
 import com.xichun.ustbmanager.ui.ExamsScreen
 import com.xichun.ustbmanager.ui.GradesScreen
 import com.xichun.ustbmanager.ui.HomeScreen
@@ -74,7 +75,7 @@ private enum class MainTab(val title: String, val icon: ImageVector) {
     Home("首页", Icons.Default.Home),
     Schedule("课表", Icons.Default.DateRange),
     Grades("成绩", Icons.Default.Star),
-    Exams("考试", Icons.AutoMirrored.Filled.List),
+    Courses("选课", Icons.AutoMirrored.Filled.List),
     Services("服务", Icons.Default.Person),
 }
 
@@ -113,6 +114,7 @@ private fun AuthenticatedApp(
     onDismissError: () -> Unit,
     onLogout: () -> Unit,
     academicViewModel: AcademicViewModel = viewModel(),
+    courseSelectionViewModel: CourseSelectionViewModel = viewModel(),
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     var serviceDestination by remember { mutableStateOf<ServiceDestination?>(null) }
@@ -143,11 +145,21 @@ private fun AuthenticatedApp(
                         ServiceDestination.Calendar,
                         ServiceDestination.Progress,
                     )
+                    val courseTab = serviceDestination == null && selectedTab == MainTab.Courses
+                    val refreshing = when {
+                        academicDestination -> academicViewModel.state.refreshing
+                        courseTab -> courseSelectionViewModel.state.loading || courseSelectionViewModel.state.refreshing
+                        else -> state.loading
+                    }
                     IconButton(
-                        onClick = if (academicDestination) academicViewModel::refresh else onRefresh,
-                        enabled = if (academicDestination) !academicViewModel.state.refreshing else !state.loading,
+                        onClick = when {
+                            academicDestination -> academicViewModel::refresh
+                            courseTab -> courseSelectionViewModel::refresh
+                            else -> onRefresh
+                        },
+                        enabled = !refreshing,
                     ) {
-                        if (if (academicDestination) academicViewModel.state.refreshing else state.loading) {
+                        if (refreshing) {
                             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "刷新数据")
@@ -183,6 +195,7 @@ private fun AuthenticatedApp(
                 val destination = serviceDestination
                 if (destination != null) {
                     when (destination) {
+                        ServiceDestination.Exams -> ExamsScreen(data)
                         ServiceDestination.Profile -> ProfileScreen(data, onLogout)
                         else -> AcademicFeatureScreen(
                             destination = destination,
@@ -196,7 +209,7 @@ private fun AuthenticatedApp(
                         MainTab.Home -> HomeScreen(data) { selectedTab = MainTab.Schedule }
                         MainTab.Schedule -> ScheduleScreen(data)
                         MainTab.Grades -> GradesScreen(data)
-                        MainTab.Exams -> ExamsScreen(data)
+                        MainTab.Courses -> CourseSelectionScreen(courseSelectionViewModel, onLogout)
                         MainTab.Services -> ServicesScreen(data) { serviceDestination = it }
                     }
                 }

@@ -31,10 +31,16 @@ class ByytClient(
         path: String,
         fields: Map<String, String>,
         headers: Map<String, String> = emptyMap(),
+    ): Any? = postForm(path, fields.entries.map { it.key to it.value }, headers)
+
+    suspend fun postForm(
+        path: String,
+        fields: List<Pair<String, String>>,
+        headers: Map<String, String> = emptyMap(),
     ): Any? = request(
         method = "POST",
         path = path,
-        body = fields.entries.joinToString("&") { (key, value) ->
+        body = fields.joinToString("&") { (key, value) ->
             "${key.urlEncode()}=${value.urlEncode()}"
         }.toByteArray(),
         contentType = "application/x-www-form-urlencoded; charset=UTF-8",
