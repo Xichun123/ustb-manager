@@ -295,7 +295,7 @@ private fun ExamCard(exam: Exam) {
 }
 
 @Composable
-private fun EmptyCard(text: String) {
+internal fun EmptyCard(text: String) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Text(
             text,

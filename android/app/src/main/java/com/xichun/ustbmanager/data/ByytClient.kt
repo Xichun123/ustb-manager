@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -21,22 +22,35 @@ class ByytClient(
     suspend fun get(path: String, params: Map<String, String> = emptyMap()): Any? =
         request("GET", path, params = params)
 
-    suspend fun postEmpty(path: String): Any? = request("POST", path, body = ByteArray(0))
+    suspend fun postEmpty(
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+    ): Any? = request("POST", path, body = ByteArray(0), headers = headers)
 
-    suspend fun postForm(path: String, fields: Map<String, String>): Any? = request(
+    suspend fun postForm(
+        path: String,
+        fields: Map<String, String>,
+        headers: Map<String, String> = emptyMap(),
+    ): Any? = request(
         method = "POST",
         path = path,
         body = fields.entries.joinToString("&") { (key, value) ->
             "${key.urlEncode()}=${value.urlEncode()}"
         }.toByteArray(),
         contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+        headers = headers,
     )
 
-    suspend fun postJson(path: String, body: JSONObject): Any? = request(
+    suspend fun postJson(
+        path: String,
+        body: JSONObject,
+        headers: Map<String, String> = emptyMap(),
+    ): Any? = request(
         method = "POST",
         path = path,
         body = body.toString().toByteArray(),
         contentType = "application/json; charset=UTF-8",
+        headers = headers,
     )
 
     private suspend fun request(
@@ -45,6 +59,7 @@ class ByytClient(
         params: Map<String, String> = emptyMap(),
         body: ByteArray? = null,
         contentType: String? = null,
+        headers: Map<String, String> = emptyMap(),
     ): Any? = withContext(Dispatchers.IO) {
         val query = params.entries.joinToString("&") { (key, value) ->
             "${key.urlEncode()}=${value.urlEncode()}"
@@ -57,6 +72,7 @@ class ByytClient(
             readTimeout = 30_000
             setRequestProperty("Accept", "application/json, text/plain, */*")
             setRequestProperty("X-Requested-With", "XMLHttpRequest")
+            headers.forEach(::setRequestProperty)
             cookieManager.getCookie(BYYT_BASE_URL)?.takeIf { it.isNotBlank() }?.let {
                 setRequestProperty("Cookie", it)
             }
@@ -104,10 +120,8 @@ class ByytClient(
                 throw UpstreamException("学校系统返回了无法识别的页面")
             }
 
-            val parsed = when (text.trimStart().firstOrNull()) {
-                '{' -> JSONObject(text)
-                '[' -> JSONArray(text)
-                else -> throw UpstreamException("学校系统返回了无法识别的数据")
+            val parsed = runCatching { JSONTokener(text).nextValue() }.getOrElse {
+                throw UpstreamException("学校系统返回了无法识别的数据")
             }
             if (parsed is JSONObject && parsed.has("code") && parsed.optString("code") != "200") {
                 val message = parsed.optString("msg").ifBlank {
