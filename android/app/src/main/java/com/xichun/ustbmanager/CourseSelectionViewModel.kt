@@ -64,6 +64,7 @@ class CourseSelectionViewModel(application: Application) : AndroidViewModel(appl
     private val repository = CourseSelectionRepository(ByytClient(sessionStore = sessionStore))
     private val snatchStore = CourseSnatchStore(application)
     private var loadJob: Job? = null
+    private var actionJob: Job? = null
     private var pollJob: Job? = null
 
     var state by mutableStateOf(CourseSelectionUiState())
@@ -119,7 +120,7 @@ class CourseSelectionViewModel(application: Application) : AndroidViewModel(appl
     fun checkConflict(course: CourseSelectionRecord) {
         val context = state.context ?: return
         state = state.copy(operationId = course.courseId, preflightCourse = null, preflightResult = null)
-        viewModelScope.launch {
+        actionJob = viewModelScope.launch {
             runRequest("冲突检测失败") {
                 state = state.copy(
                     operationId = null,
@@ -218,6 +219,13 @@ class CourseSelectionViewModel(application: Application) : AndroidViewModel(appl
         state = state.copy(message = null)
     }
 
+    fun clearState() {
+        loadJob?.cancel()
+        actionJob?.cancel()
+        pollJob?.cancel()
+        state = CourseSelectionUiState()
+    }
+
     private suspend fun initialize() {
         runRequest("获取选课上下文失败") {
             val result = coroutineScope {
@@ -282,7 +290,7 @@ class CourseSelectionViewModel(application: Application) : AndroidViewModel(appl
     ) {
         if (state.operationId != null || state.context == null) return
         state = state.copy(operationId = operationId, error = null, message = null)
-        viewModelScope.launch {
+        actionJob = viewModelScope.launch {
             runRequest(fallback) {
                 val result = operation()
                 state = state.copy(

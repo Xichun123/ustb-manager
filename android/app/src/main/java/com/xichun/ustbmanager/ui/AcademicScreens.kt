@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -71,6 +72,7 @@ enum class ServiceDestination(val title: String) {
     Notices("通知公告"),
     Calendar("校历"),
     Progress("学业进度"),
+    Wifi("校园网"),
     Profile("个人信息"),
 }
 
@@ -85,6 +87,7 @@ private val serviceItems = listOf(
     ServiceItem(ServiceDestination.Notices, "教务处通知和系统公告", Icons.AutoMirrored.Filled.List),
     ServiceItem(ServiceDestination.Calendar, "按月查看教学周安排", Icons.Default.DateRange),
     ServiceItem(ServiceDestination.Progress, "培养方案、学分要求与学业警示", Icons.Default.Star),
+    ServiceItem(ServiceDestination.Wifi, "流量、设备、账单与充值明细", Icons.Default.Settings),
     ServiceItem(ServiceDestination.Profile, "学生信息与登录管理", Icons.Default.Person),
 )
 

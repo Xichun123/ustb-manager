@@ -302,3 +302,91 @@ data class CourseSnatchTask(
     val message: String = "",
     val items: List<CourseSnatchItem>,
 )
+
+data class WifiAccount(
+    val account: String,
+    val balance: Double,
+    val usedFlowMb: Double,
+    val availableFlowMb: Double,
+    val status: String,
+    val packageName: String,
+    val expireDate: String,
+)
+
+data class WifiOnlineDevice(
+    val loginTime: String,
+    val ipAddress: String,
+    val macAddress: String,
+    val durationMinutes: Int,
+    val usedFlowMb: Double,
+    val deviceType: String,
+)
+
+data class WifiLoginHistory(
+    val loginTime: String,
+    val logoutTime: String?,
+    val ipAddress: String,
+    val macAddress: String,
+    val durationMinutes: Int,
+    val usedFlowMb: Double,
+    val cost: Double,
+    val deviceType: String,
+)
+
+data class WifiBoundDevice(
+    val online: Boolean,
+    val macAddress: String,
+    val terminalInfo: String,
+    val lastLoginTime: String,
+    val lastLoginIp: String,
+    val isDumbTerminal: Boolean,
+    val terminalName: String,
+)
+
+data class WifiBillSummary(
+    val totalMinutes: Int,
+    val totalFlowMb: Double,
+    val baseFee: Double,
+    val usageFee: Double,
+)
+
+data class WifiBill(
+    val startDate: String,
+    val endDate: String,
+    val packageName: String,
+    val baseFee: Double,
+    val usageFee: Double,
+    val durationMinutes: Int,
+    val usedFlowMb: Double,
+    val billedAt: String,
+)
+
+data class WifiBills(
+    val year: Int,
+    val summary: WifiBillSummary,
+    val items: List<WifiBill>,
+)
+
+data class WifiPayment(
+    val paidAt: String,
+    val amount: String,
+    val paymentType: String,
+    val terminal: String,
+    val remark: String,
+)
+
+data class WifiPayments(
+    val startDate: String,
+    val endDate: String,
+    val totalAmount: Double,
+    val items: List<WifiPayment>,
+)
+
+data class WifiData(
+    val account: WifiAccount,
+    val onlineDevices: List<WifiOnlineDevice>,
+    val recentHistory: List<WifiLoginHistory>,
+    val boundDevices: List<WifiBoundDevice>,
+    val bills: WifiBills,
+    val payments: WifiPayments,
+)

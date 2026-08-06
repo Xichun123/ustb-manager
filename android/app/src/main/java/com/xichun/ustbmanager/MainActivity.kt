@@ -48,6 +48,7 @@ import com.xichun.ustbmanager.ui.CourseSelectionScreen
 import com.xichun.ustbmanager.ui.ExamsScreen
 import com.xichun.ustbmanager.ui.GradesScreen
 import com.xichun.ustbmanager.ui.HomeScreen
+import com.xichun.ustbmanager.ui.WifiScreen
 import com.xichun.ustbmanager.ui.LoginScreen
 import com.xichun.ustbmanager.ui.ProfileScreen
 import com.xichun.ustbmanager.ui.ScheduleScreen
@@ -115,6 +116,7 @@ private fun AuthenticatedApp(
     onLogout: () -> Unit,
     academicViewModel: AcademicViewModel = viewModel(),
     courseSelectionViewModel: CourseSelectionViewModel = viewModel(),
+    wifiViewModel: WifiViewModel = viewModel(),
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     var serviceDestination by remember { mutableStateOf<ServiceDestination?>(null) }
@@ -127,6 +129,12 @@ private fun AuthenticatedApp(
         }
     }
     val data = requireNotNull(state.data)
+    val logout = {
+        academicViewModel.clearState()
+        courseSelectionViewModel.clearState()
+        wifiViewModel.clearState()
+        onLogout()
+    }
 
     Scaffold(
         topBar = {
@@ -146,18 +154,21 @@ private fun AuthenticatedApp(
                         ServiceDestination.Progress,
                     )
                     val courseTab = serviceDestination == null && selectedTab == MainTab.Courses
+                    val wifiDestination = serviceDestination == ServiceDestination.Wifi
                     val refreshing = when {
                         academicDestination -> academicViewModel.state.refreshing
                         courseTab -> courseSelectionViewModel.state.loading || courseSelectionViewModel.state.refreshing
+                        wifiDestination -> wifiViewModel.state.loading || wifiViewModel.state.refreshing
                         else -> state.loading
                     }
                     IconButton(
                         onClick = when {
                             academicDestination -> academicViewModel::refresh
                             courseTab -> courseSelectionViewModel::refresh
+                            wifiDestination -> wifiViewModel::refresh
                             else -> onRefresh
                         },
-                        enabled = !refreshing,
+                        enabled = !refreshing && (!wifiDestination || !wifiViewModel.state.needLogin),
                     ) {
                         if (refreshing) {
                             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -196,12 +207,13 @@ private fun AuthenticatedApp(
                 if (destination != null) {
                     when (destination) {
                         ServiceDestination.Exams -> ExamsScreen(data)
-                        ServiceDestination.Profile -> ProfileScreen(data, onLogout)
+                        ServiceDestination.Wifi -> WifiScreen(wifiViewModel)
+                        ServiceDestination.Profile -> ProfileScreen(data, logout)
                         else -> AcademicFeatureScreen(
                             destination = destination,
                             dashboard = data,
                             viewModel = academicViewModel,
-                            onSessionExpired = onLogout,
+                            onSessionExpired = logout,
                         )
                     }
                 } else {
@@ -209,7 +221,7 @@ private fun AuthenticatedApp(
                         MainTab.Home -> HomeScreen(data) { selectedTab = MainTab.Schedule }
                         MainTab.Schedule -> ScheduleScreen(data)
                         MainTab.Grades -> GradesScreen(data)
-                        MainTab.Courses -> CourseSelectionScreen(courseSelectionViewModel, onLogout)
+                        MainTab.Courses -> CourseSelectionScreen(courseSelectionViewModel, logout)
                         MainTab.Services -> ServicesScreen(data) { serviceDestination = it }
                     }
                 }

@@ -95,6 +95,11 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
         state = state.copy(error = null)
     }
 
+    fun clearState() {
+        loadJob?.cancel()
+        state = AcademicUiState()
+    }
+
     private fun loadAll() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
