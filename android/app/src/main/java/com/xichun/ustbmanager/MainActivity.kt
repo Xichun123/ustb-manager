@@ -116,6 +116,7 @@ private fun AuthenticatedApp(
     onLogout: () -> Unit,
     academicViewModel: AcademicViewModel = viewModel(),
     courseSelectionViewModel: CourseSelectionViewModel = viewModel(),
+    gradeDetailsViewModel: GradeDetailsViewModel = viewModel(),
     wifiViewModel: WifiViewModel = viewModel(),
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
@@ -132,6 +133,7 @@ private fun AuthenticatedApp(
     val logout = {
         academicViewModel.clearState()
         courseSelectionViewModel.clearState()
+        gradeDetailsViewModel.clearState()
         wifiViewModel.clearState()
         onLogout()
     }
@@ -220,7 +222,7 @@ private fun AuthenticatedApp(
                     when (selectedTab) {
                         MainTab.Home -> HomeScreen(data) { selectedTab = MainTab.Schedule }
                         MainTab.Schedule -> ScheduleScreen(data)
-                        MainTab.Grades -> GradesScreen(data)
+                        MainTab.Grades -> GradesScreen(data, gradeDetailsViewModel, logout)
                         MainTab.Courses -> CourseSelectionScreen(courseSelectionViewModel, logout)
                         MainTab.Services -> ServicesScreen(data) { serviceDestination = it }
                     }

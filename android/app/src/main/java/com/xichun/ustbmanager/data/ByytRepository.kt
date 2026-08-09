@@ -105,24 +105,25 @@ class ByytRepository(private val client: ByytClient = ByytClient()) {
             },
         ) as? JSONObject ?: return emptyList()
         val list = response.contentObject()?.optJSONArray("list") ?: return emptyList()
-        return list.objects().map { item ->
-            val score = item.text("xscj")
-            Grade(
-                id = item.text("id"),
-                taskId = item.text("rwid"),
-                term = normalizeTerm(item.text("xnxq").ifBlank { item.text("xnxqmc") }),
-                courseCode = item.text("kcdm"),
-                courseName = item.text("kcmc"),
-                credit = item.text("xf").toDoubleOrNull() ?: 0.0,
-                score = score,
-                courseNature = item.text("kcxz"),
-                passed = when (item.text("sfjg")) {
-                    "1" -> true
-                    "0" -> false
-                    else -> score.toDoubleOrNull()?.let { it >= 60.0 }
-                },
-            )
-        }
+        return list.objects().map(::parseGrade)
+    }
+
+    suspend fun getGradeComponents(grade: Grade): List<GradeComponent> {
+        if (grade.id.isBlank() || grade.taskId.isBlank()) return emptyList()
+        val response = client.postForm(
+            "/cjgl/grcjcx/seeFx",
+            listOf("rwid" to grade.taskId, "cjid" to grade.id),
+            headers = mapOf(
+                "Origin" to BYYT_BASE_URL,
+                "Referer" to "$BYYT_BASE_URL/cjgl/grcjcx/cjxqList",
+            ),
+        )
+        val list = when (response) {
+            is JSONArray -> response
+            is JSONObject -> response.contentArray()
+            else -> null
+        } ?: return emptyList()
+        return parseGradeComponents(list)
     }
 
     suspend fun getGradeSummary(grades: List<Grade>): GradeSummary {
@@ -168,6 +169,27 @@ class ByytRepository(private val client: ByytClient = ByytClient()) {
     }
 }
 
+internal fun parseGrade(item: JSONObject): Grade {
+    val score = item.text("xscj")
+    return Grade(
+        id = item.text("id"),
+        taskId = item.text("rwid"),
+        term = normalizeTerm(item.text("xnxq").ifBlank { item.text("xnxqmc") }),
+        courseCode = item.text("kcdm"),
+        courseName = item.text("kcmc"),
+        credit = item.text("xf").toDoubleOrNull() ?: 0.0,
+        score = score,
+        courseNature = item.text("kcxz"),
+        passed = when (item.text("sfjg")) {
+            "1" -> true
+            "0" -> false
+            else -> score.toDoubleOrNull()?.let { it >= 60.0 }
+        },
+        rank = item.text("pm").toIntOrNull(),
+        rankTotal = item.text("zrs").toIntOrNull(),
+    )
+}
+
 private fun normalizeTerm(value: String): String {
     val match = Regex("^(\\d{4}-\\d{4})-?([123])$").matchEntire(value) ?: return value
     return "${match.groupValues[1]}-${match.groupValues[2]}"
@@ -195,6 +217,15 @@ internal fun parseCourse(item: JSONObject): Course? {
         weekText = lines.getOrNull(2).orEmpty(),
         campus = locationMatch?.groupValues?.get(1).orEmpty(),
         location = locationMatch?.groupValues?.get(2) ?: locationText,
+    )
+}
+
+internal fun parseGradeComponents(list: JSONArray): List<GradeComponent> = list.objects().map { item ->
+    GradeComponent(
+        name = item.text("FXMC"),
+        score = item.text("DF").toDoubleOrNull(),
+        maxScore = item.text("MF").toDoubleOrNull(),
+        weight = item.text("LJFXBZ").toDoubleOrNull(),
     )
 }
 

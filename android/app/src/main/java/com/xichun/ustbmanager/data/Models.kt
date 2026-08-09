@@ -42,6 +42,15 @@ data class Grade(
     val score: String,
     val courseNature: String,
     val passed: Boolean?,
+    val rank: Int? = null,
+    val rankTotal: Int? = null,
+)
+
+data class GradeComponent(
+    val name: String,
+    val score: Double?,
+    val maxScore: Double?,
+    val weight: Double?,
 )
 
 data class GradeSummary(

@@ -4,27 +4,36 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xichun.ustbmanager.data.Course
 import com.xichun.ustbmanager.data.DashboardData
+import com.xichun.ustbmanager.GradeDetailsUiState
+import com.xichun.ustbmanager.GradeDetailsViewModel
 import com.xichun.ustbmanager.data.Exam
 import com.xichun.ustbmanager.data.Grade
+import com.xichun.ustbmanager.data.GradeComponent
 import java.time.LocalDate
 
 private val pagePadding = 16.dp
@@ -134,7 +143,16 @@ fun ScheduleScreen(data: DashboardData) {
 }
 
 @Composable
-fun GradesScreen(data: DashboardData) {
+fun GradesScreen(
+    data: DashboardData,
+    viewModel: GradeDetailsViewModel,
+    onSessionExpired: () -> Unit,
+) {
+    val detailState = viewModel.state
+    LaunchedEffect(detailState.sessionExpired) {
+        if (detailState.sessionExpired) onSessionExpired()
+    }
+    val selectedGrade = detailState.selected
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(pagePadding),
@@ -162,7 +180,12 @@ fun GradesScreen(data: DashboardData) {
             }
         }
         if (data.grades.isEmpty()) item { EmptyCard("暂无成绩") }
-        items(data.grades, key = { it.id + it.courseName }) { GradeCard(it) }
+        items(data.grades, key = { it.id + it.courseName }) { grade ->
+            GradeCard(grade) { viewModel.open(grade) }
+        }
+    }
+    if (selectedGrade != null) {
+        GradeDetailsDialog(detailState, viewModel::dismiss)
     }
 }
 
@@ -250,8 +273,11 @@ private fun CourseCard(course: Course) {
 }
 
 @Composable
-private fun GradeCard(grade: Grade) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+private fun GradeCard(grade: Grade, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -264,6 +290,13 @@ private fun GradeCard(grade: Grade) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                grade.rank?.let { rank ->
+                    Text(
+                        "单科排名 ${rank}/${grade.rankTotal ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             Text(
                 grade.score.ifBlank { "—" },
@@ -272,6 +305,64 @@ private fun GradeCard(grade: Grade) {
                 color = if (grade.passed == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
         }
+    }
+}
+
+@Composable
+private fun GradeDetailsDialog(state: GradeDetailsUiState, onDismiss: () -> Unit) {
+    val grade = requireNotNull(state.selected)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${grade.courseName} · 成绩详情") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LabelValue("成绩", grade.score.ifBlank { "—" })
+                        LabelValue("学分", grade.credit.pretty())
+                        LabelValue(
+                            "单科排名",
+                            grade.rank?.let { rank -> "$rank/${grade.rankTotal ?: "—"}" } ?: "暂无排名",
+                        )
+                    }
+                }
+                item { HorizontalDivider() }
+                item { Text("评分组成", fontWeight = FontWeight.SemiBold) }
+                when {
+                    state.loading -> item { CircularProgressIndicator(Modifier.padding(24.dp)) }
+                    state.error != null -> item { Text(state.error, color = MaterialTheme.colorScheme.error) }
+                    state.components.isEmpty() -> item { Text("暂无评分组成", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else -> items(state.components, key = { it.name + it.score + it.weight }) { component ->
+                        GradeComponentRow(component)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun GradeComponentRow(component: GradeComponent) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(component.name.ifBlank { "未命名分项" }, fontWeight = FontWeight.Medium)
+            Text(
+                component.weight?.let { "比重 ${it.pretty()}%" } ?: "比重未知",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            listOfNotNull(component.score?.pretty(), component.maxScore?.let { "/ ${it.pretty()}" }).joinToString(""),
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
