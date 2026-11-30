@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist open book / grid mark in crisp white -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,36c0,-2.21 1.79,-4 4,-4h12c2.21,0 4,1.79 4,4v36c0,2.21 -1.79,4 -4,4H38c-2.21,0 -4,-1.79 -4,-4V36z" />
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M58,36c0,-2.21 1.79,-4 4,-4h8c2.21,0 4,1.79 4,4v15c0,2.21 -1.79,4 -4,4h-8c-2.21,0 -4,-1.79 -4,-4V36z" />
+    <path
+        android:fillColor="#93C5FD"
+        android:pathData="M58,59c0,-2.21 1.79,-4 4,-4h8c2.21,0 4,1.79 4,4v13c0,2.21 -1.79,4 -4,4h-8c-2.21,0 -4,-1.79 -4,-4V59z" />
+</vector>
