@@ -1,0 +1,475 @@
+import http from "node:http";
+
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+/**
+ * Starts a local sanitized mock server implementing the USTB SSO, BYYT academic/selection,
+ * and public notice article endpoints so E2E tests never touch real school systems.
+ */
+export function startMockUpstream(port = 0) {
+  return new Promise((resolve, reject) => {
+    let baseUrl = "";
+
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", baseUrl || "http://127.0.0.1");
+      const p = url.pathname;
+
+      const sendJSON = (obj, status = 200) => {
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(obj));
+      };
+
+      // --- SSO endpoints (sanitized) ---
+      if (p === "/idp/authCenter/authenticate") {
+        res.writeHead(302, { Location: "/ac/#/index?lck=mock_lck_e2e&entityId=YW2025006" });
+        return res.end();
+      }
+      if (p === "/idp/authn/queryAuthMethods") {
+        return sendJSON({
+          code: 200,
+          data: { authMethods: [{ moduleCode: "userAndSms", authChainCode: "mock_chain" }] },
+        });
+      }
+      if (p === "/idp/authn/getMicroQr") {
+        return sendJSON({
+          code: "200",
+          data: {
+            appId: "mock-app",
+            returnUrl: `${baseUrl}/idp/authCenter/thirdPartyAuthEngine?thirdPartyAuthCode=microQr&lck=mock_lck_e2e`,
+            url: `${baseUrl}/connect/qrpage`,
+            randomToken: "mock-rand",
+          },
+        });
+      }
+      if (p === "/connect/qrpage") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(`<script>var sid = "e2e1234567890abcdef1234567890abc";</script>`);
+      }
+      if (p === "/connect/qrimg") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        return res.end(PNG_1X1);
+      }
+      if (p === "/connect/state") {
+        return sendJSON({ code: 4 });
+      }
+      if (p === "/idp/captcha/checkOpen") {
+        return sendJSON({ code: 200, data: true });
+      }
+      if (p === "/idp/captcha/getBlockPuzzle") {
+        return sendJSON({
+          code: 200,
+          data: {
+            originalImageBase64: PNG_1X1.toString("base64"),
+            jigsawImageBase64: PNG_1X1.toString("base64"),
+            token: "mock-puzzle-token",
+          },
+        });
+      }
+
+      // --- Public USTB Notice Article (same mock host allowed by FetchNoticeArticle) ---
+      if (p === "/tztg/mock-article.htm") {
+        const paragraphs = Array.from(
+          { length: 14 },
+          (_, i) =>
+            `<p>${i + 1}. 请各单位和同学按规定时间核对信息。本段用于验证应用内长文阅读与弹窗防滚动穿透。</p>`
+        ).join("");
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(`<!doctype html><html><body>
+          <header>导航噪音</header>
+          <div class="articlePage">
+            <div class="policyTitleNumber">教通知【2026】204号</div>
+            <div class="articleTitle"><h3>关于开展2026年度本科教学评优的通知</h3></div>
+            <div class="article">
+              ${paragraphs}
+              <p>附件：<a href="/files/template.docx">统计表模板.docx</a></p>
+            </div>
+          </div>
+        </body></html>`);
+      }
+
+      // --- BYYT Profile ---
+      if (p === "/UserManager/queryxsxx") {
+        return sendJSON({
+          content: {
+            XH: "U202400001",
+            XM: "林知行",
+            YXMC: "计算机与通信工程学院",
+            ZYMC: "计算机科学与技术",
+            BJMC: "计科2401",
+            NJMC: "2024",
+            PYLX: "1",
+          },
+        });
+      }
+      if (p === "/user/me") {
+        return sendJSON({
+          xm: "林知行",
+          bmmc: "计算机与通信工程学院",
+          pylx: "1",
+          role: [{ jsdm: "01", jsmc: "本科生" }],
+        });
+      }
+
+      // --- Terms, Context & Calendar ---
+      if (p === "/component/queryXnxq") {
+        // Deliberately return "-1" / "-2" / "-3" to verify canonical Chinese term formatting
+        return sendJSON({
+          content: [
+            { xn: "2026-2027", xq: "1", xnxq: "2026-2027-1", xqmc: "-1", sfdqxq: "1" },
+            { xn: "2025-2026", xq: "3", xnxq: "2025-2026-3", xqmc: "-3", sfdqxq: "0" },
+            { xn: "2025-2026", xq: "2", xnxq: "2025-2026-2", xqmc: "-2", sfdqxq: "0" },
+          ],
+        });
+      }
+      if (p === "/component/querydangqianxnxq") {
+        return sendJSON({ XN: "2026-2027", XQ: "1", XNXQ: "2026-2027-1" });
+      }
+      if (p === "/component/getXnxqByRq") {
+        return sendJSON({
+          content: {
+            rqxnxq: { xn: "2026-2027", xq: "1", xnxq: "2026-2027-1", zc: 14 },
+          },
+        });
+      }
+      if (p === "/Xiaoli/queryMonthList") {
+        const xlList = Array.from({ length: 31 }, (_, i) => {
+          const day = String(i + 1).padStart(2, "0");
+          return { RQ: `2026-12-${day}`, DJZ: 12 + Math.floor((i + 2) / 7) };
+        });
+        return sendJSON({
+          monlist: [{ yy: 2026, mm: 12, dayInMonth: 31, label: "2026年12月" }],
+          xlList,
+        });
+      }
+
+      // --- Schedule ---
+      if (p === "/Xskbcx/queryXskbcxList") {
+        return sendJSON([
+          {
+            id: "c1",
+            kcdm: "CS301",
+            key: "xq1_jc1",
+            ksjc: 1,
+            jsjc: 2,
+            kbxx: "操作系统原理\n张明远\n1-16周\n【学院路】逸夫楼 302\n第1-2节",
+          },
+          {
+            id: "c2",
+            kcdm: "IS204",
+            key: "xq4_jc3",
+            ksjc: 3,
+            jsjc: 4,
+            kbxx: "信息系统分析与设计\n王思齐\n1-16周\n【学院路】逸夫楼 506\n第3-4节",
+          },
+        ]);
+      }
+      if (p === "/component/queryRlZcSj") {
+        return sendJSON({
+          content: [
+            { xqj: 1, rq: "2026-12-14" },
+            { xqj: 2, rq: "2026-12-15" },
+            { xqj: 3, rq: "2026-12-16" },
+            { xqj: 4, rq: "2026-12-17" },
+            { xqj: 5, rq: "2026-12-18" },
+            { xqj: 6, rq: "2026-12-19" },
+            { xqj: 7, rq: "2026-12-20" },
+          ],
+        });
+      }
+
+      // --- Grades ---
+      if (p === "/cjgl/grcjcx/grcjcx") {
+        return sendJSON({
+          content: {
+            total: 2,
+            list: [
+              {
+                id: "g1",
+                rwid: "t1",
+                xnxq: "2025-2026-2",
+                kcdm: "CS201",
+                kcmc: "数据结构与算法",
+                xf: 4.0,
+                xscj: "94",
+                kcxz: "必修",
+                kclb: "专业核心课",
+                yxmc: "计通学院",
+                bkcx: "正常考试",
+                sfjg: "1",
+                pm: 8,
+                zrs: 142,
+              },
+              {
+                id: "g2",
+                rwid: "t2",
+                xnxq: "2025-2026-2",
+                kcdm: "MA202",
+                kcmc: "概率论与数理统计",
+                xf: 3.0,
+                xscj: "89",
+                kcxz: "必修",
+                kclb: "学科基础课",
+                yxmc: "数理学院",
+                bkcx: "正常考试",
+                sfjg: "1",
+                pm: 19,
+                zrs: 160,
+              },
+            ],
+          },
+        });
+      }
+      if (p === "/cjgl/grcjcx/getgpa") {
+        return sendJSON({ ZYPM: 11, ZYRS: 142, HDXF: 118.5, TGKC: 52 });
+      }
+      if (p === "/cjgl/grcjcx/seeFx") {
+        return sendJSON([
+          { FXMC: "平时成绩", DF: 96, MF: 100, LJFXBZ: 30 },
+          { FXMC: "期末考试", DF: 92, MF: 100, LJFXBZ: 70 },
+        ]);
+      }
+
+      // --- Exams, Notices, Progress, Warnings ---
+      if (p === "/kscxtj/queryXsksByxhList") {
+        return sendJSON({
+          list: [
+            {
+              ROW_ID: "ex1",
+              XN: "2026-2027",
+              XQ: "1",
+              KCDM: "IS204",
+              KCMC: "信息系统分析与设计",
+              KSSJDMC: "期末",
+              KSRQ: "2027-01-05",
+              KSRQ2: "1月05日",
+              KSJTSJ: "16:00-18:00",
+              DJZ: 17,
+              XQJ: 2,
+              XQJMC: "星期二",
+              JXLMC: "逸夫楼",
+              CDMC: "逸夫楼506",
+              ZWH: "24",
+            },
+          ],
+        });
+      }
+      if (p === "/component/queryTongZhiGongGaoPage") {
+        const list = Array.from({ length: 16 }, (_, i) => ({
+          id: `n-${i + 1}`,
+          bt: i === 0 ? "关于开展2026年度本科教学评优的通知" : `本科教学工作常规通知 ${i + 1}`,
+          fsr: "教务处",
+          fssj: `2026-12-${String(Math.max(1, 17 - i)).padStart(2, "0")} 15:28:25`,
+          nr: i === 1 ? "请同学们按时查看期末考场座位号。" : "",
+          sfzd: i === 0 ? "1" : "0",
+          sfck: "0",
+          wburl: i !== 1 ? `${baseUrl}/tztg/mock-article.htm` : "",
+        }));
+        return sendJSON({ pageNum: 1, pageSize: 20, total: list.length, list });
+      }
+      if (p === "/cjgl/cjzhtjcx/cjcx/getXs") {
+        return sendJSON({
+          content: [{ xh: "U202400001", pylx: "1", nj: "2024", xjid: "xj1", fah: "fah1" }],
+        });
+      }
+      if (p === "/cjgl/cjzhtjcx/cjcx/queryBxkqk") {
+        return sendJSON({
+          content: {
+            yqmsxf: { YQMS: 60, YQXF: 160 },
+            ywcms: 52,
+            wwcms: 8,
+            ywcxf: 118.5,
+            wwcxf: 41.5,
+          },
+        });
+      }
+      if (p === "/cjgl/cjzhtjcx/cjcx/queryMkyq") {
+        return sendJSON({
+          content: [
+            {
+              kzid: "root-null",
+              title: "无",
+              children: [
+                { kzid: "m1", title: "通识教育课程", yqxdxf: 42, wc_xf: 42, sftg: "1", children: [] },
+                { kzid: "m2", title: "专业教育课程", yqxdxf: 118, wc_xf: 76.5, sftg: "0", children: [] },
+              ],
+            },
+          ],
+        });
+      }
+      if (p === "/xjgl/xyyj/queryXnxq") {
+        return sendJSON({ XN: "2025-2026", XQ: "2" });
+      }
+      if (p === "/xjgl/xyyj/queryxsXxcj_xs") {
+        return sendJSON({ sfyyj: "0", sffb: "1", sfyhd: "0", xf_count: 26.5, data_yhd: [], data_whd: [] });
+      }
+
+      // --- Course Selection ---
+      if (p === "/Xsxk/queryXkdqXnxq") {
+        return sendJSON({
+          p_xn: "2026-2027",
+          p_xq: "1",
+          p_xnxq: "2026-20271",
+          p_dqxn: "2026-2027",
+          p_dqxq: "1",
+          p_dqxnxq: "2026-20271",
+        });
+      }
+      if (p === "/Xsxk/queryYxkc") {
+        return sendJSON({
+          xkgzszList: [
+            { xkfsdm: "bx-b-b", xkfsmc: "专业必修课", xkms: "1" },
+            { xkfsdm: "xx-b-b", xkfsmc: "专业选修课", xkms: "1" },
+          ],
+          yxkcList: [
+            {
+              id: "act-2",
+              kcdm: "CS408",
+              kcmc: "编译原理",
+              dgjsmc: "孙海波",
+              xf: 2.5,
+              xkfsdm: "bx-b-b",
+              sksj: "周五 1-2节",
+              skdd: "教学楼 312",
+              zqztxs: "已中签",
+            },
+          ],
+        });
+      }
+      if (p === "/component/queryKkyx") {
+        return sendJSON([{ YXDM: "01", YXMC: "计算机与通信工程学院" }]);
+      }
+      if (p === "/component/queryKclb") {
+        return sendJSON({ content: [{ KCLBDM: "1", KCLBMC: "专业核心课" }] });
+      }
+      if (p === "/component/queryXiaoqu") {
+        return sendJSON({ content: [{ XQDM: "1", XQMC: "学院路校区" }] });
+      }
+      if (p === "/Xsxk/queryXkggZx") {
+        return sendJSON([]);
+      }
+      if (p === "/Xsxk/queryKxrw") {
+        return sendJSON({
+          kxrwList: {
+            total: 2,
+            list: [
+              {
+                id: "act-1",
+                kcdm: "CS401",
+                kcmc: "分布式系统设计与实践",
+                dgjsmc: "刘致远",
+                xf: 3.0,
+                kclbmc: "专业选修课",
+                xqmc: "学院路校区",
+                sksj: "周三 5-6节",
+                skdd: "逸夫楼 404",
+                rl: 80,
+                yxrs: 68,
+                sfyx: "0",
+              },
+              {
+                id: "act-2",
+                kcdm: "CS408",
+                kcmc: "编译原理",
+                dgjsmc: "孙海波",
+                xf: 2.5,
+                kclbmc: "专业选修课",
+                xqmc: "学院路校区",
+                sksj: "周五 1-2节",
+                skdd: "教学楼 312",
+                rl: 60,
+                yxrs: 60,
+                sfyx: "1",
+              },
+            ],
+          },
+        });
+      }
+      if (p === "/Xsxk/queryXkgwc") {
+        return sendJSON({ gwcList: [] });
+      }
+      if (p === "/Xsxk/queryXsxkrzList") {
+        return sendJSON([{ kcdm: "CS408", kcmc: "编译原理", czlx: "选课成功", czsj: "2026-09-02 10:15:08" }]);
+      }
+      if (p === "/Xsxk/cxmtctPd") {
+        // Return -9 conflict warning for safe preflight verification
+        return sendJSON({ code: "-9", message: "与已选课程时间存在重叠，请确认" });
+      }
+
+      // --- Campus WiFi Portal (Dr.COM) & Self-Service endpoints ---
+      if (p === "/wifi-portal/") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(`<script>
+          time='49026     ';flow='37563285  ';fsele=1;fee='125000    ';
+          pwm=1;v6af=276991996;v6df=211228166;uid='U202400001';pwd='';
+          v4ip='10.0.0.10';v6ip='2001:db8::1';
+        </script>`);
+      }
+      if (p === "/Self/login/") {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Set-Cookie": "JSESSIONID=MOCK_WIFI_SID; Path=/",
+        });
+        return res.end(`<form>
+          <input type="hidden" name="checkcode" value="8842">
+          <div class="form-group hide" id="randomDiv"></div>
+        </form>`);
+      }
+      if (p === "/Self/login/randomCode") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        return res.end(PNG_1X1);
+      }
+      if (p === "/Self/login/verify") {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Set-Cookie": "JSESSIONID=MOCK_WIFI_AUTH; Path=/",
+        });
+        return res.end("ok");
+      }
+      if (p === "/Self/dashboard") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(
+          `<script>window.user=(function(u){return u;})({"userName":"U202400001","leftMoney":12.5,"useFlow":36682.9,"leftFlow":86197.1,"userStatus":"正常","packageName":"校园网"});</script>`
+        );
+      }
+      if (p === "/Self/dashboard/getOnlineList") {
+        return sendJSON([
+          { ip: "10.0.0.10", mac: "AA11BB22CC33", useFlow: 2816, loginTime: "2026-12-17 22:17:03" },
+        ]);
+      }
+      if (p === "/Self/service/getMacList") {
+        return sendJSON({
+          rows: [
+            ["1", "AA11BB22CC33", "MacOS", "2026-12-17 22:17:03", "10.0.0.10", "否", "MacBook Pro"],
+            ["0", "AABBCCDDEEFF", "iOS", "2026-12-16 10:00:00", "10.0.0.11", "否", "iPhone"],
+          ],
+        });
+      }
+      if (p === "/Self/bill/getMonthPay") {
+        return sendJSON({
+          rows: [[1793462400000, 1796054399000, "校园网", 0.0, 0.0, 49026, 36682.9, 1796054400000]],
+        });
+      }
+      if (p === "/Self/bill/getPayMent") {
+        return sendJSON({
+          rows: [[1793462400000, 20.0, "微信充值", "线上自助", "校园网充值"]],
+        });
+      }
+
+      res.writeHead(404);
+      res.end("not found: " + p);
+    });
+
+    server.on("error", reject);
+    server.listen(port, "127.0.0.1", () => {
+      const addr = server.address();
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve({
+        url: baseUrl,
+        close: () => new Promise((r) => server.close(() => r())),
+      });
+    });
+  });
+}

@@ -1,47 +1,29 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-.venv/
-venv/
-*.egg-info/
-.eggs/
-dist/
-build/
-*.egg
-.pytest_cache/
-.coverage
-htmlcov/
-uv.lock
-!backend/uv.lock
+# Go & MyGo builds
+/build/
+/.mygo/
+*.exe
+*.dmg
+*.apk
+*.aab
+*.deb
+*.rpm
 
-# Node
-node_modules/
-npm-debug.log*
+# Frontend
+/web/node_modules/
+e2e/node_modules/
+e2e/.e2e/
+.e2e/
+/web/dist/
+!/web/dist/.keep
 
-# Build
-frontend/dist/
-
-# Environment
+# Local data & secrets
+*.db
+*.db-wal
+*.db-shm
 .env
-.env.*
-!.env.example
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# macOS
+.env.local
 .DS_Store
 
-# Claude
-.claude/
-CLAUDE.md
-
-# Logs
+# Coverage & logs
+coverage.out
 *.log
-
-# Local scratch
-.run/

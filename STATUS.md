@@ -1,74 +1,41 @@
 # STATUS.md
 
-最后更新：2026-12-01
+## 当前状态总览
 
-## 当前阶段
+`ustb-manager` 已完成**推倒重写**，全面迁移至统一架构（**纯 Go 共享核心 + 一套 React 共享前端**）：
+- 旧版 `backend/`（Python FastAPI）、`frontend/`（React + Ant Design 6）、`miniapp/`（微信小程序）、`android/`（独立 Kotlin 客户端）及旧 Docker / CI 配置已清理。
+- 新仓单套代码同时交付 **macOS / Windows / Linux / Android 四端本地直连客户端**（零服务端依赖）与 **轻量单文件网页服务**（`cmd/web`，零 cgo 静态二进制，内嵌前端与 OpenAPI 3.1）。
 
-**全新极简原生安卓应用已完成实机 ADB 调试、冷启动与内存治理、全量教务只读页面验收，并已按 PStack 错误硬化流程将全部高危缺陷固化为架构隔离、Gradle 自动检查与回归测试门禁；待校园网实机登录后复测（如需要）与验收满意后创建 Git 提交。**
+## 已完成模块与实测结果
 
-## 已拍板的关键决策
+| 模块 / 产物 | 说明 | 验证状态 |
+| --- | --- | --- |
+| `core/sso` | 纯 Go 统一身份认证（微信扫码实时状态轮询 + 短信滑动拼图登录） | `go test -race` 通过（离线模拟） |
+| `core/byyt` | 本研一体教务客户端与 AES-128-CBC 加密、官方 GPA 口径、夏季学期识别、月度校历周一至周日对齐、`"无"` 根分组展平、只读通知与学业警示、动态选课与强制 `1/-9/-1` 冲突预检（写操作不重试） | `go test -race` 通过（离线模拟） |
+| `core/wifi` | 校园网直连 + HTTPS WebVPN（AES-128-CFB 链接转换）登录、设备/账单/缴费查询与 CSRF 安全解绑 | `go test -race` 通过（含与 OpenSSL 对齐校验） |
+| `core/storage` | 统一纯 Go SQLite（`modernc.org/sqlite`）+ AES-256-GCM 加密会话存储 + 离线快照与偏好设置 | `go test -race` 通过 |
+| `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
+| `web/` | React 19 + TypeScript + Vite + Tailwind CSS v4 极简全功能界面（今日、课表、成绩、考试、通知、校历、培养方案/警示、选课中心、校园网、我的/主题），自动在 MyGo IPC 与 HTTP API 间切换 | Vitest 通过、`tsc --noEmit` 0 错误、构建产物 JS gzip `88 KB` / CSS gzip `7.3 KB` |
+| `cmd/web` | 轻量单文件网页服务（Go + Huma v2 OpenAPI 3.1 共 37 条路径 + `//go:embed` 前端 + HttpOnly Cookie；缺密钥拒绝启动） | `go test -race` + 实跑冒烟通过；macOS `12 MB`、Linux amd64 零 cgo `13 MB` |
+| 四端直连客户端 | MyGo 打包零服务端直连应用 | 全平台编译通过：macOS `.dmg` `4.8 MB` / `.app` `15.6 MB`；Windows `.exe` `16.6 MB`；Linux `.deb/.rpm/.tar.gz` `6.8 MB`；Android `.apk` `18.7 MB` / `.aab` `8.7 MB` |
+| `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
+| `e2e/` | 基于 `e2e`（Web / macOS Desktop / Android）的全链路自动化界面验收套件，自带隔离脱敏本地模拟上游与临时数据目录隔离（绝不碰本机密钥链与真实学校） | `test:web`（1.7s）与 `test:mac`（1.3s，含真窗口截图检验）均已实测通过；Android 真机目标已就绪 |
 
-- **联网架构**：手机直接连接学校统一认证、本研一体教务系统与校园网（校内外均可通过学校 HTTPS 安全通道访问校园网自助服务，无明文 HTTP 流量，不依赖自建后端，隐私数据仅留手机本地）。
-- **平台规划**：专注安卓单端体验，短期不做苹果手机（iOS）端。
-- **视觉风格**：极简清爽风格（低饱和浅灰白底色 + 纯白细描边卡片 + 充足留白 + 靛蓝点缀 + 数字等宽对齐，支持跟随系统 / 浅色 / 深色与安卓动态取色）。
-- **客户端技术栈**：Kotlin + Jetpack Compose + Material 3 + Navigation Compose + Room 本地离线数据库 + DataStore 主题偏好 + Android Keystore AES-256-GCM 加密会话存储 + OkHttp + Kotlinx Serialization + 系统 WebView 登录容器，Release 启用 R8 代码压缩与资源缩减。
-- **核心体验优先级**：
-  1. 极简视觉与流畅交互。
-  2. 安装包轻巧、冷启动秒开、离线可读课表与历史成绩。
-  3. 稳定的学校统一认证与校园网直连体验。
-  4. 桌面课表小组件与后台定时选课暂不作为首批阻塞项，后续按需扩展。
+## 已完成联调与实测结果
 
-## 各端现状
+- **真实学校环境只读联调（零写操作）**：
+  - 修复并实测通过纯 Go 微信扫码登录（完整实现 `var actionType` / `var locationValue` 两段跳转落地 `byyt.ustb.edu.cn`）与系统密钥链持久化会话恢复；
+  - 实测通过全部 16 个教务只读接口（个人信息、学期、教学周上下文、校历、课表、考试、成绩与单科排名、官方 GPA 缺省语义、通知、培养方案、学业警示、选课中心只读查询与日志）；
+  - 修复并验证：培养方案补调 `queryMkyq` 拉取模块树、学期下拉由 `"-1/-2/-3"` 规范化为中文完整学年学期名、通知公告支持校内白名单应用内全文阅读与附件/链接提取。
+- **全页面真浏览器（Chrome DevTools）自动化 UI 巡检与视觉打磨**：
+  - 在隔离脱敏沙箱中完整遍历桌面端（1120×760）、移动端窄屏（390×844）与浅色/深色模式的全部 10 个页面及 3 类弹窗，达到 **0 控制台报错、0 无障碍提示、0 水平溢出**；
+  - 修复并复验：公用 `Modal` 锁死底层滚动消除滚动穿透并支持 `Esc` 关闭、固定桌面左侧导航栏、加固 `WifiPage` 与学期字段空值防御及全局 `PageErrorBoundary`、选课中心已选课程防误触、移动端课表横滑时左侧节次列零缝隙粘性固定。
+- **真实校内校园网实测与升级**：
+  - 接入校内 Dr.COM 认证网关（`202.204.48.66`）免密直读，打开校园网页面即可零密码秒看当前余额、IPv4/IPv6 流量、累计时长与校内 IPv4/IPv6 地址（与浏览器网关页数值精确一致）；
+  - 修复自助服务（`zifuwu.ustb.edu.cn`）校内直连失败时被 WebVPN 错误覆盖为“未返回 checkcode”的问题，支持首次登录按页面配置自适应免验证码，并完成已绑定 MAC 设备、月度账单、充值记录二维数组协议与解绑 CSRF 令牌的真机只读验证。
+- **五端最新产物均已同步重新构建**：macOS `.app`/`.dmg`、Windows `.exe`、Linux `.deb`/`.rpm`/`.tar.gz`、Android `.apk`/`.aab`、`cmd/web` 静态单文件服务。
 
-- **后端（`backend/`）**：新版教务适配层、加密 SQLite 会话存储、统一错误码、选课安全机制与 CI 测试门禁已落地（详见 [`docs/IMPLEMENTATION_STATUS.md`](./docs/IMPLEMENTATION_STATUS.md)）。
-- **网页端（`frontend/`）与微信小程序（`miniapp/`）**：已完成新版接口契约迁移、自动类型生成及 CI 门禁配置。
-- **安卓端（`android/`）**：
-  - 已从零重建完整的原生安卓工程（位于 `android/`，含 [`android/README.md`](./android/README.md)），覆盖：
-    - 极简设计系统、自定义轻量化矢量图标与主题设置
-    - Android Keystore 硬件级加密会话与 Room 离线优先缓存底座
-    - 学校统一身份认证（短信 / 扫码模式切换与 WebView 视口修复）
-    - 5 个一级导航页：今日、课表、成绩（官方 GPA + 单科排名 + 评分组成）、校园网（余额/流量/在线与绑定设备/解绑/月度账单/充值记录）、我的
-    - 5 个二级教务页：考试安排、分页通知公告、月度校历、培养方案与只读学业警示、动态选课中心（含防限流防抖/单飞缓存与 `1/-9/-1` 强制冲突预检）
-  - **内存与轻量化治理**：
-    - 加密会话读写与 Android 系统 WebView `CookieManager` 彻底解耦，冷启动会话恢复迁至后台 I/O 线程，正常已登录状态下冷启动与日常接口请求完全不加载 Chromium WebView；
-    - 全应用共享单一 OkHttp 连接池与线程池，不重复创建网络线程；
-    - 校园网、选课中心与考试/通知/校历/培养方案页面均按路由按需创建、离开页面即自动回收内存；
-    - 登录与校园网内嵌网页容器（WebView）销毁时完整清理回调、历史、视图挂载并释放；
-    - 选课防限流短缓存设 16 条 LRU 上限并定期淘汰过期项，应用退到后台或系统内存紧张时通过 `onTrimMemory` 主动清理瞬时缓存，并在后台/低内存阶段于后台线程异步释放空闲连接（绝不在主线程关闭套接字）；
-    - `MainActivity` 配置 `singleTop` 启动模式并将导航控制器提升至登录态分支之上，确保切换应用、系统回收内存通知或页面重建后均稳妥保留当前页面与返回栈。
-    - 通知数据只存单份纯文本并设长度上限，不重复留存原始 HTML，同时全量避免重型图标包与反射注入框架。
-  - **本地自动化验证与错误硬化门禁（L4 已验证）**：
-    - `checkAndroidGuardrails`（实现于 `android/scripts/check_guardrails.py`，自动挂入 `check` 与 `testDebugUnitTest`）：8 组架构/安全/项目红线自动检查全部通过（0 违规），并已完成 13 组隔离副本双侧验证（正例通过 + 11 组反例精准报出 `file:line` 与修复指引 + 过期豁免拦截 + 合法单行豁免放行）；规则—执行对照表已写入 [`AGENTS.md`](./AGENTS.md)。
-    - `testDebugUnitTest`：5 个测试类共 **32 条** 脱敏 MockWebServer 与策略单元测试全部通过（0 失败、0 错误、0 跳过、0 编译告警），全程未访问真实学校接口。
-    - `assembleDebug`：构建通过（`14.12 MB`，`android/app/build/outputs/apk/debug/app-debug.apk`）。
-    - `assembleRelease`（含 R8 压缩、资源缩减与 `lintVitalRelease`）：构建通过且无 Kotlin 元数据告警，产物大小 **2.04 MB**（`android/app/build/outputs/apk/release/app-release-unsigned.apk`）。
-    - 界面内部版本号清查：已固化为 `NO_INTERNAL_VERSION_IN_UI` 自动门禁（0 处命中）。
-  - **真机实测与内存画像（L5 已验证，仅只读操作）**：
-    - 实测设备：用户已连接安卓真机（PKJ110，ColorOS，1440×3168 / 640 dpi，USB ADB 实机已登录态）。
-    - **冷启动耗时对比（同口径 Debug 包）**：优化前 **803 ms** → 优化后 4 轮实测 **366 / 366 / 371 / 374 ms**（提速超过一半）。
-    - **冷启动内存与组件（同口径 Debug 包）**：已彻底消除冷启动加载系统 WebView（`WebViews: 0`，日志 0 次加载 `com.google.android.webview`），代码段占用从 **23.0 MB** 降至 **9.6–12.8 MB**，`.apk mmap` 从 **12.3 MB** 降至 **0.13 MB**；亮屏前台渲染时 Java 堆实际分配仅 **6.3–6.5 MB**，图片原生分配仅 **12 张 / 219 KB**，离线 SQLite 数据库 **68 KB**；全程 0 崩溃、0 未捕获异常。
-    - **后台切回与内存回收实测（L5 已验证）**：从「成绩」切换至系统设置再从桌面返回，以及从「月度校历」退到后台并依次触发 `HIDDEN`/`BACKGROUND`/`MODERATE`/`COMPLETE` 内存回收信号后再返回，均保持同一进程热切回（耗时 **51–60 ms**），原页面与返回栈完好保留，单实例 `singleTop` 无重复页面，后台回收后 `Graphics: 0 KB`、`WebViews: 0`，全程 0 崩溃、0 异常。
-    - **真机发现并已现场修复的 7 项真实接口与体验问题**：
-      1. 冷启动与普通接口误触 `CookieManager` 提前拉起系统 WebView，已解耦并支持完整加密 Cookie 轮换持久化；
-      2. 培养方案接口因缺少 `RoleCode: 01` 请求头被教务拒答，已补齐默认请求头并清理无意义的 `"无"` 根分组及失真占位项；
-      3. 月度校历未按请求月份匹配 `monlist` 且月初星期列偏移，已按实际月份与真实星期一至周日严格对齐；
-      4. 课表顶栏学期名显示异常（`-1`）且与周次触控区偏紧，已改为规范中文学期名并优化顶栏胶囊间距；
-      5. 选课中心补齐 `sksj`/`skdd`/`pkjgmx` 上课时间地点解析、已选状态标识与课程类别展示；
-      6. 实测确认教务 `/cjgl/grcjcx/getgpa` 在当前账号下未下发 `GPA` 字段，严格遵循只展示官方口径原则，首页改优先展示官方专业排名、成绩页明确标注「教务暂未公布」；
-      7. 切到其他应用返回时误触重进：根因是退到后台触发 `onTrimMemory` 时在主线程同步关闭了 HTTPS 连接池（触发 `NetworkOnMainThreadException` 导致后台进程立刻被系统终止）。已改为后台线程异步释放空闲连接、区分普通切后台与低内存清理、配置 `singleTop` 并将导航控制器提升至登录态判断之上以保留返回栈。
-    - **待实机验证项（未验证）**：校园网自助服务在登录后的余额/设备/账单真机实测（当前真机尚未在校园网页完成登录，登录容器展示正常）；正式签名 Release 安装包的真机内存对比。
-- **本机开发环境快照**：已就绪 OpenJDK 17、Android SDK（`platforms`: Android 36 / 37，`build-tools`: 35 / 36）、`adb`、Node/npm、`uv`/Python 3。
+## 待完成项
 
-## 已完成
-
-- 初始化并维护项目根目录 [`AGENTS.md`](./AGENTS.md) 与 [`STATUS.md`](./STATUS.md)。
-- 拍板全新安卓应用的技术栈、联网架构与极简清爽视觉方向。
-- 从零完成全新 `android/` 工程骨架、设计系统、离线缓存底座、加密会话、全部核心教务与校园网模块以及 32 条脱敏单元测试。
-- 完成 Debug 与 Release（R8 压缩后 2.04 MB）双构建验证，并在用户安卓真机上完成实机冷启动、内存治理、后台切回保活与全教务页面只读验收及修复。
-- 完成 PStack 错误硬化：隔离 `WebViewCookieBridge` 与 `MemoryTrimPolicy` 单一入口、接入 `:app:checkAndroidGuardrails` 自动检查（8 组规则 + 过期豁免治理）并补齐 7 条行为回归测试与 [`AGENTS.md`](./AGENTS.md) 规则—执行对照表。
-
-## 下一步
-
-1. 如需进一步验证校园网功能，可在手机「校园网」标签页完成一次登录后再做真机实测（全程只读，不触发解绑）。
-2. 如需日常长期安装使用，可为你配置正式 Release 签名打包（体积约 2 MB，且启停速度与内存占用比调试包更优）。
-3. 确认体验满意后，整理工作区并创建清晰的 Git 提交。
+1. **真机与校外网络验证**：连接安卓真机通过 `adb install -r build/android/ustb-manager-1.0.0.apk`（及 `npm --prefix e2e run test:android`）实测移动端体验，以及在校外网络环境下验收 WebVPN 通道。
+2. **发布流水线与正式签名**：按需配置 `.github/workflows` 自动门禁、安卓正式签名密钥及 VPS 上 `cmd/web` + Caddy HTTPS 单文件部署。

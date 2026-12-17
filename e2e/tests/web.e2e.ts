@@ -1,0 +1,84 @@
+import { test } from "@e2e-dev/web";
+import { expect } from "e2e";
+
+test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () => {
+  test("login via cookie, navigate all core academic & selection flows, verify modals and dark mode", async ({
+    app,
+    screen,
+  }) => {
+    await app.open("/");
+
+    // 1. Login screen renders cleanly and supports switching tabs
+    await expect(screen.getByText("USTB Manager")).toBeVisible({ timeout: 10_000 });
+    await screen.getByRole("button", "导入凭证").click();
+    await screen.getByRole("textbox").fill("SESSION=mock-e2e-session");
+    await screen.getByRole("button", "验证并登录").click();
+
+    // 2. Today overview shows student name, official GPA fallback, and current week
+    await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText("教务暂未公布")).toBeVisible();
+    await expect(screen.getByText("第 14 周")).toBeVisible();
+
+    // 3. Schedule grid + normalized term name (not "-1") + course detail modal
+    await screen.getByRole("button", "课表").click();
+    await expect(screen.getByText("课程表")).toBeVisible();
+    await expect(screen.getByText("操作系统原理")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", /操作系统原理/).click();
+    await expect(screen.getByText("张明远")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+
+    // 4. Grades + component breakdown modal
+    await screen.getByRole("button", "成绩").click();
+    await expect(screen.getByText("成绩查询")).toBeVisible();
+    await expect(screen.getByText("数据结构与算法")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", /数据结构与算法/).click();
+    await expect(screen.getByText("评分组成明细")).toBeVisible();
+    await expect(screen.getByText("平时成绩")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "关闭").click();
+
+    // 5. Notices + in-app USTB article reader modal
+    await screen.getByRole("button", "通知公告").click();
+    await expect(screen.getByText("关于开展2026年度本科教学评优的通知")).toBeVisible({
+      timeout: 8_000,
+    });
+    await screen.getByRole("button", /关于开展2026年度本科教学评优的通知/).click();
+    await expect(screen.getByText("教通知【2026】204号")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("link", /统计表模板\.docx/)).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+
+    // 6. Calendar
+    await screen.getByRole("button", "月度校历").click();
+    await expect(screen.getByRole("heading", "月度校历")).toBeVisible();
+
+    // 7. Training progress (with "无" root flattened via queryMkyq) & read-only warnings
+    await screen.getByRole("button", "培养方案").click();
+    await expect(screen.getByText("培养方案与学业警示")).toBeVisible();
+    await expect(screen.getByText("通识教育课程")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("专业教育课程")).toBeVisible();
+
+    // 8. Course selection: dynamic methods, already-selected guardrail, and safe preflight check
+    await screen.getByRole("button", "选课中心").click();
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", "已选 · 去管理")).toBeVisible();
+    await screen.getByRole("button", "冲突预检").first().click();
+    await expect(screen.getByText(/预检结果（-9）/)).toBeVisible({ timeout: 8_000 });
+
+    // 9. Campus WiFi: passwordless on-campus portal status + password-only self-service login + 2D-array parsing
+    await screen.getByRole("button", "校园网").click();
+    await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("校内网关已认证")).toBeVisible();
+    await expect(screen.getByText("¥ 12.50")).toBeVisible();
+    await screen.getByPlaceholder("校园网密码").fill("mock-wifi-pass");
+    await screen.getByRole("button", "登录校园网自助服务").click();
+    await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("MacBook Pro")).toBeVisible();
+    await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
+    await expect(screen.getByText("微信充值")).toBeVisible();
+    await app.screenshot("web-wifi");
+
+    // 10. Profile + dark mode toggle
+    await screen.getByRole("button", "我的").click();
+    await expect(screen.getByText("林知行")).toBeVisible();
+    await screen.getByRole("button", "深色").click();
+  });
+});

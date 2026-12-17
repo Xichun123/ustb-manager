@@ -1,125 +1,60 @@
 # USTB Manager
 
-北京科技大学教务管理系统 API 服务
+北京科技大学教务与校园网全端助手：一套纯 Go 共享核心 + 一套极简 React 界面，同时支持**全端本地直连客户端**（macOS / Windows / Linux / Android，零服务端依赖）与**轻量单文件网页服务**。
 
-## 功能
+## 核心能力
 
-- 二维码/短信验证码登录
-- 成绩查询与 GPA 计算
-- 课表查询（周课表/总课表）
-- 考试安排查询
-- 选课查询与安全写操作
-- 通知公告与校历
-- 校园网管理
-- 学业进度与学业警示
+- **纯 HTTP 统一身份认证**：支持微信扫码实时状态轮询、短信验证码（带原生滑动拼图校验）与高级 Cookie 导入
+- **教务全模块**：今日概览、周课表/总课表、成绩查询（仅展示官方 GPA 口径 + 单科排名 + 评分组成明细）、考试安排、分页通知公告、月度校历（周一至周日严格对齐）、培养方案与只读学业警示
+- **动态选课中心**：按教务系统动态下发选课方式与筛选条件，选课/加车前强制执行 `1 / -9 / -1` 冲突预检，写操作严禁自动重试
+- **校园网管理**：校内直连 / 校外 HTTPS WebVPN 双通道查询余额、流量、在线与绑定设备、月度账单、充值记录及安全解绑
+- **离线优先与安全存储**：全端统一纯 Go SQLite 离线缓存与 AES-256-GCM 加密会话存储
 
-## 部署
+## 仓库结构
 
-### Docker 部署（推荐）
+```text
+ustb-manager/
+├── core/                  # 唯一共享纯 Go 协议与存储核心（domain / sso / byyt / wifi / storage）
+├── internal/app/          # 统一业务门面（会话编排与离线快照回退）
+├── main.go                # 多端直连客户端入口（MyGo WebView + 类型安全 TS IPC）
+├── cmd/web/               # 轻量单文件网页服务端（Go + Huma OpenAPI 3.1 + embed web/dist）
+├── web/                   # 唯一共享极简前端（React 19 + TypeScript + Vite + Tailwind CSS v4）
+└── scripts/               # 架构与安全红线自动检查脚本
+```
+
+## 开发与验证
+
+### 1. 运行全量门禁与测试
 
 ```bash
-mkdir -p /opt/ustb-manager
-cd /opt/ustb-manager
-
-# 从仓库复制这两个文件
-cp /path/to/ustb-manager/docker-compose.yml .
-cp /path/to/ustb-manager/.env.example .env
-
-# 生成 Fernet 密钥，并将输出填入 .env 的 SESSION_ENCRYPTION_KEY
-python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'
-
-# 首次启动
-docker compose pull
-docker compose up -d
-
-# 查看状态
-docker compose ps
-docker compose logs -f
+python3 scripts/check_guardrails.py
+go test -race -count=1 ./...
+go tool mygo generate
+npm --prefix web install
+npm --prefix web run test
+npm --prefix web run build
 ```
 
-当前 `docker-compose.yml` 的行为：
+### 2. 构建四端直连客户端（零服务端依赖）
 
-- `backend` 使用镜像 `ghcr.io/xichun123/ustb-manager-backend:${IMAGE_TAG}`
-- `frontend` 使用镜像 `ghcr.io/xichun123/ustb-manager-frontend:${IMAGE_TAG}`
-- `IMAGE_TAG` 必须是不可变发布标签，不允许依赖 `latest`
-- 前端只监听 `127.0.0.1:${APP_PORT:-8032}`，默认不会直接暴露到公网
-- 后端不单独映射端口，只在 Docker 网络内提供给前端访问
-- 后端会话保存到 Docker volume `backend-data` 中的 SQLite 数据库
-- 上游 Cookie 使用 Fernet 加密，Session Token 仅保存 SHA-256 哈希
-- 缺少 `SESSION_ENCRYPTION_KEY` 时后端拒绝启动；更换密钥会使已有登录失效
-- 升级到 SQLite 存储时会直接删除旧 `cookies.json` / `session_map.json`，用户需重新登录
-- `frontend` 依赖 `backend` 的 readiness 检查结果再启动
-
-完整发布、升级和回滚步骤见 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)，升级完成项与外部发布门禁见 [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md)。
-
-### 反代（推荐）
-
-```
-ustb.example.com {
-    reverse_proxy 127.0.0.1:8032
-}
-```
-
-如果你还没配 HTTPS，请先把 `.env` 里的 `COOKIE_SECURE=false`，否则浏览器不会在纯 HTTP 下发送登录 Cookie。
-
-## 本地开发
-
-**后端：**
 ```bash
-cd backend
-uv sync
-export SESSION_ENCRYPTION_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+go tool mygo vet .
+go tool mygo build -platform darwin/arm64
+go tool mygo build -platform windows/amd64,linux/amd64
+go tool mygo build -platform android/arm64
 ```
 
-本地重启后若要恢复已有会话，请复用同一个 `SESSION_ENCRYPTION_KEY`，不要每次重新生成。
+### 3. 构建并运行轻量单文件网页服务
 
-**前端：**
 ```bash
-cd frontend
-npm ci
-npm run generate:api
-npm run dev
+# 本机运行或交叉编译 Linux 静态单文件部署至 VPS
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/web/ustb-web-linux-amd64 ./cmd/web
+
+# 启动前配置 32 字节 Base64 会话主密钥（缺省拒绝启动）
+export USTB_SESSION_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
+export USTB_COOKIE_SECURE=false   # 若尚未配置 HTTPS 反代
+./build/web/ustb-web -addr 127.0.0.1:8032 -db ./data/ustb-web.db
 ```
-
-- 前端: http://localhost:5173
-- 后端 API: http://localhost:8000
-- API 文档: http://localhost:8000/docs
-
-**安卓 APP：**
-```bash
-cd android
-./gradlew assembleDebug
-```
-
-安卓客户端使用 Kotlin / Jetpack Compose，直接连接学校统一认证与本研一体教务系统，不依赖 FastAPI 后端。详见 [`android/README.md`](android/README.md)。
-
-**小程序类型检查：**
-```bash
-cd miniapp
-npm ci
-npx tsc --noEmit
-```
-
-**后端门禁：**
-```bash
-cd backend
-uv sync --frozen --group dev
-uv run ruff check app tests scripts
-uv run pytest -q
-uv run python scripts/export_openapi.py --check
-```
-
-## 环境变量
-
-| 变量 | 说明 | 默认值 |
-|------|------|--------|
-| IMAGE_TAG | 后端与前端共用的不可变镜像标签 | 必填 |
-| APP_PORT | 前端绑定到本机的端口 | 8032 |
-| COOKIE_SECURE | Cookie 仅 HTTPS 传输 | true |
-| SESSION_TTL | 会话空闲有效期（秒） | 31536000 |
-| SESSION_MAX_AGE | 会话绝对有效期（秒） | 31536000 |
-| SESSION_ENCRYPTION_KEY | Fernet 密钥；缺失时后端拒绝启动 | 必填 |
 
 ## License
 
