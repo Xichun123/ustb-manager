@@ -1,6 +1,0 @@
-{
-  "navigationBarTitleText": "校历",
-  "usingComponents": {
-    "empty-state": "/components/empty-state/empty-state"
-  }
-}

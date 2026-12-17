@@ -1,6 +1,0 @@
-{
-  "navigationBarTitleText": "通知公告",
-  "usingComponents": {
-    "empty-state": "/components/empty-state/empty-state"
-  }
-}

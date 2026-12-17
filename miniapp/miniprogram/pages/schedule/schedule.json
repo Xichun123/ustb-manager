@@ -1,7 +1,0 @@
-{
-  "navigationBarTitleText": "课表",
-  "usingComponents": {
-    "schedule-grid": "../../components/schedule-grid/schedule-grid",
-    "empty-state": "../../components/empty-state/empty-state"
-  }
-}
