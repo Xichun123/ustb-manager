@@ -1,0 +1,20 @@
+{
+  "name": "USTB Manager",
+  "identifier": "com.xichun.ustbmanager",
+  "version": "1.0.0",
+  "devUrl": "http://localhost:5173",
+  "devCommand": "npm --prefix web run dev",
+  "buildCommand": "npm --prefix web run build",
+  "frontendDist": "web/dist",
+  "bindings": "web/src/lib/mygo.ts",
+  "out": "build",
+  "android": {
+    "minSdk": 26,
+    "abis": ["arm64"],
+    "splash": "#F7F8FA",
+    "adaptiveIcon": {
+      "foreground": "resources/icon.png",
+      "background": "#4F46E5"
+    }
+  }
+}
