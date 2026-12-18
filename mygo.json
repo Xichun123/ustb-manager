@@ -14,7 +14,7 @@
     "splash": "#F7F8FA",
     "adaptiveIcon": {
       "foreground": "resources/icon.png",
-      "background": "#4F46E5"
+      "background": "#0C2C5E"
     }
   }
 }

@@ -110,9 +110,11 @@ export default function App() {
       {/* Desktop Sidebar */}
       <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200/80 bg-white px-3 py-5 dark:border-slate-800 dark:bg-[#111621] md:flex">
         <div className="mb-6 flex items-center gap-2.5 px-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white">
-            U
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="USTB Manager"
+            className="h-8 w-8 rounded-xl object-cover shadow-xs"
+          />
           <div>
             <div className="text-sm font-semibold tracking-tight">USTB Manager</div>
             <div className="text-[11px] text-slate-400">

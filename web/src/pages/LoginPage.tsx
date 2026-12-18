@@ -165,9 +165,11 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-lg font-bold text-white">
-            U
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="USTB Manager"
+            className="mx-auto h-14 w-14 rounded-2xl object-cover shadow-md"
+          />
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">USTB Manager</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {directClient
