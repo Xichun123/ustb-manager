@@ -90,7 +90,8 @@ type Client struct {
 	cookies    CookieProvider
 	now        func() time.Time
 
-	reqMu sync.Mutex // serializes upstream requests per session to avoid upstream session contention
+	// Preserve session ordering while allowing a queued read to time out.
+	requestSlot chan struct{}
 
 	sfMu       sync.Mutex
 	inflight   map[string]*flightCall
@@ -113,13 +114,14 @@ func NewClient(baseURL string, cookies CookieProvider, httpClient *http.Client) 
 		return http.ErrUseLastResponse
 	}
 	return &Client{
-		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &cloned,
-		cookies:    cookies,
-		now:        time.Now,
-		inflight:   make(map[string]*flightCall),
-		cacheOrder: list.New(),
-		cacheMap:   make(map[string]*list.Element),
+		baseURL:     strings.TrimRight(baseURL, "/"),
+		requestSlot: make(chan struct{}, 1),
+		httpClient:  &cloned,
+		cookies:     cookies,
+		now:         time.Now,
+		inflight:    make(map[string]*flightCall),
+		cacheOrder:  list.New(),
+		cacheMap:    make(map[string]*list.Element),
 	}
 }
 
@@ -251,8 +253,15 @@ func (c *Client) setCachedLocked(key string, val any, ttl time.Duration) {
 }
 
 func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
-	c.reqMu.Lock()
-	defer c.reqMu.Unlock()
+	select {
+	case c.requestSlot <- struct{}{}:
+		defer func() { <-c.requestSlot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	target := c.baseURL + "/" + strings.TrimLeft(opt.path, "/")
 	u, err := url.Parse(target)
@@ -306,6 +315,9 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
@@ -343,6 +355,9 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 
 	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
 	}
 

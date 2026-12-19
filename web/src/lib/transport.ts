@@ -26,6 +26,7 @@ import {
   type SelectionLogItem,
   type SelectionQuery,
   type TermOption,
+  type TodaySnapshot,
   type UserProfile,
   type WifiDashboard,
   type WifiLoginChallenge,
@@ -59,6 +60,7 @@ export type {
   SelectionLogItem,
   SelectionQuery,
   TermOption,
+  TodaySnapshot,
   UserProfile,
   WifiDashboard,
   WifiLoginChallenge,
@@ -251,6 +253,13 @@ export const api = {
       return wrapIPC(() => AppService.getProfile());
     }
     return httpRequest<UserProfile>("/api/profile");
+  },
+
+  getTodaySnapshot(): Promise<TodaySnapshot> {
+    if (detectMyGoRuntime()) {
+      return wrapIPC(() => AppService.getTodaySnapshot());
+    }
+    return httpRequest<TodaySnapshot>("/api/academic/today-cache", { cache: "no-store" });
   },
 
   getTerms(): Promise<TermOption[]> {

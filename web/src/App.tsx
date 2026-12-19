@@ -174,7 +174,7 @@ export default function App() {
         <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
           <PageErrorBoundary resetKey={route}>
             {route === "today" && (
-              <TodayPage onNavigate={setRoute} onSessionExpired={handleSessionExpired} />
+              <TodayPage studentName={auth?.studentName} onNavigate={setRoute} onSessionExpired={handleSessionExpired} />
             )}
             {route === "schedule" && <SchedulePage onSessionExpired={handleSessionExpired} />}
             {route === "grades" && <GradesPage onSessionExpired={handleSessionExpired} />}

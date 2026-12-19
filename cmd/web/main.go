@@ -216,6 +216,19 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 			return &profileOut{Body: res}, nil
 		})
 
+	type todayOut struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         *domain.TodaySnapshot
+	}
+	huma.Register(api, huma.Operation{OperationID: "get-today-snapshot", Method: http.MethodGet, Path: "/api/academic/today-cache"},
+		func(ctx context.Context, _ *struct{}) (*todayOut, error) {
+			res, err := svc.GetTodaySnapshot(ctx, sessionKeyFromContext(ctx))
+			if err != nil {
+				return nil, mapServiceError(err)
+			}
+			return &todayOut{CacheControl: "private, no-store", Body: res}, nil
+		})
+
 	type termsOut struct{ Body []domain.TermOption }
 	huma.Register(api, huma.Operation{OperationID: "get-terms", Method: http.MethodGet, Path: "/api/academic/terms"},
 		func(ctx context.Context, _ *struct{}) (*termsOut, error) {

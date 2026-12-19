@@ -1,12 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  api,
-  type AcademicContext,
-  type GradeSummary,
-  type NoticePage,
-  type ScheduleCourse,
-  type UserProfile,
-} from "../lib/transport";
+import { useEffect, useState } from "react";
+import type { TodaySnapshot } from "../lib/transport";
+import { activeTermFor, currentSchedule, refreshToday } from "../lib/today";
 import { Badge, Card, EmptyState, ErrorBanner, MetricTile, SectionTitle } from "../components/UI";
 import {
   IconCalendar,
@@ -35,66 +29,40 @@ function todayWeekday(): number {
 }
 
 export function TodayPage({
+  studentName,
   onNavigate,
   onSessionExpired,
 }: {
+  studentName?: string;
   onNavigate: (route: RouteKey) => void;
   onSessionExpired: () => void;
 }) {
+  const [data, setData] = useState<TodaySnapshot>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [ctx, setCtx] = useState<AcademicContext | null>(null);
-  const [todayCourses, setTodayCourses] = useState<ScheduleCourse[]>([]);
-  const [summary, setSummary] = useState<GradeSummary | null>(null);
-  const [notices, setNotices] = useState<NoticePage | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [p, ac, gs, np] = await Promise.all([
-        api.getProfile(),
-        api.getAcademicContext(),
-        api.getGradeSummary().catch(() => null),
-        api.getNotices(1, 3).catch(() => null),
-      ]);
-      setProfile(p);
-      setCtx(ac);
-      setSummary(gs);
-      setNotices(np);
-
-      const activeTerm = ac?.teachingTerm?.year ? ac.teachingTerm : ac?.administrativeTerm;
-      if (activeTerm?.year && activeTerm?.semester) {
-        const sched = await api
-          .getSchedule(activeTerm.year, activeTerm.semester, ac.week ?? 0)
-          .catch(() => null);
-        if (sched) {
-          const wd = todayWeekday();
-          setTodayCourses(
-            sched.items
-              .filter((c) => c.weekday === wd)
-              .sort((a, b) => a.startPeriod - b.startPeriod)
-          );
-        }
-      }
-    } catch (e: unknown) {
-      const err = e as { isSessionExpired?: boolean; message?: string };
-      if (err?.isSessionExpired) {
-        onSessionExpired();
-        return;
-      }
-      setError(err?.message ?? String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [onSessionExpired]);
+  const [incomplete, setIncomplete] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    setLoading(true);
+    setIncomplete(false);
+    return refreshToday({
+      update: setData,
+      done: (partial) => {
+        setIncomplete(partial);
+        setLoading(false);
+      },
+      expired: onSessionExpired,
+    });
+  }, [attempt, onSessionExpired]);
 
-  const activeTerm = ctx?.teachingTerm?.year ? ctx.teachingTerm : ctx?.administrativeTerm;
+  const load = () => setAttempt((n) => n + 1);
+  const { academic: ctx, summary, notices } = data;
+  const activeTerm = activeTermFor(ctx);
+  const schedule = currentSchedule(data);
+  const cached = ctx?.offline || schedule?.offline || summary?.offline || notices?.offline;
+  const todayCourses = (schedule?.items ?? [])
+    .filter((course) => course.weekday === todayWeekday())
+    .sort((a, b) => a.startPeriod - b.startPeriod);
 
   const quickEntries: { key: RouteKey; label: string; desc: string; icon: typeof IconExam }[] = [
     { key: "exams", label: "考试安排", desc: "时间与座次", icon: IconExam },
@@ -109,11 +77,11 @@ export function TodayPage({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
-            {profile?.name ? `你好，${profile.name}` : "今日概览"}
+            {studentName ? `你好，${studentName}` : "今日概览"}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span>{activeTerm?.label || "正在同步学期"}</span>
-            {ctx?.week && <Badge tone="indigo">第 {ctx.week} 周</Badge>}
+            <span>{activeTerm?.label || (loading ? "正在同步学期" : "暂时无法获取学期")}</span>
+            {!!ctx?.week && <Badge tone="indigo">{`第 ${ctx.week} 周`}</Badge>}
             {ctx?.isSummerSemester && <Badge tone="amber">夏季学期</Badge>}
             {ctx && !ctx.isInTeachingWeek && <Badge>非教学周</Badge>}
           </div>
@@ -122,14 +90,28 @@ export function TodayPage({
           type="button"
           onClick={load}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
         >
-          <IconRefresh size={14} className={loading ? "animate-spin" : ""} />
-          刷新
+          <IconRefresh size={14} className={loading ? "motion-safe:animate-spin" : ""} />
+          {loading ? "更新中" : "刷新"}
         </button>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {cached && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+          <span>{loading ? "已显示上次保存的数据，正在更新…" : "部分数据未能更新，正在显示上次保存的内容。"}</span>
+          {!loading && (
+            <button type="button" onClick={load} className="min-h-10 shrink-0 px-2 font-medium underline underline-offset-2">
+              重试
+            </button>
+          )}
+        </div>
+      )}
+      {!loading && incomplete && !cached && (
+        <div role="alert">
+          <ErrorBanner message={ctx ? "部分教务数据暂时无法更新。" : "学期同步失败，请检查网络后重试。"} onRetry={load} />
+        </div>
+      )}
 
       {summary && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -158,7 +140,7 @@ export function TodayPage({
       <Card>
         <SectionTitle
           title="今日课程"
-          subtitle={`星期${["", "一", "二", "三", "四", "五", "六", "日"][todayWeekday()]}`}
+          subtitle={`星期${["", "一", "二", "三", "四", "五", "六", "日"][todayWeekday()]}${schedule?.offline ? " · 上次保存" : ""}`}
           action={
             <button
               type="button"
@@ -169,10 +151,16 @@ export function TodayPage({
             </button>
           }
         />
-        {loading ? (
-          <div className="py-8 text-center text-xs text-slate-400">正在加载课表…</div>
+        {ctx && !ctx.isInTeachingWeek ? (
+          <EmptyState title="当前不在教学周内" detail="可在完整课表中选择学期和周次" />
+        ) : !schedule ? (
+          loading ? (
+            <div role="status" className="py-8 text-center text-sm text-slate-600 dark:text-slate-300">正在加载课表…</div>
+          ) : (
+            <EmptyState title="暂时无法确认今日课程" detail="请稍后刷新，或打开完整课表查看" />
+          )
         ) : todayCourses.length === 0 ? (
-          <EmptyState title="今天没有排课" detail="可在课表页查看本周其他日期或总课表" />
+          <EmptyState title={schedule.offline ? "上次保存的课表中，今天没有排课" : "今天没有排课"} detail="可在课表页查看本周其他日期或总课表" />
         ) : (
           <div className="space-y-2.5">
             {todayCourses.map((c) => (
@@ -218,7 +206,7 @@ export function TodayPage({
         })}
       </div>
 
-      {notices && notices.items.length > 0 && (
+      {notices && notices.items?.length > 0 && (
         <Card>
           <SectionTitle
             title="最新教务通知"
@@ -233,7 +221,7 @@ export function TodayPage({
             }
           />
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {notices.items.map((n) => (
+            {notices.items.slice(0, 3).map((n) => (
               <div key={n.id} className="py-2.5 first:pt-0 last:pb-0">
                 <div className="flex items-center gap-2">
                   {n.isPinned && <Badge tone="indigo">置顶</Badge>}

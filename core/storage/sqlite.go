@@ -290,6 +290,15 @@ func (s *Store) ClearSnapshots(ctx context.Context, owner string) error {
 	return err
 }
 
+// ClearAcademicSnapshots leaves the independently signed-in campus network intact.
+func (s *Store) ClearAcademicSnapshots(ctx context.Context, owner string) error {
+	if owner == "" {
+		owner = DefaultLocalSessionID
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ? AND cache_key <> 'wifi_dashboard'`, owner)
+	return err
+}
+
 // SetPreference persists a lightweight UI preference (e.g. theme).
 func (s *Store) SetPreference(ctx context.Context, key, value string) error {
 	_, err := s.db.ExecContext(ctx, `

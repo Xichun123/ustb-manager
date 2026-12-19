@@ -56,6 +56,10 @@ func (a *AppService) LogoutByyt(ctx context.Context) error {
 	return a.svc.LogoutByyt(ctx, storage.DefaultLocalSessionID)
 }
 
+func (a *AppService) GetTodaySnapshot(ctx context.Context) (*domain.TodaySnapshot, error) {
+	return a.svc.GetTodaySnapshot(ctx, storage.DefaultLocalSessionID)
+}
+
 func (a *AppService) GetProfile(ctx context.Context) (*domain.UserProfile, error) {
 	return a.svc.GetProfile(ctx, storage.DefaultLocalSessionID)
 }

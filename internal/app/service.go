@@ -46,7 +46,7 @@ type Service struct {
 	opts  Options
 	store *storage.Store
 
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	byytClients map[string]*byyt.Client
 	qrPending   map[string]*qrPending
 	smsPending  map[string]*smsPending
@@ -111,6 +111,7 @@ func (s *Service) loadOrEmptySession(ctx context.Context, sessionKey string) (*s
 }
 
 type storeCookieAdapter struct {
+	client     *byyt.Client
 	svc        *Service
 	sessionKey string
 	mu         sync.RWMutex
@@ -141,10 +142,15 @@ func (a *storeCookieAdapter) UpdateByytCookies(updates map[string]string) {
 	}
 	a.mu.Unlock()
 
+	a.svc.mu.RLock()
+	defer a.svc.mu.RUnlock()
+	if a.svc.byytClients[a.sessionKey] != a.client {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	sess, err := a.svc.loadOrEmptySession(ctx, a.sessionKey)
-	if err == nil {
+	sess, err := a.svc.store.LoadSession(ctx, a.sessionKey)
+	if err == nil && sess != nil && len(sess.ByytCookies) > 0 {
 		sess.ByytCookies = snapshot
 		sess.LastSeenAt = time.Now()
 		_ = a.svc.store.SaveSession(ctx, sess)
@@ -152,6 +158,8 @@ func (a *storeCookieAdapter) UpdateByytCookies(updates map[string]string) {
 }
 
 func (s *Service) byytClientFor(ctx context.Context, sessionKey string) (*byyt.Client, *storage.StoredSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil {
 		return nil, nil, err
@@ -160,8 +168,6 @@ func (s *Service) byytClientFor(ctx context.Context, sessionKey string) (*byyt.C
 		return nil, nil, domain.ErrSessionExpired
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if existing, ok := s.byytClients[sessionKey]; ok {
 		return existing, sess, nil
 	}
@@ -175,13 +181,22 @@ func (s *Service) byytClientFor(ctx context.Context, sessionKey string) (*byyt.C
 		cookies:    cp,
 	}
 	c := byyt.NewClient(s.opts.BYYTBaseURL, adapter, s.opts.HTTPClient)
+	adapter.client = c
 	s.byytClients[sessionKey] = c
 	return c, sess, nil
 }
 
-func (s *Service) resetByytClient(sessionKey string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// Save only results for the still-active login. The same local key can be
+// reused while a request from a previous account is completing.
+func (s *Service) saveByytSnapshot(ctx context.Context, sessionKey string, c *byyt.Client, key string, value any) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.byytClients[sessionKey] == c {
+		_ = s.store.SaveSnapshot(ctx, sessionKey, key, value)
+	}
+}
+
+func (s *Service) resetByytClientLocked(sessionKey string) {
 	if c, ok := s.byytClients[sessionKey]; ok {
 		c.ClearShortCache()
 		delete(s.byytClients, sessionKey)
@@ -369,9 +384,17 @@ func (s *Service) activateByytSession(ctx context.Context, sessionKey string, co
 		return fmt.Errorf("校验教务登录态失败: %w", err)
 	}
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sess, err := s.loadOrEmptySession(ctx, sessionKey)
 	if err != nil {
 		return err
+	}
+	// A local session key can be reused when signing in with another account.
+	if sess.StudentID != profile.StudentID {
+		if err := s.store.ClearAcademicSnapshots(ctx, sessionKey); err != nil {
+			return err
+		}
 	}
 	sess.StudentID = profile.StudentID
 	sess.StudentName = profile.Name
@@ -381,13 +404,15 @@ func (s *Service) activateByytSession(ctx context.Context, sessionKey string, co
 		return err
 	}
 	_ = s.store.SaveSnapshot(ctx, sessionKey, "profile", profile)
-	s.resetByytClient(sessionKey)
+	s.resetByytClientLocked(sessionKey)
 	return nil
 }
 
 // LogoutByyt clears BYYT cookies and cached academic snapshots for sessionKey.
 func (s *Service) LogoutByyt(ctx context.Context, sessionKey string) error {
-	s.resetByytClient(sessionKey)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resetByytClientLocked(sessionKey)
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil || sess == nil {
 		return err
@@ -396,11 +421,15 @@ func (s *Service) LogoutByyt(ctx context.Context, sessionKey string) error {
 	sess.StudentID = ""
 	sess.StudentName = ""
 	if strings.TrimSpace(sess.WifiCookie) == "" {
-		_ = s.store.DeleteSession(ctx, sessionKey)
-	} else {
-		_ = s.store.SaveSession(ctx, sess)
+		if err := s.store.DeleteSession(ctx, sessionKey); err != nil {
+			return err
+		}
+		return s.store.ClearSnapshots(ctx, sessionKey)
 	}
-	return s.store.ClearSnapshots(ctx, sessionKey)
+	if err := s.store.SaveSession(ctx, sess); err != nil {
+		return err
+	}
+	return s.store.ClearAcademicSnapshots(ctx, sessionKey)
 }
 
 // GetProfile returns the user profile, falling back to offline SQLite snapshot on transient unavailability.
@@ -409,9 +438,9 @@ func (s *Service) GetProfile(ctx context.Context, sessionKey string) (*domain.Us
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetProfile(ctx)
+	res, err := boundedRead(ctx, c.GetProfile)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, "profile", res)
+		s.saveByytSnapshot(ctx, sessionKey, c, "profile", res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -428,9 +457,9 @@ func (s *Service) GetTerms(ctx context.Context, sessionKey string) ([]domain.Ter
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetTerms(ctx)
+	res, err := boundedRead(ctx, c.GetTerms)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, "terms", res)
+		s.saveByytSnapshot(ctx, sessionKey, c, "terms", res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -453,14 +482,20 @@ func (s *Service) GetAcademicContext(ctx context.Context, sessionKey, dateStr st
 			onDate = parsed
 		}
 	}
-	res, err := c.GetAcademicContext(ctx, onDate)
+	res, err := boundedRead(ctx, func(query context.Context) (*domain.AcademicContext, error) {
+		return c.GetAcademicContext(query, onDate)
+	})
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, "academic_context", res)
+		s.saveByytSnapshot(ctx, sessionKey, c, "academic_context", res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
 		var cached domain.AcademicContext
-		if found, _, cErr := s.store.LoadSnapshot(ctx, sessionKey, "academic_context", &cached); cErr == nil && found {
+		// Manual term pickers can open at the last known term even on a new day.
+		// A query for a specific date must never substitute another date.
+		found, _, cacheErr := s.store.LoadSnapshot(ctx, sessionKey, "academic_context", &cached)
+		if cacheErr == nil && found && (dateStr == "" || cached.Date == onDate.Format(time.DateOnly)) {
+			cached.Offline = true
 			return &cached, nil
 		}
 	}
@@ -475,7 +510,7 @@ func (s *Service) GetCalendarMonth(ctx context.Context, sessionKey, term string,
 	cacheKey := fmt.Sprintf("calendar:%s:%d", term, month)
 	res, err := c.GetCalendarMonth(ctx, term, month)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -495,11 +530,7 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 	if err != nil {
 		return nil, err
 	}
-	weekKey := "all"
-	if week != nil {
-		weekKey = fmt.Sprintf("%d", *week)
-	}
-	cacheKey := fmt.Sprintf("schedule:%s-%s:%s", year, semester, weekKey)
+	cacheKey := scheduleKey(year, semester, week)
 	// Older recommendation snapshots included rows with no corresponding grid cell.
 	switch kind {
 	case domain.ScheduleRecommended:
@@ -507,9 +538,11 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 	case domain.ScheduleCart:
 		cacheKey = "cart:" + cacheKey
 	}
-	res, err := c.GetSchedule(ctx, year, semester, week, kind)
+	res, err := boundedRead(ctx, func(query context.Context) (*domain.ScheduleResult, error) {
+		return c.GetSchedule(query, year, semester, week, kind)
+	})
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -530,7 +563,7 @@ func (s *Service) GetGrades(ctx context.Context, sessionKey, year, semester, key
 	cacheKey := fmt.Sprintf("grades:%s:%s:%s:%d:%d", year, semester, keyword, page, pageSize)
 	res, err := c.GetGrades(ctx, year, semester, keyword, page, pageSize)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -547,14 +580,15 @@ func (s *Service) GetGradeSummary(ctx context.Context, sessionKey string) (*doma
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetGradeSummary(ctx)
+	res, err := boundedRead(ctx, c.GetGradeSummary)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, "grade_summary", res)
+		s.saveByytSnapshot(ctx, sessionKey, c, "grade_summary", res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
 		var cached domain.GradeSummary
 		if found, _, cErr := s.store.LoadSnapshot(ctx, sessionKey, "grade_summary", &cached); cErr == nil && found {
+			cached.Offline = true
 			return &cached, nil
 		}
 	}
@@ -577,7 +611,7 @@ func (s *Service) GetExams(ctx context.Context, sessionKey, year, semester strin
 	cacheKey := fmt.Sprintf("exams:%s-%s", year, semester)
 	res, err := c.GetExams(ctx, year, semester)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -594,16 +628,19 @@ func (s *Service) GetNotices(ctx context.Context, sessionKey string, page, pageS
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetNotices(ctx, page, pageSize)
+	res, err := boundedRead(ctx, func(query context.Context) (*domain.NoticePage, error) {
+		return c.GetNotices(query, page, pageSize)
+	})
 	if err == nil {
 		if page == 1 {
-			_ = s.store.SaveSnapshot(ctx, sessionKey, "notices:page1", res)
+			s.saveByytSnapshot(ctx, sessionKey, c, "notices:page1", res)
 		}
 		return res, nil
 	}
 	if page == 1 && domain.IsUnavailable(err) {
 		var cached domain.NoticePage
 		if found, _, cErr := s.store.LoadSnapshot(ctx, sessionKey, "notices:page1", &cached); cErr == nil && found {
+			cached.Offline = true
 			return &cached, nil
 		}
 	}
@@ -626,7 +663,7 @@ func (s *Service) GetProgress(ctx context.Context, sessionKey, cutoffTerm string
 	cacheKey := "progress:" + cutoffTerm
 	res, err := c.GetProgress(ctx, sess.StudentID, cutoffTerm)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {
@@ -646,7 +683,7 @@ func (s *Service) GetProgressCourses(ctx context.Context, sessionKey string, q d
 	key := fmt.Sprintf("progress-courses:%s:%d:%s", q.Kind, q.Page, q.ID)
 	res, err := c.GetProgressCourses(ctx, sess.StudentID, q)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, key, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, key, res)
 	} else if domain.IsUnavailable(err) {
 		var cached domain.ProgressCoursePage
 		if found, _, cacheErr := s.store.LoadSnapshot(ctx, sessionKey, key, &cached); cacheErr == nil && found {
@@ -664,7 +701,7 @@ func (s *Service) GetWarnings(ctx context.Context, sessionKey, term string) (*do
 	cacheKey := "warnings:" + term
 	res, err := c.GetWarnings(ctx, term)
 	if err == nil {
-		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
+		s.saveByytSnapshot(ctx, sessionKey, c, cacheKey, res)
 		return res, nil
 	}
 	if domain.IsUnavailable(err) {

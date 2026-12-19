@@ -120,7 +120,7 @@ export function MetricTile({
     <div className="rounded-xl bg-slate-50/90 px-3.5 py-3 dark:bg-slate-900/70">
       <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
       <div
-        className={`mt-1 text-xl font-semibold tracking-tight tabular-nums ${
+        className={`mt-1 text-base font-semibold tracking-tight tabular-nums min-[360px]:text-xl ${
           accent
             ? "text-indigo-600 dark:text-indigo-400"
             : "text-slate-900 dark:text-slate-100"

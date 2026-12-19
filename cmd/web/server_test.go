@@ -70,6 +70,21 @@ func TestWebServerHealthOpenAPIAndSessionCookieFlow(t *testing.T) {
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("GET /api/profile expected 200, got %d: %s", rec2.Code, rec2.Body.String())
 	}
+	for _, signedIn := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/academic/today-cache", nil)
+		if signedIn {
+			req.AddCookie(cookies[0])
+		}
+		handler.ServeHTTP(rec, req)
+		if !signedIn && rec.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous preview returned %d", rec.Code)
+		}
+		if signedIn && (rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "private, no-store") {
+			t.Fatalf("unexpected preview response %d, cache control %q", rec.Code, rec.Header().Get("Cache-Control"))
+		}
+	}
+
 	var prof map[string]any
 	_ = json.Unmarshal(rec2.Body.Bytes(), &prof)
 	if prof["studentId"] != "U202500001" {

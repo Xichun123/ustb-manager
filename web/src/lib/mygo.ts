@@ -5,6 +5,7 @@ import { bind } from "mygo-runtime";
 // ---- Types ----
 
 export interface AcademicContext {
+  offline?: boolean;
   date: string;
   administrativeTerm: Term;
   teachingTerm: Term;
@@ -119,6 +120,7 @@ export interface GradePage {
 }
 
 export interface GradeSummary {
+  offline?: boolean;
   officialGpa?: number;
   officialRank?: number;
   rankTotal?: number;
@@ -153,6 +155,7 @@ export interface NoticeLink {
 }
 
 export interface NoticePage {
+  offline?: boolean;
   items: NoticeItem[];
   page: number;
   pageSize: number;
@@ -391,6 +394,13 @@ export interface TermOption {
   isCurrent: boolean;
 }
 
+export interface TodaySnapshot {
+  academic?: AcademicContext;
+  schedule?: ScheduleResult;
+  summary?: GradeSummary;
+  notices?: NoticePage;
+}
+
 export interface UserProfile {
   studentId: string;
   name: string;
@@ -514,6 +524,7 @@ export const AppService = {
   getSelectionContext: bind<[], SelectionContext | null>("AppService.GetSelectionContext", () => []),
   getTerms: bind<[], TermOption[]>("AppService.GetTerms", () => []),
   getTheme: bind<[], string>("AppService.GetTheme", () => []),
+  getTodaySnapshot: bind<[], TodaySnapshot | null>("AppService.GetTodaySnapshot", () => []),
   getWarnings: bind<[string], AcademicWarning | null>("AppService.GetWarnings", (term: string) => [term]),
   getWifiDashboard: bind<[number], WifiDashboard | null>("AppService.GetWifiDashboard", (year: number) => [year]),
   getWifiPortalStatus: bind<[], WifiPortalStatus | null>("AppService.GetWifiPortalStatus", () => []),

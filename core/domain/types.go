@@ -88,12 +88,21 @@ type TermOption struct {
 
 // AcademicContext separates administrative term from date-aware teaching term (including summer semester).
 type AcademicContext struct {
+	Offline            bool   `json:"offline,omitempty"`
 	Date               string `json:"date"`
 	AdministrativeTerm Term   `json:"administrativeTerm"`
 	TeachingTerm       Term   `json:"teachingTerm"`
 	Week               *int   `json:"week,omitempty"`
 	IsInTeachingWeek   bool   `json:"isInTeachingWeek"`
 	IsSummerSemester   bool   `json:"isSummerSemester"`
+}
+
+// TodaySnapshot is an optional, network-free preview for the signed-in session.
+type TodaySnapshot struct {
+	Academic *AcademicContext `json:"academic,omitempty"`
+	Schedule *ScheduleResult  `json:"schedule,omitempty"`
+	Summary  *GradeSummary    `json:"summary,omitempty"`
+	Notices  *NoticePage      `json:"notices,omitempty"`
 }
 
 // CalendarDay maps one calendar date to its teaching week.
@@ -200,6 +209,7 @@ type GradeComponent struct {
 // GradeSummary carries official BYYT GPA and credit/rank statistics.
 // OfficialGPA is nil when BYYT does not publish a GPA field; clients must not fabricate one.
 type GradeSummary struct {
+	Offline       bool     `json:"offline,omitempty"`
 	OfficialGPA   *float64 `json:"officialGpa,omitempty"`
 	OfficialRank  *int     `json:"officialRank,omitempty"`
 	RankTotal     *int     `json:"rankTotal,omitempty"`
@@ -245,6 +255,7 @@ type NoticeItem struct {
 
 // NoticePage is a paginated list of notices.
 type NoticePage struct {
+	Offline  bool         `json:"offline,omitempty"`
 	Items    []NoticeItem `json:"items"`
 	Page     int          `json:"page"`
 	PageSize int          `json:"pageSize"`
