@@ -487,7 +487,10 @@ func (s *Service) GetCalendarMonth(ctx context.Context, sessionKey, term string,
 	return nil, err
 }
 
-func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester string, week *int) (*domain.ScheduleResult, error) {
+func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester string, week *int, kind domain.ScheduleKind) (*domain.ScheduleResult, error) {
+	if kind == "" {
+		kind = domain.SchedulePersonal
+	}
 	c, _, err := s.byytClientFor(ctx, sessionKey)
 	if err != nil {
 		return nil, err
@@ -497,7 +500,11 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 		weekKey = fmt.Sprintf("%d", *week)
 	}
 	cacheKey := fmt.Sprintf("schedule:%s-%s:%s", year, semester, weekKey)
-	res, err := c.GetSchedule(ctx, year, semester, week)
+	// Keep existing personal snapshots readable, but never mix timetable sources.
+	if kind != domain.SchedulePersonal {
+		cacheKey = string(kind) + ":" + cacheKey
+	}
+	res, err := c.GetSchedule(ctx, year, semester, week, kind)
 	if err == nil {
 		_ = s.store.SaveSnapshot(ctx, sessionKey, cacheKey, res)
 		return res, nil
@@ -505,6 +512,7 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 	if domain.IsUnavailable(err) {
 		var cached domain.ScheduleResult
 		if found, _, cErr := s.store.LoadSnapshot(ctx, sessionKey, cacheKey, &cached); cErr == nil && found {
+			cached.Offline = true
 			return &cached, nil
 		}
 	}

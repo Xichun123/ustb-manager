@@ -114,6 +114,15 @@ type CalendarMonth struct {
 	Dates       []CalendarDay `json:"dates"`
 }
 
+// ScheduleKind identifies the timetable being read, independent of term and week.
+type ScheduleKind string
+
+const (
+	SchedulePersonal    ScheduleKind = "personal"
+	ScheduleRecommended ScheduleKind = "recommended"
+	ScheduleCart        ScheduleKind = "cart"
+)
+
 // ScheduleCourse represents a single scheduled class slot.
 type ScheduleCourse struct {
 	CourseID     string `json:"courseId"`
@@ -141,6 +150,7 @@ type SchedulePeriod struct {
 
 // ScheduleResult keeps term-wide courses without a slot outside the weekly grid.
 type ScheduleResult struct {
+	Offline     bool              `json:"offline,omitempty"`
 	Term        string            `json:"term"`
 	TermLabel   string            `json:"termLabel"`
 	Week        *int              `json:"week,omitempty"`

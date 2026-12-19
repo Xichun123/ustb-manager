@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"ustb-manager/core/domain"
 	"ustb-manager/core/storage"
 	"ustb-manager/internal/app"
 )
@@ -22,6 +23,10 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 		switch r.URL.Path {
 		case "/UserManager/queryxsxx":
 			_ = json.NewEncoder(w).Encode(map[string]any{"XH": "U202500001", "XM": "测试同学", "YXMC": "计算机学院"})
+		case "/Xskbcx/queryXskbcxList", "/Xskbcx/queryBjkbcxList", "/Xskbcx/queryGwckbcxList":
+			_ = json.NewEncoder(w).Encode([]any{map[string]any{"key": "xq1_jc1", "ksjc": 1, "jsjc": 2, "kcmc": r.URL.Path}})
+		case "/component/queryKbjg":
+			_ = json.NewEncoder(w).Encode([]any{})
 		case "/user/me":
 			_ = json.NewEncoder(w).Encode(map[string]any{"role": []any{}})
 		default:
@@ -55,8 +60,22 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 		t.Fatalf("GetProfile online: prof=%+v err=%v", prof, err)
 	}
 
+	checkSchedule := func(kind domain.ScheduleKind, want string, offline bool) {
+		t.Helper()
+		res, err := svc.GetSchedule(ctx, storage.DefaultLocalSessionID, "2026-2027", "1", nil, kind)
+		if err != nil || res.Offline != offline || len(res.Items) != 1 || res.Items[0].CourseName != "/Xskbcx/"+want {
+			t.Fatalf("schedule %s, offline=%v: %+v %v", kind, offline, res, err)
+		}
+	}
+	checkSchedule("", "queryXskbcxList", false)
+	checkSchedule(domain.ScheduleRecommended, "queryBjkbcxList", false)
+	checkSchedule(domain.ScheduleCart, "queryGwckbcxList", false)
+
 	// Simulate school network outage: GetProfile must fall back to SQLite offline snapshot.
 	down.Store(true)
+	checkSchedule(domain.SchedulePersonal, "queryXskbcxList", true)
+	checkSchedule(domain.ScheduleRecommended, "queryBjkbcxList", true)
+	checkSchedule(domain.ScheduleCart, "queryGwckbcxList", true)
 	cachedProf, err := svc.GetProfile(ctx, storage.DefaultLocalSessionID)
 	if err != nil || cachedProf.StudentID != "U202500001" || cachedProf.College != "计算机学院" {
 		t.Fatalf("expected offline snapshot fallback, got prof=%+v err=%v", cachedProf, err)

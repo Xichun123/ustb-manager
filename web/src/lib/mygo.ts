@@ -271,6 +271,7 @@ export interface SchedulePeriod {
 }
 
 export interface ScheduleResult {
+  offline?: boolean;
   term: string;
   termLabel: string;
   week?: number;
@@ -509,7 +510,7 @@ export const AppService = {
   getProgress: bind<[string], ProgressSnapshot | null>("AppService.GetProgress", (cutoffTerm: string) => [cutoffTerm]),
   getProgressCourses: bind<[ProgressCourseQuery], ProgressCoursePage | null>("AppService.GetProgressCourses", (q: ProgressCourseQuery) => [q]),
   getRuntimeInfo: bind<[], RuntimeInfo>("AppService.GetRuntimeInfo", () => []),
-  getSchedule: bind<[string, string, number], ScheduleResult | null>("AppService.GetSchedule", (year: string, semester: string, week: number) => [year, semester, week]),
+  getSchedule: bind<[string, string, number, string], ScheduleResult | null>("AppService.GetSchedule", (year: string, semester: string, week: number, kind: string) => [year, semester, week, kind]),
   getSelectionContext: bind<[], SelectionContext | null>("AppService.GetSelectionContext", () => []),
   getTerms: bind<[], TermOption[]>("AppService.GetTerms", () => []),
   getTheme: bind<[], string>("AppService.GetTheme", () => []),

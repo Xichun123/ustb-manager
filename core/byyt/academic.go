@@ -16,9 +16,10 @@ import (
 )
 
 var (
-	weekRangeRe = regexp.MustCompile(`(\d+)\s*-\s*(\d+)|(\d+)`)
-	weekdayRe   = regexp.MustCompile(`xq([1-7])_jc\d+`)
-	campusLocRe = regexp.MustCompile(`^【([^】]+)】(.*)$`)
+	weekRangeRe    = regexp.MustCompile(`(\d+)\s*-\s*(\d+)|(\d+)`)
+	weekdayRe      = regexp.MustCompile(`^xq([1-7])_jc\d*$`)
+	compactWeeksRe = regexp.MustCompile(`(\d{1,2}-\d{1,2}周(?:[（(][单双][）)])?)$`)
+	campusLocRe    = regexp.MustCompile(`^【([^】]+)】(.*)$`)
 )
 
 // FormatTermLabel converts a canonical term code (e.g. "2025-2026-2") into a clean Chinese display name.
@@ -376,8 +377,8 @@ func (c *Client) schedulePeriods(ctx context.Context, year, semester string) ([]
 	return periods, nil
 }
 
-// GetSchedule queries a student's term schedule, optionally filtered to a specific teaching week.
-func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *int) (*domain.ScheduleResult, error) {
+// GetSchedule reads only the requested timetable. All three sources return a term at a time.
+func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *int, kind domain.ScheduleKind) (*domain.ScheduleResult, error) {
 	if year == "" || semester == "" {
 		return nil, domain.ErrInvalidInput
 	}
@@ -393,9 +394,23 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 		"sfxsgwc":  {"1"},
 		"sxbj":     {""},
 	}
+	var path string
+	switch kind {
+	case domain.SchedulePersonal:
+		path = "/Xskbcx/queryXskbcxList"
+	case domain.ScheduleRecommended:
+		path = "/Xskbcx/queryBjkbcxList"
+		form.Set("bjkb", "1")
+		form.Set("sfxsgwc", "0")
+	case domain.ScheduleCart:
+		path = "/Xskbcx/queryGwckbcxList"
+		form.Set("gwckb", "1")
+	default:
+		return nil, domain.ErrInvalidInput
+	}
 	raw, err := c.doJSON(ctx, requestOptions{
 		method:        http.MethodPost,
-		path:          "/Xskbcx/queryXskbcxList",
+		path:          path,
 		form:          form,
 		retryAttempts: 2,
 	})
@@ -403,15 +418,18 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 		return nil, err
 	}
 
-	parsed := make([]domain.ScheduleCourse, 0)
-	for _, item := range asSlice(raw) {
-		m := asMap(item)
-		if m == nil {
-			continue
-		}
-		if course, ok := parseScheduleCourse(m); ok {
+	rows := asSlice(raw)
+	if rows == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回课表列表"}
+	}
+	parsed := make([]domain.ScheduleCourse, 0, len(rows))
+	for _, item := range rows {
+		if course, ok := parseScheduleCourse(asMap(item)); ok {
 			parsed = append(parsed, course)
 		}
+	}
+	if len(rows) > 0 && len(parsed) == 0 {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "暂时无法识别教务系统返回的课表"}
 	}
 
 	// Deduplicate preserving first-seen stable order.
@@ -489,58 +507,50 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 }
 
 func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
-	kbxx := strings.ReplaceAll(asString(m["kbxx"]), "\r\n", "\n")
-	lines := strings.Split(kbxx, "\n")
-	key := asString(m["key"])
-	wdMatch := weekdayRe.FindStringSubmatch(key)
-	weekday := 0
-	if len(wdMatch) == 2 {
-		weekday, _ = strconv.Atoi(wdMatch[1])
-	}
-	startP := 0
-	endP := 0
-	if v := asIntPtr(m["ksjc"]); v != nil {
-		startP = *v
-	}
-	if v := asIntPtr(m["jsjc"]); v != nil {
-		endP = *v
-	}
-	if weekday == 0 || startP < 1 || endP < startP || endP > maxPeriodNumber {
-		// BYYT sends a single combined kbxx line and separate title/week fields
-		// for courses without a time or place. Never invent a slot for these.
-		name, weeks := asString(m["kcmc"]), asString(m["qsjsz"])
-		if name == "" {
-			return domain.ScheduleCourse{}, false
-		}
-		return domain.ScheduleCourse{
-			CourseID:   firstNonEmpty(asString(m["id"]), asString(m["rwh"]), name+":"+weeks),
-			CourseName: name, CourseCode: asString(m["kcdm"]), TaskCode: asString(m["rwh"]),
-			Teacher: asString(m["skjs"]), Location: asString(m["cdmc"]),
-			WeekText: weeks, Weeks: parseWeeks(weeks),
-		}, true
-	}
-	if kbxx == "" {
-		return domain.ScheduleCourse{}, false
-	}
-
+	// Recommended rows put the same multi-line display text in sksj, not kbxx.
+	text := firstNonEmpty(asString(m["kbxx"]), asString(m["sksj"]))
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	lineAt := func(idx int) string {
 		if idx < len(lines) {
 			return strings.TrimSpace(lines[idx])
 		}
 		return ""
 	}
-	enLines := strings.Split(strings.ReplaceAll(asString(m["kbxx_en"]), "\r\n", "\n"), "\n")
-	enName := ""
-	if len(enLines) > 0 {
-		enName = strings.TrimSpace(enLines[0])
+	key := asString(m["key"])
+	var weekday, startP, endP int
+	if match := weekdayRe.FindStringSubmatch(key); match != nil {
+		weekday, _ = strconv.Atoi(match[1])
+	} else if day := asIntPtr(m["xqj"]); day != nil && *day >= 1 && *day <= 7 {
+		weekday = *day
+	}
+	if v := asIntPtr(m["ksjc"]); v != nil {
+		startP = *v
+	}
+	if v := asIntPtr(m["jsjc"]); v != nil {
+		endP = *v
 	}
 
-	courseName := lineAt(0)
-	teacher := lineAt(1)
-	weekText := lineAt(2)
-	locRaw := lineAt(3)
-	periodText := lineAt(4)
+	courseName := firstNonEmpty(asString(m["kcmc"]), lineAt(0))
+	teacher := firstNonEmpty(lineAt(1), asString(m["skjs"]))
+	weekText := firstNonEmpty(lineAt(2), asString(m["qsjsz"]))
+	locRaw := firstNonEmpty(lineAt(3), asString(m["cdmc"]))
+	// Some recommendations have key "xq3_jc" and only a title with a week
+	// range. The explicit ksjc/jsjc fields still give an unambiguous slot.
+	if len(lines) == 1 && asString(m["kcmc"]) == "" {
+		if suffix := compactWeeksRe.FindString(courseName); suffix != "" {
+			courseName = strings.TrimSpace(strings.TrimSuffix(courseName, suffix))
+			weekText = firstNonEmpty(weekText, suffix)
+		}
+	}
+	if courseName == "" {
+		return domain.ScheduleCourse{}, false
+	}
+	if weekday == 0 || startP < 1 || endP < startP || endP > maxPeriodNumber {
+		weekday, startP, endP = 0, 0, 0
+	}
 
+	enText := firstNonEmpty(asString(m["kbxx_en"]), asString(m["sksj_en"]))
+	enName, _, _ := strings.Cut(enText, "\n")
 	campus, loc := "", locRaw
 	if cm := campusLocRe.FindStringSubmatch(locRaw); len(cm) == 3 {
 		campus = strings.TrimSpace(cm[1])
@@ -552,7 +562,7 @@ func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
 		CourseID:     courseID,
 		CourseCode:   asString(m["kcdm"]),
 		CourseName:   courseName,
-		CourseNameEN: enName,
+		CourseNameEN: strings.TrimSpace(enName),
 		Teacher:      teacher,
 		Weekday:      weekday,
 		StartPeriod:  startP,
@@ -561,7 +571,7 @@ func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
 		WeekText:     weekText,
 		Location:     loc,
 		Campus:       campus,
-		PeriodText:   periodText,
+		PeriodText:   lineAt(4),
 		TaskCode:     asString(m["rwh"]),
 	}, true
 }

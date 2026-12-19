@@ -72,12 +72,12 @@ func (a *AppService) GetCalendarMonth(ctx context.Context, term string, month in
 	return a.svc.GetCalendarMonth(ctx, storage.DefaultLocalSessionID, term, month)
 }
 
-func (a *AppService) GetSchedule(ctx context.Context, year, semester string, week int) (*domain.ScheduleResult, error) {
+func (a *AppService) GetSchedule(ctx context.Context, year, semester string, week int, kind string) (*domain.ScheduleResult, error) {
 	var wp *int
 	if week > 0 {
 		wp = &week
 	}
-	return a.svc.GetSchedule(ctx, storage.DefaultLocalSessionID, year, semester, wp)
+	return a.svc.GetSchedule(ctx, storage.DefaultLocalSessionID, year, semester, wp, domain.ScheduleKind(kind))
 }
 
 func (a *AppService) GetGrades(ctx context.Context, year, semester, keyword string, page, pageSize int) (*domain.GradePage, error) {

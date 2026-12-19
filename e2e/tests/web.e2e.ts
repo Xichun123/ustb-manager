@@ -34,6 +34,35 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("未排时间")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
 
+    // Dedicated schedule sources share the current term, week and detail controls.
+    await screen.getByRole("radio", "推荐课表").click();
+    await expect(screen.getByText("材料力学")).toBeVisible();
+    await expect(screen.getByText("专业英语")).toBeVisible();
+    await screen.getByRole("button", "整学期").click();
+    await screen.getByRole("button", /共 2 条排课/).click();
+    await expect(screen.getByText("教师甲")).toBeVisible();
+    await expect(screen.getByText("教师乙")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("radio", "购物车课表").click();
+    await screen.getByRole("button", /大学摄影/).click();
+    await expect(screen.getByText("08:00–09:35")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("checkbox", "同时显示已选课").click();
+    await expect(screen.getByRole("button", /操作系统原理.*已选/)).toBeVisible();
+    await screen.getByRole("button", /共 2 条排课/).click();
+    await expect(screen.getByText("教师乙")).toBeVisible();
+    await expect(screen.getByText("王思齐")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("button", "第 14 周").click();
+    await screen.getByRole("button", "下一周").click();
+    await expect(screen.getByText("教务系统未返回本周的购物车排课")).toBeVisible();
+    await screen.getByRole("button", "查看整学期").click();
+    await expect(screen.getByText("大学摄影")).toBeVisible();
+    await screen.getByRole("combobox", "选择学期").selectOption("2025-2026 学年春季");
+    await expect(screen.getByText("教务系统未返回本学期的购物车排课")).toBeVisible();
+    await screen.getByRole("radio", "个人课表").click();
+    await expect(screen.getByText("操作系统原理")).toBeVisible();
+
     // 4. Grades + component breakdown modal
     await screen.getByRole("button", "成绩").click();
     await expect(screen.getByText("成绩查询")).toBeVisible();

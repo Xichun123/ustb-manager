@@ -154,6 +154,27 @@ export function startMockUpstream(port = 0) {
         ];
         return sendJSON({ content: times.map(([kssj, jssj], i) => ({ xj: String(i + 1), kssj, jssj })) });
       }
+      if (p === "/Xskbcx/queryBjkbcxList") {
+        return sendJSON([
+          { key: "xq1_jc1", ksjc: "1", jsjc: "2", sksj: "工程制图\n教师甲\n1-8周\n【学院路】制图室\n第1-2节" },
+          { key: "xq1_jc1", ksjc: "1", jsjc: "2", sksj: "材料力学\n教师乙\n9-16周\n【学院路】教学楼 202\n第1-2节" },
+          { key: "xq2_jc3", ksjc: 3, jsjc: 4, sksj: "工程伦理与科技发展\n教师丙\n1-16周\n综合楼 305" },
+          { key: "xq3_jc", ksjc: 5, jsjc: 6, sksj: "专业英语1-16周" },
+          { key: "xq4_jc5", ksjc: 5, jsjc: 6, sksj: "数值计算\n教师丁\n2-16周(双)\n机房 206" },
+          { key: "xq5_jc3", ksjc: 3, jsjc: 4, sksj: "课程设计\n教师戊\n11-16周\n实验楼 101" },
+        ]);
+      }
+      if (p === "/Xskbcx/queryGwckbcxList") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const form = new URLSearchParams(body);
+        if (form.get("xq") !== "1") return sendJSON([]);
+        return sendJSON([
+          { key: "xq2_jc1", ksjc: 1, jsjc: 2, kbxx: "大学摄影\n教师甲\n1-14周\n艺术楼 201" },
+          { key: "xq4_jc3", ksjc: 3, jsjc: 4, sksj: "音乐鉴赏\n教师乙\n3-14周\n音乐厅" },
+          { kcmc: "创新实践", qsjsz: "5-12周" },
+        ]);
+      }
       if (p === "/Xskbcx/queryXskbcxList") {
         return sendJSON([
           {

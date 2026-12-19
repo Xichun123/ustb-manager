@@ -254,6 +254,7 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 		})
 
 	type scheduleIn struct {
+		Kind     string `query:"kind" enum:"personal,recommended,cart" default:"personal" doc:"课表类型"`
 		Year     string `query:"year"`
 		Semester string `query:"semester"`
 		Week     int    `query:"week"`
@@ -266,7 +267,7 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 				w := in.Week
 				wp = &w
 			}
-			res, err := svc.GetSchedule(ctx, sessionKeyFromContext(ctx), in.Year, in.Semester, wp)
+			res, err := svc.GetSchedule(ctx, sessionKeyFromContext(ctx), in.Year, in.Semester, wp, domain.ScheduleKind(in.Kind))
 			if err != nil {
 				return nil, mapServiceError(err)
 			}

@@ -65,6 +65,7 @@ export type {
   WifiPortalStatus,
 };
 
+export type ScheduleKind = "personal" | "recommended" | "cart";
 export type ThemeMode = "system" | "light" | "dark";
 
 export class ApiError extends Error {
@@ -273,11 +274,11 @@ export const api = {
     return httpRequest<CalendarMonth>(`/api/academic/calendar${buildQuery({ term, month })}`);
   },
 
-  getSchedule(year: string, semester: string, week = 0): Promise<ScheduleResult> {
+  getSchedule(year: string, semester: string, week = 0, kind: ScheduleKind = "personal"): Promise<ScheduleResult> {
     if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getSchedule(year, semester, week));
+      return wrapIPC(() => AppService.getSchedule(year, semester, week, kind));
     }
-    return httpRequest<ScheduleResult>(`/api/schedule${buildQuery({ year, semester, week })}`);
+    return httpRequest<ScheduleResult>(`/api/schedule${buildQuery({ year, semester, week, kind })}`);
   },
 
   getGrades(year = "", semester = "", keyword = "", page = 1, pageSize = 50): Promise<GradePage> {

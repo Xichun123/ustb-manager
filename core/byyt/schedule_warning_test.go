@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ustb-manager/core/byyt"
+	"ustb-manager/core/domain"
 )
 
 func TestTermPeriodsAndCoursesWithoutSlots(t *testing.T) {
@@ -37,14 +38,14 @@ func TestTermPeriodsAndCoursesWithoutSlots(t *testing.T) {
 	defer srv.Close()
 	c := byyt.NewClient(srv.URL, nil, nil)
 	week := 2
-	res, err := c.GetSchedule(context.Background(), "2026-2027", "1", &week)
+	res, err := c.GetSchedule(context.Background(), "2026-2027", "1", &week, domain.SchedulePersonal)
 	if err != nil || len(res.Periods) != 2 || res.Periods[1].Number != 13 || res.Periods[1].End != "21:55" || len(res.Items) != 1 || res.Items[0].StartPeriod != 13 {
 		t.Fatalf("weekly grid: %+v %v", res, err)
 	}
 	if len(res.Unscheduled) != 2 || res.Unscheduled[0].CourseName != "自主实践" || res.Unscheduled[0].Weekday != 0 || res.Unscheduled[0].WeekText != "3-8周" {
 		t.Fatalf("term courses: %+v", res.Unscheduled)
 	}
-	all, err := c.GetSchedule(context.Background(), "2026-2027", "2", nil)
+	all, err := c.GetSchedule(context.Background(), "2026-2027", "2", nil, domain.SchedulePersonal)
 	if err != nil || len(all.Items) != 2 || len(all.Periods) != 0 || all.Items[1].EndPeriod != 13 || len(all.Unscheduled) != 2 {
 		t.Fatalf("fallback without period metadata: %+v %v", all, err)
 	}
