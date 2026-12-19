@@ -15,6 +15,7 @@ export interface AcademicContext {
 
 export interface AcademicWarning {
   term: string;
+  status: string;
   hasWarning: boolean;
   isPublished: boolean;
   isAcknowledged: boolean;
@@ -231,12 +232,20 @@ export interface ScheduleCourse {
   taskCode?: string;
 }
 
+export interface SchedulePeriod {
+  number: number;
+  start: string;
+  end: string;
+}
+
 export interface ScheduleResult {
   term: string;
   termLabel: string;
   week?: number;
   dates: Record<string, string>;
   items: ScheduleCourse[];
+  unscheduled: ScheduleCourse[];
+  periods: SchedulePeriod[];
 }
 
 export interface SelectionActionResult {

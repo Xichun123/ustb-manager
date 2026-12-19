@@ -132,13 +132,22 @@ type ScheduleCourse struct {
 	TaskCode     string `json:"taskCode,omitempty"`
 }
 
-// ScheduleResult holds a term/week schedule and weekday-to-date mapping.
+// SchedulePeriod is one numbered teaching period in a particular term.
+type SchedulePeriod struct {
+	Number int    `json:"number"`
+	Start  string `json:"start"`
+	End    string `json:"end"`
+}
+
+// ScheduleResult keeps term-wide courses without a slot outside the weekly grid.
 type ScheduleResult struct {
-	Term      string           `json:"term"`
-	TermLabel string           `json:"termLabel"`
-	Week      *int             `json:"week,omitempty"`
-	Dates     map[string]string `json:"dates"` // "1".."7" -> YYYY-MM-DD
-	Items     []ScheduleCourse `json:"items"`
+	Term        string            `json:"term"`
+	TermLabel   string            `json:"termLabel"`
+	Week        *int              `json:"week,omitempty"`
+	Dates       map[string]string `json:"dates"` // "1".."7" -> YYYY-MM-DD
+	Items       []ScheduleCourse  `json:"items"`
+	Unscheduled []ScheduleCourse  `json:"unscheduled"`
+	Periods     []SchedulePeriod  `json:"periods"`
 }
 
 // GradeItem represents a single course grade record.
@@ -290,6 +299,7 @@ type WarningCourse struct {
 // AcademicWarning is a read-only academic warning summary.
 type AcademicWarning struct {
 	Term            string          `json:"term"`
+	Status          string          `json:"status"` // unpublished, unavailable, warning, normal
 	HasWarning      bool            `json:"hasWarning"`
 	IsPublished     bool            `json:"isPublished"`
 	IsAcknowledged  bool            `json:"isAcknowledged"`

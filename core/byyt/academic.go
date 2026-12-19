@@ -348,6 +348,34 @@ func (c *Client) GetCalendarMonth(ctx context.Context, term string, month int) (
 	}, nil
 }
 
+// Bound table size even if an upstream sentinel is returned as a period number.
+const maxPeriodNumber = 48
+
+func (c *Client) schedulePeriods(ctx context.Context, year, semester string) ([]domain.SchedulePeriod, error) {
+	raw, err := c.doJSON(ctx, requestOptions{
+		method: http.MethodPost, path: "/component/queryKbjg",
+		form: url.Values{"xn": {year}, "xq": {semester}}, unwrapContent: true,
+		singleFlightKey: "periods:" + year + ":" + semester, cacheTTL: 15 * time.Minute,
+		retryAttempts: 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+	periods := make([]domain.SchedulePeriod, 0)
+	seen := make(map[int]bool)
+	for _, item := range asSlice(raw) {
+		m := asMap(item)
+		n, err := strconv.Atoi(asString(m["xj"]))
+		if err != nil || n < 1 || n > maxPeriodNumber || seen[n] {
+			continue
+		}
+		seen[n] = true
+		periods = append(periods, domain.SchedulePeriod{Number: n, Start: asString(m["kssj"]), End: asString(m["jssj"])})
+	}
+	sort.Slice(periods, func(i, j int) bool { return periods[i].Number < periods[j].Number })
+	return periods, nil
+}
+
 // GetSchedule queries a student's term schedule, optionally filtered to a specific teaching week.
 func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *int) (*domain.ScheduleResult, error) {
 	if year == "" || semester == "" {
@@ -388,6 +416,7 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 
 	// Deduplicate preserving first-seen stable order.
 	dedup := make([]domain.ScheduleCourse, 0, len(parsed))
+	unscheduled := make([]domain.ScheduleCourse, 0)
 	seen := make(map[string]bool)
 	for _, course := range parsed {
 		k := strings.Join([]string{
@@ -395,10 +424,17 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 			strconv.Itoa(course.Weekday), strconv.Itoa(course.StartPeriod), strconv.Itoa(course.EndPeriod),
 			course.WeekText, course.Location,
 		}, "|")
+		if course.Weekday == 0 {
+			k += "|" + course.CourseID
+		}
 		if seen[k] {
 			continue
 		}
 		seen[k] = true
+		if course.Weekday == 0 {
+			unscheduled = append(unscheduled, course)
+			continue
+		}
 		if week != nil && len(course.Weeks) > 0 && !containsInt(course.Weeks, *week) {
 			continue
 		}
@@ -433,20 +469,27 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 		}
 	}
 
+	// A missing timetable must not suppress actual classes.
+	periods, periodErr := c.schedulePeriods(ctx, year, semester)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if periodErr == domain.ErrSessionExpired {
+		return nil, periodErr
+	}
 	return &domain.ScheduleResult{
-		Term:      year + "-" + semester,
-		TermLabel: FormatTermLabel(year, semester),
-		Week:      week,
-		Dates:     dates,
-		Items:     dedup,
+		Periods:     periods,
+		Unscheduled: unscheduled,
+		Term:        year + "-" + semester,
+		TermLabel:   FormatTermLabel(year, semester),
+		Week:        week,
+		Dates:       dates,
+		Items:       dedup,
 	}, nil
 }
 
 func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
 	kbxx := strings.ReplaceAll(asString(m["kbxx"]), "\r\n", "\n")
-	if kbxx == "" {
-		return domain.ScheduleCourse{}, false
-	}
 	lines := strings.Split(kbxx, "\n")
 	key := asString(m["key"])
 	wdMatch := weekdayRe.FindStringSubmatch(key)
@@ -462,7 +505,21 @@ func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
 	if v := asIntPtr(m["jsjc"]); v != nil {
 		endP = *v
 	}
-	if weekday == 0 || startP == 0 || endP == 0 {
+	if weekday == 0 || startP < 1 || endP < startP || endP > maxPeriodNumber {
+		// BYYT sends a single combined kbxx line and separate title/week fields
+		// for courses without a time or place. Never invent a slot for these.
+		name, weeks := asString(m["kcmc"]), asString(m["qsjsz"])
+		if name == "" {
+			return domain.ScheduleCourse{}, false
+		}
+		return domain.ScheduleCourse{
+			CourseID:   firstNonEmpty(asString(m["id"]), asString(m["rwh"]), name+":"+weeks),
+			CourseName: name, CourseCode: asString(m["kcdm"]), TaskCode: asString(m["rwh"]),
+			Teacher: asString(m["skjs"]), Location: asString(m["cdmc"]),
+			WeekText: weeks, Weeks: parseWeeks(weeks),
+		}, true
+	}
+	if kbxx == "" {
 		return domain.ScheduleCourse{}, false
 	}
 
@@ -1041,6 +1098,7 @@ func (c *Client) GetWarnings(ctx context.Context, term string) (*domain.Academic
 	if m == nil {
 		return &domain.AcademicWarning{
 			Term:            term,
+			Status:          "unavailable",
 			EarnedCourses:   []domain.WarningCourse{},
 			UnearnedCourses: []domain.WarningCourse{},
 		}, nil
@@ -1067,16 +1125,27 @@ func (c *Client) GetWarnings(ctx context.Context, term string) (*domain.Academic
 		return out
 	}
 
-	return &domain.AcademicWarning{
+	published, warning := asBoolFlagPtr(m["sffb"]), asBoolFlagPtr(m["sfyyj"])
+	result := &domain.AcademicWarning{
 		Term:            term,
-		HasWarning:      asString(m["sfyyj"]) == "1",
-		IsPublished:     asString(m["sffb"]) == "1",
+		Status:          "unavailable",
+		HasWarning:      warning != nil && *warning,
+		IsPublished:     published != nil && *published,
 		IsAcknowledged:  asString(m["sfyhd"]) == "1",
 		AcknowledgedAt:  asString(m["hdsj"]),
 		CountedCredits:  asFloatPtr(m["xf_count"]),
 		EarnedCourses:   parseWarningList(m["data_yhd"]),
 		UnearnedCourses: parseWarningList(m["data_whd"]),
-	}, nil
+	}
+	switch {
+	case published != nil && !*published:
+		result.Status = "unpublished"
+	case result.IsPublished && result.HasWarning:
+		result.Status = "warning"
+	case result.IsPublished && warning != nil && (result.CountedCredits != nil || len(result.EarnedCourses)+len(result.UnearnedCourses) > 0):
+		result.Status = "normal"
+	}
+	return result, nil
 }
 
 func firstNonEmpty(vals ...string) string {

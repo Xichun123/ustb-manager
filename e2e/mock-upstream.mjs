@@ -146,8 +146,21 @@ export function startMockUpstream(port = 0) {
       }
 
       // --- Schedule ---
+      if (p === "/component/queryKbjg") {
+        const times = [
+          ["08:00", "08:45"], ["08:50", "09:35"], ["09:55", "10:40"], ["10:50", "11:30"],
+          ["13:30", "14:15"], ["14:20", "15:05"], ["15:20", "16:05"], ["16:10", "16:55"],
+          ["17:10", "17:55"], ["18:00", "18:45"], ["19:30", "20:15"], ["20:20", "21:05"], ["21:10", "21:55"],
+        ];
+        return sendJSON({ content: times.map(([kssj, jssj], i) => ({ xj: String(i + 1), kssj, jssj })) });
+      }
       if (p === "/Xskbcx/queryXskbcxList") {
         return sendJSON([
+          {
+            id: "late", key: "xq3_jc13", ksjc: 13, jsjc: 13,
+            kbxx: "夜间观测\n测试教师\n1-16周\n天文台",
+          },
+          { kcmc: "自主实践", qsjsz: "1-16周", kbxx: "自主实践 1-16周" },
           {
             id: "c1",
             kcdm: "CS301",
@@ -303,7 +316,7 @@ export function startMockUpstream(port = 0) {
         return sendJSON({ XN: "2025-2026", XQ: "2" });
       }
       if (p === "/xjgl/xyyj/queryxsXxcj_xs") {
-        return sendJSON({ sfyyj: "0", sffb: "1", sfyhd: "0", xf_count: 26.5, data_yhd: [], data_whd: [] });
+        return sendJSON({ sfyyj: "0", sffb: "0", sfyhd: "0" });
       }
 
       // --- Course Selection ---

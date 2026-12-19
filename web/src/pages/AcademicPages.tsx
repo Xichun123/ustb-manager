@@ -513,6 +513,25 @@ function ModuleNode({ mod, depth = 0 }: { mod: ProgressModule; depth?: number })
   );
 }
 
+function WarningSummary({ warning }: { warning: AcademicWarning }) {
+  const published = warning.isPublished && (warning.status === "normal" || warning.status === "warning");
+  const label = published ? (warning.hasWarning ? "存在警示" : "学业正常")
+    : warning.status === "unpublished" ? "教务暂未公布" : "暂无警示数据";
+  return (
+    <Card>
+      <SectionTitle title="学业警示（只读）" subtitle={warning.term || undefined} action={
+        <Badge tone={published ? (warning.hasWarning ? "rose" : "emerald") : "neutral"}>{label}</Badge>
+      } />
+      {published && (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          统计通过课程 {warning.earnedCourses.length} 门，未通过课程 {warning.unearnedCourses.length} 门
+          {warning.countedCredits != null && `，计入学分 ${warning.countedCredits}`}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export function ProgressPage({
   onBack,
   onSessionExpired,
@@ -529,7 +548,10 @@ export function ProgressPage({
     setLoading(true);
     setError(null);
     try {
-      const [p, w] = await Promise.all([api.getProgress(""), api.getWarnings("").catch(() => null)]);
+      const [p, w] = await Promise.all([api.getProgress(""), api.getWarnings("").catch((err) => {
+        if (err?.isSessionExpired) throw err;
+        return null;
+      })]);
       setProgress(p);
       setWarning(w);
     } catch (e: unknown) {
@@ -579,23 +601,8 @@ export function ProgressPage({
             </div>
           )}
 
-          {warning && (
-            <Card>
-              <SectionTitle
-                title="学业警示（只读）"
-                subtitle={warning.term || undefined}
-                action={
-                  <Badge tone={warning.hasWarning ? "rose" : "emerald"}>
-                    {warning.hasWarning ? "存在警示" : "学业正常"}
-                  </Badge>
-                }
-              />
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                统计通过课程 {warning.earnedCourses.length} 门，未通过课程{" "}
-                {warning.unearnedCourses.length} 门
-                {warning.countedCredits != null && `，计入学分 ${warning.countedCredits}`}
-              </div>
-            </Card>
+          {warning ? <WarningSummary warning={warning} /> : (
+            <ErrorBanner message="学业警示暂时无法加载" onRetry={load} />
           )}
 
           <Card>
