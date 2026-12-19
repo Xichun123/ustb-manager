@@ -322,6 +322,8 @@ export interface SelectionCourse {
   selectionStatus: string;
   lotteryStatus: string;
   isSelected: boolean;
+  previousScore?: string;
+  previousPassed?: boolean;
 }
 
 export interface SelectionCoursePage {

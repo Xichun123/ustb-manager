@@ -422,41 +422,44 @@ export function startMockUpstream(port = 0) {
           }] : [];
           return sendJSON({ kxrwList: { total: list.length, list } });
         }
-        return sendJSON({
-          kxrwList: {
-            total: 2,
-            list: [
-              {
-                id: "act-1",
-                kcdm: "CS401",
-                kcmc: "分布式系统设计与实践",
-                dgjsmc: "刘致远",
-                xf: 3.0,
-                kclbmc: "专业选修课",
-                xqmc: "学院路校区",
-                sksj: "周三 5-6节",
-                skdd: "逸夫楼 404",
-                rl: 80,
-                yxrs: 68,
-                sfyx: "0",
-              },
-              {
-                id: "act-2",
-                kcdm: "CS408",
-                kcmc: "编译原理",
-                dgjsmc: "孙海波",
-                xf: 2.5,
-                kclbmc: "专业选修课",
-                xqmc: "学院路校区",
-                sksj: "周五 1-2节",
-                skdd: "教学楼 312",
-                rl: 60,
-                yxrs: 60,
-                sfyx: "1",
-              },
-            ],
+        const entries = [
+          {
+            id: "act-1",
+            kcdm: "CS401",
+            kcmc: "分布式系统设计与实践",
+            dgjsmc: "刘致远",
+            xf: 3.0,
+            kclbmc: "专业选修课",
+            xqmc: "学院路校区",
+            sksj: "周三 5-6节",
+            skdd: "逸夫楼 404",
+            rl: 80,
+            yxrs: 68,
+            sfyx: "0",
           },
-        });
+          {
+            id: "act-2",
+            kcdm: "CS408",
+            kcmc: "编译原理",
+            dgjsmc: "孙海波",
+            xf: 2.5,
+            kclbmc: "专业选修课",
+            xqmc: "学院路校区",
+            sksj: "周五 1-2节",
+            skdd: "教学楼 312",
+            rl: 60,
+            yxrs: 60,
+            sfyx: "1",
+            xscj: "合格",
+          },
+          { id: "act-3", kcdm: "CS201", kcmc: "数据结构与算法", xf: 4, kclbmc: "专业核心课", xscj: "94", dgjsmc: "李老师", sksj: "周二 3-4节" },
+          { id: "act-4", kcdm: "ME102", kcmc: "工程制图基础", xf: 2, kclbmc: "学科基础课", xscj: 0 },
+          { id: "act-5", kcdm: "LAB2", kcmc: "创新实践Ⅱ", xf: 1, kclbmc: "实践", xscj: "待定" },
+          { id: "act-6", kcdm: "LAB1", kcmc: "创新实践Ⅰ", xf: 0, kclbmc: "实践", xscj: "合格" },
+        ];
+        const keyword = form.get("p_kc_gjz") || "";
+        const list = entries.filter((c) => [c.kcmc, c.kcdm, c.dgjsmc].some((s) => s?.includes(keyword)));
+        return sendJSON({ kxrwList: { total: list.length, list } });
       }
       if (p === "/Xsxk/queryXkgwc") {
         return sendJSON({ gwcList: [] });

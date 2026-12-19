@@ -421,6 +421,8 @@ type SelectionCourse struct {
 	SelectionStatus  string  `json:"selectionStatus"`
 	LotteryStatus    string  `json:"lotteryStatus"`
 	IsSelected       bool    `json:"isSelected"`
+	PreviousScore    string  `json:"previousScore,omitempty"`
+	PreviousPassed   *bool   `json:"previousPassed,omitempty"`
 }
 
 // SelectionCoursePage is a paginated course selection query response.

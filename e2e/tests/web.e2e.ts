@@ -119,7 +119,33 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     // 8. Course selection: dynamic methods, already-selected guardrail, and safe preflight check
     await screen.getByRole("button", "选课中心").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", /待选课程.*3 门/)).toBeVisible();
+    await expect(screen.getByText("未通过")).toBeVisible();
+    await expect(screen.getByText("已有成绩")).toBeVisible();
+    await expect(screen.getByRole("button", "已选 · 去管理")).toHaveCount(0);
+    await expect(screen.getByText("数据结构与算法")).toHaveCount(0);
+    await screen.getByRole("button", /本次已选.*1 门/).click();
     await expect(screen.getByRole("button", "已选 · 去管理")).toBeVisible();
+    await expect(screen.getByText("曾修读")).toBeVisible();
+    await screen.getByRole("button", /已修通过.*2 门/).click();
+    await screen.getByRole("button", /数据结构与算法/).click();
+    await expect(screen.getByText("课程代码 CS201")).toBeVisible();
+    await expect(screen.getByText("2025-2026 学年春季 · 正常考试 · 成绩 94")).toBeVisible();
+    await expect(screen.getByRole("button", "冲突预检")).toHaveCount(3);
+    await expect(screen.getByRole("button", "再次选课")).toHaveCount(0);
+    await screen.getByRole("button", "展开选课操作").click();
+    await expect(screen.getByRole("button", "再次选课")).toBeVisible();
+    await expect(screen.getByRole("button", "冲突预检")).toHaveCount(4);
+    await screen.getByRole("button", "冲突预检").nth(3).click();
+    await expect(screen.getByText(/预检结果（-9）与已选课程时间存在重叠/)).toBeVisible();
+    await screen.getByPlaceholder("课程名 / 代码 / 教师").fill("LAB1");
+    await screen.getByRole("button", /创新实践Ⅰ/).click();
+    await expect(screen.getByText("历史成绩 合格")).toBeVisible();
+    await expect(screen.getByText(/预检结果/)).toHaveCount(0);
+    await expect(screen.getByText("未查到对应的修读学期")).toBeVisible();
+    await screen.getByPlaceholder("课程名 / 代码 / 教师").fill("");
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+    await expect(screen.getByText("创新实践Ⅰ")).toHaveCount(0);
     await screen.getByRole("button", "冲突预检").first().click();
     await expect(screen.getByText(/预检结果（-9）/)).toBeVisible({ timeout: 8_000 });
 

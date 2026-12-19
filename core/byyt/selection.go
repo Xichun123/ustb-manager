@@ -272,7 +272,7 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 	}
 
 	sum := sha256.Sum256([]byte(form.Encode()))
-	sfKey := "queryKxrw:" + hex.EncodeToString(sum[:12])
+	sfKey := "queryKxrw:" + strconv.FormatUint(c.selectionRevision.Load(), 10) + ":" + hex.EncodeToString(sum[:12])
 
 	raw, err := c.doJSON(ctx, requestOptions{
 		method:          http.MethodPost,
@@ -297,6 +297,15 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 			continue
 		}
 		course := parseSelectionCourse(rm, q.MethodCode)
+		// A prior result and enrollment in this offering are independent.
+		// Only queryKxrw has been verified to return the student's result here.
+		if score := asString(rm["xscj"]); score != "" {
+			course.PreviousScore = score
+			// Unknown values must never hide a course as already passed.
+			if n := asFloatPtr(score); n == nil || (*n >= 0 && *n <= 100) {
+				course.PreviousPassed = parsePassedFlag(rm["sfjg"], score)
+			}
+		}
 		totalCredits += course.Credits
 		items = append(items, course)
 	}
@@ -535,7 +544,7 @@ func (c *Client) SelectCourse(ctx context.Context, term *domain.SelectionTermInf
 	if err != nil {
 		return nil, err
 	}
-	return parseWriteResult(raw, pf, "选课成功"), nil
+	return c.parseWriteResult(raw, pf, "选课成功"), nil
 }
 
 // AddToCart performs mandatory preflight check then adds a course to the selection cart (strictly no auto-retry).
@@ -575,7 +584,7 @@ func (c *Client) AddToCart(ctx context.Context, term *domain.SelectionTermInfo, 
 	if err != nil {
 		return nil, err
 	}
-	return parseWriteResult(raw, pf, "已加入选课购物车"), nil
+	return c.parseWriteResult(raw, pf, "已加入选课购物车"), nil
 }
 
 // DropCourse drops a selected course (strictly no auto-retry).
@@ -601,7 +610,7 @@ func (c *Client) DropCourse(ctx context.Context, term *domain.SelectionTermInfo,
 	if err != nil {
 		return nil, err
 	}
-	return parseWriteResult(raw, nil, "退课成功"), nil
+	return c.parseWriteResult(raw, nil, "退课成功"), nil
 }
 
 // RemoveFromCart removes course IDs from the cart (strictly no auto-retry).
@@ -629,7 +638,7 @@ func (c *Client) RemoveFromCart(ctx context.Context, term *domain.SelectionTermI
 	if err != nil {
 		return nil, err
 	}
-	return parseWriteResult(raw, nil, "已从购物车移除"), nil
+	return c.parseWriteResult(raw, nil, "已从购物车移除"), nil
 }
 
 // SubmitCart confirms all courses in the selection cart (strictly no auto-retry).
@@ -652,10 +661,10 @@ func (c *Client) SubmitCart(ctx context.Context, term *domain.SelectionTermInfo,
 	if err != nil {
 		return nil, err
 	}
-	return parseWriteResult(raw, nil, "已提交购物车"), nil
+	return c.parseWriteResult(raw, nil, "已提交购物车"), nil
 }
 
-func parseWriteResult(raw any, pf *domain.PreflightResult, defaultOKMsg string) *domain.SelectionActionResult {
+func (c *Client) parseWriteResult(raw any, pf *domain.PreflightResult, defaultOKMsg string) *domain.SelectionActionResult {
 	m := asMap(raw)
 	if content := asMap(m["content"]); content != nil {
 		m = content
@@ -663,6 +672,7 @@ func parseWriteResult(raw any, pf *domain.PreflightResult, defaultOKMsg string) 
 	jg := asString(m["jg"])
 	msg := firstNonEmpty(asString(m["message"]), asString(m["msg"]))
 	if jg == "1" {
+		c.selectionRevision.Add(1)
 		if msg == "" {
 			msg = defaultOKMsg
 		}

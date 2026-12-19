@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   api,
-  type PreflightResult,
   type SelectionContext,
   type SelectionCoursePage,
   type SelectionLogItem,
 } from "../lib/transport";
 import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
 import { IconBack } from "../components/Icons";
+import { SelectionResults } from "./SelectionResults";
+import type { Course } from "../lib/selection";
 
 const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const ANY_TIME = { freeWeekday: 0, freeStartPeriod: 0, freeEndPeriod: 0 };
@@ -42,7 +43,6 @@ export function SelectionPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [preflightInfo, setPreflightInfo] = useState<Record<string, PreflightResult>>({});
 
   useEffect(() => {
     void (async () => {
@@ -74,7 +74,7 @@ export function SelectionPage({
         setCourses(null);
         const result = await api.queryAvailableCourses({
           methodCode, college, category, campus, keyword: keyword.trim(), facing: "0",
-          page, pageSize: 50, ...(time.freeWeekday ? time : {}),
+          page, pageSize: 100, ...(time.freeWeekday ? time : {}),
         });
         if (!ignore) setCourses(result);
       } else if (subTab === "selected") {
@@ -102,35 +102,27 @@ export function SelectionPage({
     setError(null);
   };
 
-  const runPreflight = async (actionId: string) => {
+  const runPreflight = (actionId: string) => {
     setFeedback(null);
-    try {
-      const pf = await api.preflightCourse(methodCode, actionId);
-      setPreflightInfo((prev) => ({ ...prev, [actionId]: pf }));
-      setFeedback({ ok: pf.allowed, text: `预检结果（${pf.code || "未知"}）：${pf.message}` });
-    } catch (e) {
-      setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
-    }
+    return api.preflightCourse(methodCode, actionId);
   };
 
-  const runSelect = async (actionId: string, courseName: string, mode: "select" | "cart") => {
-    if (!window.confirm(`确认${mode === "select" ? "直接选课" : "加入购物车"}「${courseName}」？系统将先执行冲突预检。`)) {
-      return;
-    }
+  const runSelect = async ({ actionId, courseName, previousPassed }: Course, mode: "select" | "cart") => {
+    const confirmText = previousPassed
+      ? `你已修读并通过「${courseName}」，确认${mode === "select" ? "再次选课" : "加入购物车"}吗？`
+      : `确认${mode === "select" ? "直接选课" : "加入购物车"}「${courseName}」？`;
+    if (!window.confirm(confirmText + "系统将先执行冲突预检。")) return;
     setFeedback(null);
-    try {
-      const res =
-        mode === "select"
-          ? await api.selectCourse(methodCode, actionId)
-          : await api.addToCart(methodCode, actionId);
-      if (res.preflight) {
-        setPreflightInfo((prev) => ({ ...prev, [actionId]: res.preflight! }));
-      }
-      setFeedback({ ok: res.success, text: res.message });
-      if (res.success) setRefresh((n) => n + 1);
-    } catch (e) {
-      setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    const res = mode === "select"
+      ? await api.selectCourse(methodCode, actionId)
+      : await api.addToCart(methodCode, actionId);
+    if (!res.success) {
+      if (res.preflight?.allowed === false) return res.preflight;
+      throw new Error(res.message || "操作未成功");
     }
+    setFeedback({ ok: true, text: `「${courseName}」${res.message}` });
+    setRefresh((n) => n + 1);
+    return res.preflight;
   };
 
   const runDrop = async (actionId: string, courseName: string) => {
@@ -159,7 +151,7 @@ export function SelectionPage({
           <div>
             <h1 className="text-xl font-semibold tracking-tight">选课中心</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {ctx?.term.termCode ? `当前选课学期 ${ctx.term.termCode} · 写操作强制冲突预检` : "正在加载选课配置…"}
+              {ctx?.term.termCode ? `选课学期 ${ctx.term.termCode} · 提交前自动检查冲突` : "正在加载选课配置…"}
             </p>
           </div>
         </div>
@@ -324,84 +316,14 @@ export function SelectionPage({
             <EmptyState title="暂无符合条件的可选课程" />
           ) : (
             <div className="space-y-2.5">
-              {courses.items.map((c) => {
-                const pf = preflightInfo[c.actionId];
-                return (
-                  <Card key={c.actionId + c.courseCode}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">{c.courseName}</span>
-                          <Badge tone="indigo">{c.credits.toFixed(1)} 学分</Badge>
-                          {c.courseCategory && <Badge>{c.courseCategory}</Badge>}
-                          {c.isSelected && <Badge tone="emerald">已选</Badge>}
-                        </div>
-                        <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
-                          {[c.teacher, c.scheduleTime, c.scheduleLocation, c.campus]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                        {c.capacity != null && (
-                          <div className="mt-1 text-xs text-slate-400 tabular-nums">
-                            人数 {c.selectedCount ?? 0} / {c.capacity}
-                          </div>
-                        )}
-                        {pf && (
-                          <div className="mt-1.5 text-xs">
-                            <Badge
-                              tone={
-                                pf.status === "clear"
-                                  ? "emerald"
-                                  : pf.status === "conflict"
-                                    ? "amber"
-                                    : "rose"
-                              }
-                            >
-                              预检：{pf.message}
-                            </Badge>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2 text-xs max-sm:w-full max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1">
-                        {c.isSelected ? (
-                          <button
-                            type="button"
-                            onClick={() => setSubTab("selected")}
-                            className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          >
-                            已选 · 去管理
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => runPreflight(c.actionId)}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1.5 hover:bg-slate-50 dark:border-slate-700"
-                            >
-                              冲突预检
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => runSelect(c.actionId, c.courseName, "cart")}
-                              className="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-indigo-600 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-400"
-                            >
-                              加购物车
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => runSelect(c.actionId, c.courseName, "select")}
-                              className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-                            >
-                              选课
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
+              <SelectionResults
+                courses={courses}
+                searching={!!keyword.trim()}
+                onManage={() => setSubTab("selected")}
+                onPreflight={runPreflight}
+                onSelect={runSelect}
+                onSessionExpired={onSessionExpired}
+              />
               {courses.total > courses.pageSize && (
                 <nav aria-label="可选课程翻页" className="flex items-center justify-center gap-4 text-sm">
                   <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="p-2 disabled:opacity-40">上一页</button>

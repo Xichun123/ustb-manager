@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/html"
@@ -92,6 +93,9 @@ type Client struct {
 
 	// Preserve session ordering while allowing a queued read to time out.
 	requestSlot chan struct{}
+
+	// Keep pre-write list results (including in-flight reads) out of subsequent selections.
+	selectionRevision atomic.Uint64
 
 	sfMu       sync.Mutex
 	inflight   map[string]*flightCall

@@ -64,6 +64,15 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "选课中心").tap();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
     await expect(screen.getByRole("combobox", "空闲星期")).toBeVisible();
+    await expect(screen.getByText("未通过")).toBeVisible();
+    await screen.getByRole("button", /待选课程/).tap();
+    await screen.getByRole("button", /本次已选/).tap();
+    await expect(screen.getByText("曾修读")).toBeVisible();
+    await screen.getByRole("button", /已修通过/).tap();
+    await screen.getByRole("button", /数据结构与算法/).tap();
+    await expect(screen.getByText("课程代码 CS201")).toBeVisible();
+    await screen.getByRole("button", "展开选课操作").tap();
+    await expect(screen.getByRole("button", "再次选课")).toBeVisible();
     await screen.getByRole("button", "校园网").tap();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
