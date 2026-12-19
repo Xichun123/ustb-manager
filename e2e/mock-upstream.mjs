@@ -159,7 +159,8 @@ export function startMockUpstream(port = 0) {
           { key: "xq1_jc1", ksjc: "1", jsjc: "2", sksj: "工程制图\n教师甲\n1-8周\n【学院路】制图室\n第1-2节" },
           { key: "xq1_jc1", ksjc: "1", jsjc: "2", sksj: "材料力学\n教师乙\n9-16周\n【学院路】教学楼 202\n第1-2节" },
           { key: "xq2_jc3", ksjc: 3, jsjc: 4, sksj: "工程伦理与科技发展\n教师丙\n1-16周\n综合楼 305" },
-          { key: "xq3_jc", ksjc: 5, jsjc: 6, sksj: "专业英语1-16周" },
+          { key: "xq3_jc5", ksjc: 5, jsjc: 6, sksj: "专业英语1-16周" },
+          { key: "xq3_jc", ksjc: 5, jsjc: 6, sksj: "体育选修2-15周" },
           { key: "xq4_jc5", ksjc: 5, jsjc: 6, sksj: "数值计算\n教师丁\n2-16周(双)\n机房 206" },
           { key: "xq5_jc3", ksjc: 3, jsjc: 4, sksj: "课程设计\n教师戊\n11-16周\n实验楼 101" },
         ]);

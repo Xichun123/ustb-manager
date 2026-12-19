@@ -500,9 +500,12 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 		weekKey = fmt.Sprintf("%d", *week)
 	}
 	cacheKey := fmt.Sprintf("schedule:%s-%s:%s", year, semester, weekKey)
-	// Keep existing personal snapshots readable, but never mix timetable sources.
-	if kind != domain.SchedulePersonal {
-		cacheKey = string(kind) + ":" + cacheKey
+	// Older recommendation snapshots included rows with no corresponding grid cell.
+	switch kind {
+	case domain.ScheduleRecommended:
+		cacheKey = "recommended-grid:" + cacheKey
+	case domain.ScheduleCart:
+		cacheKey = "cart:" + cacheKey
 	}
 	res, err := c.GetSchedule(ctx, year, semester, week, kind)
 	if err == nil {

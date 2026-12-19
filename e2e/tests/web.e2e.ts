@@ -38,7 +38,10 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("radio", "推荐课表").click();
     await expect(screen.getByText("材料力学")).toBeVisible();
     await expect(screen.getByText("专业英语")).toBeVisible();
+    await expect(screen.getByText("体育选修")).toHaveCount(0);
     await screen.getByRole("button", "整学期").click();
+    await expect(screen.getByText("6 条排课")).toBeVisible();
+    await expect(screen.getByText("体育选修")).toHaveCount(0);
     await screen.getByRole("button", /共 2 条排课/).click();
     await expect(screen.getByText("教师甲")).toBeVisible();
     await expect(screen.getByText("教师乙")).toBeVisible();

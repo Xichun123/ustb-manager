@@ -26,6 +26,8 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "课表").tap();
     await screen.getByRole("radio", "推荐课表").tap();
     await expect(screen.getByRole("button", /材料力学/)).toBeVisible();
+    await expect(screen.getByRole("button", /专业英语/)).toBeVisible();
+    await expect(screen.getByRole("button", /体育选修/)).toHaveCount(0);
     await screen.getByRole("radio", "购物车课表").tap();
     await screen.getByRole("button", /大学摄影/).tap();
     await expect(screen.getByText("08:00–09:35")).toBeVisible();

@@ -71,6 +71,13 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 	checkSchedule(domain.ScheduleRecommended, "queryBjkbcxList", false)
 	checkSchedule(domain.ScheduleCart, "queryGwckbcxList", false)
 
+	// Snapshots from before the slot check can contain invisible recommendations.
+	if err := st.SaveSnapshot(ctx, storage.DefaultLocalSessionID, "recommended:schedule:2026-2027-1:all", domain.ScheduleResult{
+		Items: []domain.ScheduleCourse{{CourseName: "旧缓存中的未定位课程"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	// Simulate school network outage: GetProfile must fall back to SQLite offline snapshot.
 	down.Store(true)
 	checkSchedule(domain.SchedulePersonal, "queryXskbcxList", true)

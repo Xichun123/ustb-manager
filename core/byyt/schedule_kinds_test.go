@@ -28,8 +28,8 @@ func TestScheduleKinds(t *testing.T) {
 			fmt.Fprint(w, `[
 				{"key":"xq1_jc1","ksjc":"1","jsjc":"2","kbxx":null,"sksj":"制图\r\n教师甲\r\n1-4,6-8周\r\n【主校区】制图室\r\n第1-2节","sksj_en":"Drawing\nStaff"},
 				{"key":"xq1_jc1","ksjc":"1","jsjc":"2","sksj":"力学\n教师乙\n9-16周\n实验室"},
-				{"key":"xq3_jc","ksjc":5,"jsjc":6,"sksj":"专业英语1-12周"},
-				{"key":"xq3_jc","ksjc":5,"jsjc":6,"sksj":"专业英语1-12周"},
+				{"key":"xq3_jc5","ksjc":5,"jsjc":6,"sksj":"专业英语1-12周"},
+				{"key":"xq3_jc5","ksjc":5,"jsjc":6,"sksj":"专业英语1-12周"},
 				{"kcmc":"设计实习","qsjsz":"17周"}]`)
 		case "/Xskbcx/queryGwckbcxList":
 			if r.FormValue("gwckb") != "1" || r.FormValue("sfxsgwc") != "1" {
@@ -84,6 +84,43 @@ func TestScheduleKinds(t *testing.T) {
 	before := requests.Load()
 	if _, err := c.GetSchedule(ctx, "2026-2027", "2", nil, "unrecognized"); !errors.Is(err, domain.ErrInvalidInput) || requests.Load() != before {
 		t.Fatalf("unexpected source must be rejected locally: %v", err)
+	}
+}
+
+func TestRecommendedScheduleRequiresNumberedGridSlots(t *testing.T) {
+	// The same compact course format occurs with and without a grid slot.
+	// BYYT only places the numbered entry, even when both carry period bounds.
+	const hidden = `{"key":"xq2_jc","ksjc":"3","jsjc":"4","sksj":"体育选修2-10周"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Xskbcx/queryBjkbcxList":
+			if r.FormValue("xq") == "3" {
+				fmt.Fprintf(w, "[%s]", hidden)
+				return
+			}
+			fmt.Fprintf(w, `[%s,
+				{"key":"xq2_jc3","ksjc":"3","jsjc":"4","sksj":"设计基础\n教师甲\n1-10周\n教室"},
+				{"key":"xq4_jc7","ksjc":7,"jsjc":8,"sksj":"体育选修2-10周"},
+				{"key":"xq4_jc","ksjc":7,"jsjc":8,"sksj":"工程实践1-10周"}]`, hidden)
+		case "/component/queryKbjg", "/component/queryRlZcSj":
+			fmt.Fprint(w, `{"content":[]}`)
+		default:
+			t.Errorf("unexpected query %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	c := byyt.NewClient(srv.URL, nil, nil)
+	week := 6
+	for _, filter := range []*int{nil, &week} {
+		res, err := c.GetSchedule(context.Background(), "2025-2026", "2", filter, domain.ScheduleRecommended)
+		if err != nil || len(res.Items) != 2 || len(res.Unscheduled) != 0 ||
+			res.Items[0].CourseName != "设计基础" || res.Items[1].CourseName != "体育选修" || res.Items[1].Weekday != 4 {
+			t.Fatalf("unexpected timetable for numbered slots: %+v %v", res, err)
+		}
+	}
+	empty, err := c.GetSchedule(context.Background(), "2025-2026", "3", nil, domain.ScheduleRecommended)
+	if err != nil || len(empty.Items) != 0 || len(empty.Unscheduled) != 0 {
+		t.Fatalf("unplaced recommendations should yield an empty timetable: %+v %v", empty, err)
 	}
 }
 

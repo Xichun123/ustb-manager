@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 var (
 	weekRangeRe    = regexp.MustCompile(`(\d+)\s*-\s*(\d+)|(\d+)`)
 	weekdayRe      = regexp.MustCompile(`^xq([1-7])_jc\d*$`)
+	missingSlotRe  = regexp.MustCompile(`^xq[1-7]_jc$`)
 	compactWeeksRe = regexp.MustCompile(`(\d{1,2}-\d{1,2}周(?:[（(][单双][）)])?)$`)
 	campusLocRe    = regexp.MustCompile(`^【([^】]+)】(.*)$`)
 )
@@ -422,6 +424,13 @@ func (c *Client) GetSchedule(ctx context.Context, year, semester string, week *i
 	if rows == nil {
 		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回课表列表"}
 	}
+	if kind == domain.ScheduleRecommended {
+		// BYYT omits rows such as "xq3_jc" from its recommendation grid even
+		// when ksjc/jsjc are populated. A compact title alone is not a reason to hide a row.
+		rows = slices.DeleteFunc(rows, func(row any) bool {
+			return missingSlotRe.MatchString(asString(asMap(row)["key"]))
+		})
+	}
 	parsed := make([]domain.ScheduleCourse, 0, len(rows))
 	for _, item := range rows {
 		if course, ok := parseScheduleCourse(asMap(item)); ok {
@@ -534,8 +543,7 @@ func parseScheduleCourse(m map[string]any) (domain.ScheduleCourse, bool) {
 	teacher := firstNonEmpty(lineAt(1), asString(m["skjs"]))
 	weekText := firstNonEmpty(lineAt(2), asString(m["qsjsz"]))
 	locRaw := firstNonEmpty(lineAt(3), asString(m["cdmc"]))
-	// Some recommendations have key "xq3_jc" and only a title with a week
-	// range. The explicit ksjc/jsjc fields still give an unambiguous slot.
+	// Numbered slots can also contain only a title followed by a week range.
 	if len(lines) == 1 && asString(m["kcmc"]) == "" {
 		if suffix := compactWeeksRe.FindString(courseName); suffix != "" {
 			courseName = strings.TrimSpace(strings.TrimSuffix(courseName, suffix))
