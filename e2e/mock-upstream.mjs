@@ -13,7 +13,7 @@ export function startMockUpstream(port = 0) {
   return new Promise((resolve, reject) => {
     let baseUrl = "";
 
-    const server = http.createServer((req, res) => {
+    const server = http.createServer(async (req, res) => {
       const url = new URL(req.url || "/", baseUrl || "http://127.0.0.1");
       const p = url.pathname;
 
@@ -364,6 +364,16 @@ export function startMockUpstream(port = 0) {
         return sendJSON([]);
       }
       if (p === "/Xsxk/queryKxrw") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const form = new URLSearchParams(body);
+        if (form.get("p_kxsj_xqj")) {
+          const matches = ["p_kxsj_xqj", "p_kxsj_ksjc", "p_kxsj_jsjc"].map(k => form.get(k)).join() === "1,1,2";
+          const list = matches ? [{
+            id: "time-1", kcdm: "CS510", kcmc: "周一算法研讨", xf: 2, sksj: "周一 1-2节", sfyx: "0",
+          }] : [];
+          return sendJSON({ kxrwList: { total: list.length, list } });
+        }
         return sendJSON({
           kxrwList: {
             total: 2,

@@ -263,6 +263,7 @@ export interface SelectionAnnouncement {
 
 export interface SelectionContext {
   term: SelectionTermInfo;
+  periodNumbers: number[];
   methods: SelectionMethod[];
   colleges: FilterOption[];
   categories: FilterOption[];
@@ -318,6 +319,9 @@ export interface SelectionMethod {
 }
 
 export interface SelectionQuery {
+  freeWeekday?: number;
+  freeStartPeriod?: number;
+  freeEndPeriod?: number;
   methodCode: string;
   college?: string;
   category?: string;

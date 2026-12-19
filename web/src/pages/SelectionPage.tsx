@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   type PreflightResult,
@@ -8,6 +8,10 @@ import {
 } from "../lib/transport";
 import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
 import { IconBack } from "../components/Icons";
+
+const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const ANY_TIME = { freeWeekday: 0, freeStartPeriod: 0, freeEndPeriod: 0 };
+const timeSelect = "mt-1 block w-full min-w-0 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
 type SubTab = "browse" | "selected" | "cart" | "logs";
 
@@ -25,6 +29,11 @@ export function SelectionPage({
   const [category, setCategory] = useState("");
   const [campus, setCampus] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [time, setTime] = useState(ANY_TIME);
+  const [refresh, setRefresh] = useState(0);
+  const [page, setPage] = useState(1);
+  const incomplete = time.freeWeekday > 0 && !time.freeEndPeriod;
+  const periods = ctx?.periodNumbers ?? [];
 
   const [courses, setCourses] = useState<SelectionCoursePage | null>(null);
   const [selectedPage, setSelectedPage] = useState<SelectionCoursePage | null>(null);
@@ -50,57 +59,48 @@ export function SelectionPage({
     })();
   }, [onSessionExpired]);
 
-  const loadBrowse = useCallback(async () => {
-    if (!methodCode) return;
+  useEffect(() => {
+    if (!ctx) return;
+    if (subTab === "browse" && (!methodCode || incomplete)) {
+      setLoading(false);
+      setCourses(null);
+      return;
+    }
+    let ignore = false;
     setLoading(true);
     setError(null);
-    try {
-      const res = await api.queryAvailableCourses({
-        methodCode,
-        college,
-        category,
-        campus,
-        keyword: keyword.trim(),
-        facing: "0",
-        page: 1,
-        pageSize: 50,
-      });
-      setCourses(res);
-    } catch (e: unknown) {
-      const err = e as { isSessionExpired?: boolean; message?: string };
+    const load = async () => {
+      if (subTab === "browse") {
+        setCourses(null);
+        const result = await api.queryAvailableCourses({
+          methodCode, college, category, campus, keyword: keyword.trim(), facing: "0",
+          page, pageSize: 50, ...(time.freeWeekday ? time : {}),
+        });
+        if (!ignore) setCourses(result);
+      } else if (subTab === "selected") {
+        const result = await api.querySelectedCourses();
+        if (!ignore) setSelectedPage(result);
+      } else if (subTab === "cart") {
+        const result = await api.queryCart(methodCode);
+        if (!ignore) setCartPage(result);
+      } else {
+        const result = await api.querySelectionLogs();
+        if (!ignore) setLogs(result);
+      }
+    };
+    load().catch((err) => {
+      if (ignore) return;
       if (err?.isSessionExpired) return onSessionExpired();
-      setError(err?.message ?? String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [methodCode, college, category, campus, keyword, onSessionExpired]);
+      setError(err?.message ?? String(err));
+    }).finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
+  }, [ctx, subTab, methodCode, college, category, campus, keyword, time, incomplete, page, refresh, onSessionExpired]);
 
-  useEffect(() => {
-    if (subTab === "browse" && methodCode) {
-      void loadBrowse();
-    } else if (subTab === "selected") {
-      setLoading(true);
-      void api
-        .querySelectedCourses()
-        .then(setSelectedPage)
-        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-        .finally(() => setLoading(false));
-    } else if (subTab === "cart" && methodCode) {
-      setLoading(true);
-      void api
-        .queryCart(methodCode)
-        .then(setCartPage)
-        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-        .finally(() => setLoading(false));
-    } else if (subTab === "logs") {
-      setLoading(true);
-      void api
-        .querySelectionLogs()
-        .then(setLogs)
-        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-        .finally(() => setLoading(false));
-    }
-  }, [subTab, methodCode, loadBrowse]);
+  const changeTime = (next: typeof ANY_TIME) => {
+    setTime(next);
+    setPage(1);
+    setError(null);
+  };
 
   const runPreflight = async (actionId: string) => {
     setFeedback(null);
@@ -127,7 +127,7 @@ export function SelectionPage({
         setPreflightInfo((prev) => ({ ...prev, [actionId]: res.preflight! }));
       }
       setFeedback({ ok: res.success, text: res.message });
-      if (res.success) void loadBrowse();
+      if (res.success) setRefresh((n) => n + 1);
     } catch (e) {
       setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -189,7 +189,7 @@ export function SelectionPage({
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} onRetry={ctx ? () => setRefresh((n) => n + 1) : undefined} />}
       {feedback && (
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-sm ${
@@ -208,7 +208,7 @@ export function SelectionPage({
             <button
               key={m.code}
               type="button"
-              onClick={() => setMethodCode(m.code)}
+              onClick={() => { setMethodCode(m.code); setPage(1); }}
               className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                 methodCode === m.code
                   ? "border-indigo-500 bg-indigo-600 text-white"
@@ -223,7 +223,7 @@ export function SelectionPage({
 
       {subTab === "browse" && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 [&>select]:min-w-0" onChange={() => setPage(1)}>
             <input
               name="selectionKeyword"
               aria-label="搜索课程"
@@ -277,9 +277,50 @@ export function SelectionPage({
             </select>
           </div>
 
-          {loading ? (
+          {periods.length > 0 && (
+            <fieldset className="min-w-0 text-xs text-slate-600 dark:text-slate-300">
+              <legend className="sr-only">按空闲时间筛选</legend>
+              <div className="grid grid-cols-3 items-end gap-2 sm:flex sm:gap-3">
+                <label className="min-w-0 sm:w-36">
+                  空闲星期
+                  <select name="freeWeekday" className={timeSelect} value={time.freeWeekday}
+                    onChange={(e) => changeTime(+e.target.value ? { ...time, freeWeekday: +e.target.value } : ANY_TIME)}>
+                    <option value={0}>不限</option>
+                    {DAYS.map((day, i) => <option key={day} value={i + 1}>{day}</option>)}
+                  </select>
+                </label>
+                <label className="min-w-0 sm:w-32">
+                  起始节次
+                  <select name="freeStartPeriod" className={timeSelect} value={time.freeStartPeriod} disabled={!time.freeWeekday}
+                    onChange={(e) => {
+                      const start = Number(e.target.value);
+                      changeTime({ ...time, freeStartPeriod: start, freeEndPeriod: start && time.freeEndPeriod >= start ? time.freeEndPeriod : 0 });
+                    }}>
+                    <option value={0}>请选择</option>
+                    {periods.map((p) => <option key={p} value={p}>第 {p} 节</option>)}
+                  </select>
+                </label>
+                <label className="min-w-0 sm:w-32">
+                  结束节次
+                  <select name="freeEndPeriod" className={timeSelect} value={time.freeEndPeriod} disabled={!time.freeStartPeriod}
+                    onChange={(e) => changeTime({ ...time, freeEndPeriod: Number(e.target.value) })}>
+                    <option value={0}>请选择</option>
+                    {periods.filter((p) => p >= time.freeStartPeriod).map((p) => <option key={p} value={p}>第 {p} 节</option>)}
+                  </select>
+                </label>
+                {time.freeWeekday > 0 && (
+                  <button type="button" onClick={() => changeTime(ANY_TIME)}
+                    className="col-span-3 justify-self-end py-2 text-indigo-700 dark:text-indigo-300">清除时间</button>
+                )}
+              </div>
+            </fieldset>
+          )}
+
+          {incomplete ? (
+            <p role="status" className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">选好起始和结束节次后，自动查询空闲时段的课程。</p>
+          ) : loading ? (
             <Card className="py-12 text-center text-xs text-slate-400">正在查询可选课程…</Card>
-          ) : !courses || courses.items.length === 0 ? (
+          ) : error ? null : !courses || courses.items.length === 0 ? (
             <EmptyState title="暂无符合条件的可选课程" />
           ) : (
             <div className="space-y-2.5">
@@ -361,6 +402,13 @@ export function SelectionPage({
                   </Card>
                 );
               })}
+              {courses.total > courses.pageSize && (
+                <nav aria-label="可选课程翻页" className="flex items-center justify-center gap-4 text-sm">
+                  <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="p-2 disabled:opacity-40">上一页</button>
+                  <span>{page} / {Math.ceil(courses.total / courses.pageSize)}</span>
+                  <button type="button" disabled={page * courses.pageSize >= courses.total} onClick={() => setPage(page + 1)} className="p-2 disabled:opacity-40">下一页</button>
+                </nav>
+              )}
             </div>
           )}
         </>

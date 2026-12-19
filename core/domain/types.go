@@ -344,6 +344,7 @@ type SelectionTermInfo struct {
 // SelectionContext bundles dynamic course-selection configuration.
 type SelectionContext struct {
 	Term          SelectionTermInfo       `json:"term"`
+	PeriodNumbers []int                   `json:"periodNumbers"`
 	Methods       []SelectionMethod       `json:"methods"`
 	Colleges      []FilterOption          `json:"colleges"`
 	Categories    []FilterOption          `json:"categories"`
@@ -386,14 +387,17 @@ type SelectionCoursePage struct {
 
 // SelectionQuery filters available courses in course selection.
 type SelectionQuery struct {
-	MethodCode string `json:"methodCode"`
-	College    string `json:"college,omitempty"`
-	Category   string `json:"category,omitempty"`
-	Campus     string `json:"campus,omitempty"`
-	Keyword    string `json:"keyword,omitempty"`
-	Facing     string `json:"facing,omitempty"` // 0=all, 1=eligible, -1=ineligible
-	Page       int    `json:"page"`
-	PageSize   int    `json:"pageSize"`
+	FreeWeekday     int    `json:"freeWeekday,omitempty"`
+	FreeStartPeriod int    `json:"freeStartPeriod,omitempty"`
+	FreeEndPeriod   int    `json:"freeEndPeriod,omitempty"`
+	MethodCode      string `json:"methodCode"`
+	College         string `json:"college,omitempty"`
+	Category        string `json:"category,omitempty"`
+	Campus          string `json:"campus,omitempty"`
+	Keyword         string `json:"keyword,omitempty"`
+	Facing          string `json:"facing,omitempty"` // 0=all, 1=eligible, -1=ineligible
+	Page            int    `json:"page"`
+	PageSize        int    `json:"pageSize"`
 }
 
 // PreflightResult encodes the mandatory /Xsxk/cxmtctPd semantics:

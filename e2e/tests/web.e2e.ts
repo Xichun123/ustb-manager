@@ -72,6 +72,13 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "冲突预检").first().click();
     await expect(screen.getByText(/预检结果（-9）/)).toBeVisible({ timeout: 8_000 });
 
+    await screen.getByRole("combobox", "空闲星期").selectOption("周一");
+    await screen.getByRole("combobox", "起始节次").selectOption("第 1 节");
+    await screen.getByRole("combobox", "结束节次").selectOption("第 2 节");
+    await expect(screen.getByText("周一算法研讨")).toBeVisible();
+    await screen.getByRole("button", "清除时间").click();
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+
     // 9. Campus WiFi: passwordless on-campus portal status + password-only self-service login + 2D-array parsing
     await screen.getByRole("button", "校园网").click();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -173,7 +174,26 @@ func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionCont
 		}
 	}
 
+	// The selection term can differ from the teaching term.
+	periodNumbers := make([]int, 0)
+	for _, raw := range asSlice(yxMap["kbjclist"]) {
+		n, err := strconv.Atoi(asString(asMap(raw)["XJ"]))
+		if err == nil && n > 0 && n <= maxPeriodNumber {
+			periodNumbers = append(periodNumbers, n)
+		}
+	}
+	if len(periodNumbers) == 0 && term.Year != "" && term.Semester != "" {
+		periods, err := c.schedulePeriods(ctx, term.Year, term.Semester)
+		if err == domain.ErrSessionExpired {
+			return nil, err
+		}
+		for _, p := range periods {
+			periodNumbers = append(periodNumbers, p.Number)
+		}
+	}
+	slices.Sort(periodNumbers)
 	return &domain.SelectionContext{
+		PeriodNumbers: slices.Compact(periodNumbers),
 		Term:          *term,
 		Methods:       methods,
 		Colleges:      colleges,
@@ -213,6 +233,10 @@ func (c *Client) fetchFilterOptions(ctx context.Context, path string, form url.V
 
 // QueryAvailableCourses queries available courses with single-flight coalescing and 2s LRU cache against rate limits.
 func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.SelectionTermInfo, q domain.SelectionQuery) (*domain.SelectionCoursePage, error) {
+	filterTime := q.FreeWeekday != 0 || q.FreeStartPeriod != 0 || q.FreeEndPeriod != 0
+	if filterTime && (q.FreeWeekday < 1 || q.FreeWeekday > 7 || q.FreeStartPeriod < 1 || q.FreeEndPeriod < q.FreeStartPeriod || q.FreeEndPeriod > maxPeriodNumber) {
+		return nil, domain.ErrInvalidInput
+	}
 	if term == nil {
 		var err error
 		term, err = c.GetSelectionTerm(ctx)
@@ -240,6 +264,12 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 		"pageNum":  strconv.Itoa(q.Page),
 		"pageSize": strconv.Itoa(q.PageSize),
 	})
+
+	if filterTime {
+		form.Set("p_kxsj_xqj", strconv.Itoa(q.FreeWeekday))
+		form.Set("p_kxsj_ksjc", strconv.Itoa(q.FreeStartPeriod))
+		form.Set("p_kxsj_jsjc", strconv.Itoa(q.FreeEndPeriod))
+	}
 
 	sum := sha256.Sum256([]byte(form.Encode()))
 	sfKey := "queryKxrw:" + hex.EncodeToString(sum[:12])
