@@ -690,8 +690,6 @@ func (c *Client) GetGrades(ctx context.Context, year, semester, keyword string, 
 			College:        asString(rm["yxmc"]),
 			ExamAttempt:    asString(rm["bkcx"]),
 			Passed:         parsePassedFlag(rm["sfjg"], score),
-			Rank:           asIntPtr(rm["pm"]),
-			RankTotal:      asIntPtr(rm["zrs"]),
 		})
 	}
 	total := len(items)
@@ -765,7 +763,7 @@ func (c *Client) GetGradeComponents(ctx context.Context, taskID, gradeID string)
 	return out, nil
 }
 
-// GetGradeSummary returns official GPA (nil when omitted by BYYT; never fabricated) and credit totals.
+// GetGradeSummary prefers BYYT credit and pass totals over totals from individual courses.
 func (c *Client) GetGradeSummary(ctx context.Context) (*domain.GradeSummary, error) {
 	officialRaw, err := c.doJSON(ctx, requestOptions{
 		method:        http.MethodPost,
@@ -796,25 +794,14 @@ func (c *Client) GetGradeSummary(ctx context.Context) (*domain.GradeSummary, err
 	}
 	earnedCredits = math.Round(earnedCredits*10) / 10
 
-	var officialGPA *float64
-	var officialRank *int
-	var rankTotal *int
-	if official != nil {
-		officialGPA = asFloatPtr(official["GPA"])
-		officialRank = firstIntPtr(official["ZYPM"], official["PM"], official["PM1"])
-		rankTotal = firstIntPtr(official["ZYRS"], official["ZRS"], official["ZRS1"])
-		if xf := asFloatPtr(official["HDXF"]); xf != nil {
-			earnedCredits = *xf
-		}
-		if tg := asIntPtr(official["TGKC"]); tg != nil {
-			passedCourses = *tg
-		}
+	if xf := asFloatPtr(official["HDXF"]); xf != nil {
+		earnedCredits = *xf
+	}
+	if tg := asIntPtr(official["TGKC"]); tg != nil {
+		passedCourses = *tg
 	}
 
 	return &domain.GradeSummary{
-		OfficialGPA:   officialGPA,
-		OfficialRank:  officialRank,
-		RankTotal:     rankTotal,
 		EarnedCredits: earnedCredits,
 		PassedCourses: passedCourses,
 		FailedCourses: failedCourses,

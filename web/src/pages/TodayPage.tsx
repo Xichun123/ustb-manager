@@ -114,24 +114,7 @@ export function TodayPage({
       )}
 
       {summary && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricTile
-            label="官方 GPA"
-            value={summary.officialGpa != null ? summary.officialGpa.toFixed(2) : "教务暂未公布"}
-            hint="仅展示教务官方口径"
-            accent={summary.officialGpa != null}
-          />
-          <MetricTile
-            label="官方专业排名"
-            value={
-              summary.officialRank != null
-                ? summary.rankTotal
-                  ? `${summary.officialRank} / ${summary.rankTotal}`
-                  : `${summary.officialRank}`
-                : "—"
-            }
-            accent={summary.officialGpa == null && summary.officialRank != null}
-          />
+        <div className="grid grid-cols-2 gap-3">
           <MetricTile label="已获学分" value={summary.earnedCredits.toFixed(1)} />
           <MetricTile label="已通过课程" value={`${summary.passedCourses} 门`} />
         </div>

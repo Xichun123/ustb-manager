@@ -73,7 +73,11 @@ func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
 		TeachingTerm: domain.Term{Year: "2026-2027", Semester: "1"},
 	}
 	save("academic_context", ac)
-	save("grade_summary", domain.GradeSummary{})
+	// Simulate an existing cache written before the grade summary was simplified.
+	save("grade_summary", map[string]any{
+		"officialGpa": 3.2, "officialRank": 12, "rankTotal": 120,
+		"earnedCredits": 42.5, "passedCourses": 18, "failedCourses": 1,
+	})
 	save("wifi_dashboard", domain.WifiDashboard{})
 	save("notices:page1", domain.NoticePage{Items: make([]domain.NoticeItem, 5)})
 	sched := domain.ScheduleResult{Term: "2026-2027-1", Week: &week}
@@ -87,6 +91,10 @@ func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
 	v := read()
 	if v.Academic == nil || !v.Academic.Offline || v.Schedule == nil || !v.Schedule.Offline || v.Summary == nil || !v.Summary.Offline || v.Notices == nil || !v.Notices.Offline || len(v.Notices.Items) != 3 {
 		t.Fatal("missing or unlabelled offline panels")
+	}
+	wantSummary := domain.GradeSummary{Offline: true, EarnedCredits: 42.5, PassedCourses: 18, FailedCourses: 1}
+	if *v.Summary != wantSummary {
+		t.Fatal("cached preview should retain only credits and course counts")
 	}
 	ac.Date = time.Now().AddDate(0, 0, -1).Format(time.DateOnly)
 	save("academic_context", ac)

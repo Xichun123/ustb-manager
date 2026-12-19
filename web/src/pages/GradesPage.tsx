@@ -78,27 +78,12 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
       <div>
         <h1 className="text-xl font-semibold tracking-tight">成绩查询</h1>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          绩点严格遵循教务系统官方口径，点击单科可查看评分组成明细
+          点击课程查看评分组成明细
         </p>
       </div>
 
       {summary && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricTile
-            label="官方 GPA"
-            value={summary.officialGpa != null ? summary.officialGpa.toFixed(2) : "教务暂未公布"}
-            accent={summary.officialGpa != null}
-          />
-          <MetricTile
-            label="专业排名"
-            value={
-              summary.officialRank != null
-                ? summary.rankTotal
-                  ? `${summary.officialRank} / ${summary.rankTotal}`
-                  : `${summary.officialRank}`
-                : "—"
-            }
-          />
+        <div className="grid grid-cols-2 gap-3">
           <MetricTile label="已获学分" value={summary.earnedCredits.toFixed(1)} />
           <MetricTile
             label="通过 / 未通过"
@@ -161,15 +146,6 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
                     <span>{item.term}</span>
                     <span>·</span>
                     <span>{item.credit.toFixed(1)} 学分</span>
-                    {item.rank != null && (
-                      <>
-                        <span>·</span>
-                        <span>
-                          单科排名 {item.rank}
-                          {item.rankTotal ? `/${item.rankTotal}` : ""}
-                        </span>
-                      </>
-                    )}
                   </div>
                 </div>
                 <div className="shrink-0 text-right tabular-nums">

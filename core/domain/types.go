@@ -186,8 +186,6 @@ type GradeItem struct {
 	College        string   `json:"college"`
 	ExamAttempt    string   `json:"examAttempt"`
 	Passed         *bool    `json:"passed,omitempty"`
-	Rank           *int     `json:"rank,omitempty"`
-	RankTotal      *int     `json:"rankTotal,omitempty"`
 }
 
 // GradePage is a paginated list of grades.
@@ -206,16 +204,12 @@ type GradeComponent struct {
 	Weight   *float64 `json:"weight,omitempty"`
 }
 
-// GradeSummary carries official BYYT GPA and credit/rank statistics.
-// OfficialGPA is nil when BYYT does not publish a GPA field; clients must not fabricate one.
+// GradeSummary summarizes earned credits and course outcomes.
 type GradeSummary struct {
-	Offline       bool     `json:"offline,omitempty"`
-	OfficialGPA   *float64 `json:"officialGpa,omitempty"`
-	OfficialRank  *int     `json:"officialRank,omitempty"`
-	RankTotal     *int     `json:"rankTotal,omitempty"`
-	EarnedCredits float64  `json:"earnedCredits"`
-	PassedCourses int      `json:"passedCourses"`
-	FailedCourses int      `json:"failedCourses"`
+	Offline       bool    `json:"offline,omitempty"`
+	EarnedCredits float64 `json:"earnedCredits"`
+	PassedCourses int     `json:"passedCourses"`
+	FailedCourses int     `json:"failedCourses"`
 }
 
 // ExamItem represents a single scheduled exam.

@@ -71,7 +71,7 @@ func TestSessionExpiredAndTransient5xxPreserveCookies(t *testing.T) {
 	}
 }
 
-func TestAcademicParsersOfficialGPASummerCalendarProgress(t *testing.T) {
+func TestAcademicParsersCreditsSummerCalendarProgress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/component/queryXnxq":
@@ -106,14 +106,16 @@ func TestAcademicParsersOfficialGPASummerCalendarProgress(t *testing.T) {
 				},
 			})
 		case "/cjgl/grcjcx/getgpa":
-			// Simulate account where BYYT omits GPA field (must stay nil, never fabricated).
-			_ = json.NewEncoder(w).Encode(map[string]any{"ZYPM": 12, "ZYRS": 120, "HDXF": 42.5, "TGKC": 18})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"HDXF": 42.5, "TGKC": 18, "GPA": 3.2, "ZYPM": 12, "ZYRS": 120,
+				"PJXFJ_PM": 1, "PM": 9, "ZRS": 120,
+			})
 		case "/cjgl/grcjcx/grcjcx":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"content": map[string]any{
 					"total": 1,
 					"list": []any{
-						map[string]any{"id": "g1", "rwid": "t1", "kcdm": "CS101", "kcmc": "数据结构", "xf": 3.5, "xscj": "92", "bkcx": "正考"},
+						map[string]any{"id": "g1", "rwid": "t1", "kcdm": "CS101", "kcmc": "数据结构", "xf": 3.5, "xscj": "92", "bkcx": "正考", "pm": 6, "zrs": 30},
 					},
 				},
 			})
@@ -179,16 +181,32 @@ func TestAcademicParsersOfficialGPASummerCalendarProgress(t *testing.T) {
 		t.Fatalf("unexpected calendar alignment: %+v", cal)
 	}
 
-	// 3. Official GPA stays nil when omitted by BYYT (never self-calculated)
+	// 3. Preserve BYYT credit and course totals without passing on ranks or GPA.
 	summary, err := client.GetGradeSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetGradeSummary: %v", err)
 	}
-	if summary.OfficialGPA != nil {
-		t.Fatalf("OfficialGPA must remain nil when omitted by BYYT, got %v", *summary.OfficialGPA)
+	if summary.EarnedCredits != 42.5 || summary.PassedCourses != 18 || summary.FailedCourses != 0 {
+		t.Fatalf("unexpected course totals: %+v", summary)
 	}
-	if summary.OfficialRank == nil || *summary.OfficialRank != 12 {
-		t.Fatalf("expected official rank 12, got %+v", summary)
+	grades, err := client.GetGrades(ctx, "", "", "", 1, 20)
+	if err != nil || len(grades.Items) != 1 || grades.Items[0].Score != "92" {
+		t.Fatalf("expected a single course grade: %v", err)
+	}
+	for _, data := range []any{summary, grades.Items[0]} {
+		raw, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"officialGpa", "officialRank", "rank", "rankTotal"} {
+			if _, found := fields[key]; found {
+				t.Errorf("grade data includes removed field %q", key)
+			}
+		}
 	}
 
 	// 4. Progress flattens meaningless "无" root wrapper

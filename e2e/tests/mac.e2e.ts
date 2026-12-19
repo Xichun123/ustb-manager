@@ -24,6 +24,17 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 12_000 });
     await expect(screen.getByText("第 14 周")).toBeVisible();
     await expect(screen.getByText("最新教务通知")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("已获学分")).toBeVisible();
+    await expect(screen.getByText("已通过课程")).toBeVisible();
+    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    await screen.getByRole("button", "成绩").tap();
+    await expect(screen.getByText("通过 / 未通过")).toBeVisible();
+    const grade = screen.getByRole("button", /数据结构与算法/);
+    await expect(grade).toBeVisible();
+    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    await grade.tap();
+    await expect(screen.getByText("平时成绩")).toBeVisible();
+    await screen.getByRole("button", "关闭").tap();
     await expect(screen.getByRole("button", "课表")).toBeVisible();
     await screen.getByRole("button", "课表").tap();
     await screen.getByRole("radio", "推荐课表").tap();

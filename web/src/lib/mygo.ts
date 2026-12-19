@@ -108,8 +108,6 @@ export interface GradeItem {
   college: string;
   examAttempt: string;
   passed?: boolean;
-  rank?: number;
-  rankTotal?: number;
 }
 
 export interface GradePage {
@@ -121,9 +119,6 @@ export interface GradePage {
 
 export interface GradeSummary {
   offline?: boolean;
-  officialGpa?: number;
-  officialRank?: number;
-  rankTotal?: number;
   earnedCredits: number;
   passedCourses: number;
   failedCourses: number;

@@ -14,9 +14,11 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("textbox").fill("SESSION=mock-e2e-session");
     await screen.getByRole("button", "验证并登录").click();
 
-    // 2. Today overview shows student name, official GPA fallback, and current week
+    // 2. Today shows credits and course counts, even if the upstream includes ranks.
     await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 10_000 });
-    await expect(screen.getByText("教务暂未公布")).toBeVisible();
+    await expect(screen.getByText("118.5")).toBeVisible();
+    await expect(screen.getByText("52 门")).toBeVisible();
+    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
 
     // 3. Schedule grid + normalized term name (not "-1") + course detail modal
@@ -70,6 +72,9 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "成绩").click();
     await expect(screen.getByText("成绩查询")).toBeVisible();
     await expect(screen.getByText("数据结构与算法")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("118.5")).toBeVisible();
+    await expect(screen.getByText("52 / 0")).toBeVisible();
+    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
     await screen.getByRole("button", /数据结构与算法/).click();
     await expect(screen.getByText("评分组成明细")).toBeVisible();
     await expect(screen.getByText("平时成绩")).toBeVisible({ timeout: 8_000 });
