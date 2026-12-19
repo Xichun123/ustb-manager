@@ -627,6 +627,24 @@ func (s *Service) GetProgress(ctx context.Context, sessionKey, cutoffTerm string
 	return nil, err
 }
 
+func (s *Service) GetProgressCourses(ctx context.Context, sessionKey string, q domain.ProgressCourseQuery) (*domain.ProgressCoursePage, error) {
+	c, sess, err := s.byytClientFor(ctx, sessionKey)
+	if err != nil {
+		return nil, err
+	}
+	key := fmt.Sprintf("progress-courses:%s:%d:%s", q.Kind, q.Page, q.ID)
+	res, err := c.GetProgressCourses(ctx, sess.StudentID, q)
+	if err == nil {
+		_ = s.store.SaveSnapshot(ctx, sessionKey, key, res)
+	} else if domain.IsUnavailable(err) {
+		var cached domain.ProgressCoursePage
+		if found, _, cacheErr := s.store.LoadSnapshot(ctx, sessionKey, key, &cached); cacheErr == nil && found {
+			return &cached, nil
+		}
+	}
+	return res, err
+}
+
 func (s *Service) GetWarnings(ctx context.Context, sessionKey, term string) (*domain.AcademicWarning, error) {
 	c, _, err := s.byytClientFor(ctx, sessionKey)
 	if err != nil {

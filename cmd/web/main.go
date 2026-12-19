@@ -368,6 +368,17 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 			return &progressOut{Body: res}, nil
 		})
 
+	type progressCoursesIn struct{ Body domain.ProgressCourseQuery }
+	type progressCoursesOut struct{ Body *domain.ProgressCoursePage }
+	huma.Register(api, huma.Operation{OperationID: "get-progress-courses", Method: http.MethodPost, Path: "/api/progress/courses"},
+		func(ctx context.Context, in *progressCoursesIn) (*progressCoursesOut, error) {
+			res, err := svc.GetProgressCourses(ctx, sessionKeyFromContext(ctx), in.Body)
+			if err != nil {
+				return nil, mapServiceError(err)
+			}
+			return &progressCoursesOut{Body: res}, nil
+		})
+
 	type warningsIn struct {
 		Term string `query:"term"`
 	}

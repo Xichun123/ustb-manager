@@ -272,16 +272,49 @@ type ProgressModule struct {
 	Children         []ProgressModule `json:"children"`
 }
 
+// CreditCategory groups courses by the school's credit requirements.
+type CreditCategory struct {
+	Code             string   `json:"code"`
+	Name             string   `json:"name"`
+	Nature           string   `json:"nature,omitempty"`
+	RequiredCredits  *float64 `json:"requiredCredits,omitempty"`
+	CompletedCredits *float64 `json:"completedCredits,omitempty"`
+}
+
+type ProgressCourseQuery struct {
+	Kind string `json:"kind"` // module or category
+	ID   string `json:"id"`
+	Page int    `json:"page"`
+}
+
+type ProgressCourse struct {
+	Code     string   `json:"code"`
+	Name     string   `json:"name"`
+	Credits  *float64 `json:"credits,omitempty"`
+	Term     string   `json:"term,omitempty"`
+	Category string   `json:"category,omitempty"`
+	InPlan   *bool    `json:"inPlan,omitempty"`
+}
+
+type ProgressCoursePage struct {
+	Items    []ProgressCourse `json:"items"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize"`
+	Total    int              `json:"total"`
+}
+
 // ProgressSnapshot summarizes training-plan credit and module completion.
 type ProgressSnapshot struct {
-	CutoffTerm       string           `json:"cutoffTerm,omitempty"`
-	RequiredCourses  *int             `json:"requiredCourses,omitempty"`
-	CompletedCourses *int             `json:"completedCourses,omitempty"`
-	RemainingCourses *int             `json:"remainingCourses,omitempty"`
-	RequiredCredits  *float64         `json:"requiredCredits,omitempty"`
-	CompletedCredits *float64         `json:"completedCredits,omitempty"`
-	RemainingCredits *float64         `json:"remainingCredits,omitempty"`
-	Modules          []ProgressModule `json:"modules"`
+	CutoffTerm            string           `json:"cutoffTerm,omitempty"`
+	RequiredCourses       *int             `json:"requiredCourses,omitempty"`
+	CompletedCourses      *int             `json:"completedCourses,omitempty"`
+	RemainingCourses      *int             `json:"remainingCourses,omitempty"`
+	RequiredCredits       *float64         `json:"requiredCredits,omitempty"`
+	CompletedCredits      *float64         `json:"completedCredits,omitempty"`
+	RemainingCredits      *float64         `json:"remainingCredits,omitempty"`
+	Modules               []ProgressModule `json:"modules"`
+	Categories            []CreditCategory `json:"categories"`
+	CategoriesUnavailable bool             `json:"categoriesUnavailable"`
 }
 
 // WarningCourse is a course listed under academic warning earned/unearned records.

@@ -65,6 +65,20 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
 
     await expect(screen.getByText("教务暂未公布")).toBeVisible();
 
+    await screen.getByRole("button", "专业教育课程明细").click();
+    await expect(screen.getByText("算法分析")).toBeVisible();
+    await screen.getByRole("button", "下一页").click();
+    await expect(screen.getByText("工程设计专题")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("button", "查看实践教学的学分归属").click();
+    await expect(screen.getByText("计划内")).toBeVisible();
+    await expect(screen.getByText("计划外")).toBeVisible();
+    await expect(screen.getByText("归属未注明")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("button", "查看美育课程的学分归属").click();
+    await expect(screen.getByText("暂无课程明细")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+
     // 8. Course selection: dynamic methods, already-selected guardrail, and safe preflight check
     await screen.getByRole("button", "选课中心").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });

@@ -161,10 +161,12 @@ export function Badge({
  * across macOS WKWebView, Android WebView, and desktop browsers.
  */
 export function Modal({
+  label,
   onClose,
   children,
   className = "w-full max-w-sm",
 }: {
+  label?: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -202,6 +204,7 @@ export function Modal({
   return (
     <div
       role="dialog"
+      aria-label={label}
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-slate-950/40 p-4 backdrop-blur-xs"
       onClick={onClose}

@@ -11,6 +11,7 @@ import {
 } from "../lib/transport";
 import type { ProgressModule } from "../lib/mygo";
 import { Badge, Card, EmptyState, ErrorBanner, MetricTile, Modal, SectionTitle } from "../components/UI";
+import { ProgressCourses, type CourseGroup } from "./ProgressCourses";
 import { IconBack } from "../components/Icons";
 
 function SubHeader({
@@ -485,31 +486,37 @@ export function CalendarPage({
   );
 }
 
-function ModuleNode({ mod, depth = 0 }: { mod: ProgressModule; depth?: number }) {
+function ModuleNode({ mod, open, depth = 0 }: {
+  mod: ProgressModule;
+  open: (group: CourseGroup) => void;
+  depth?: number;
+}) {
   return (
-    <div style={{ marginLeft: depth > 0 ? 14 : 0 }} className="space-y-2">
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-sm dark:bg-slate-900/60">
-        <div className="min-w-0">
-          <div className="truncate font-medium">{mod.name}</div>
-          {mod.remark && <div className="mt-0.5 text-xs text-slate-400">{mod.remark}</div>}
-        </div>
-        <div className="shrink-0 text-right text-xs tabular-nums">
+    <li className="space-y-2">
+      <button type="button" disabled={!mod.id}
+        aria-label={`${mod.name}明细`}
+        onClick={() => open({ kind: "module", id: mod.id, name: mod.name })}
+        className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-3 text-left text-sm enabled:hover:bg-indigo-50 dark:bg-slate-900/60 dark:enabled:hover:bg-indigo-950">
+        <span className="min-w-0 flex-1">
+          <span className="block break-words font-medium">{mod.name}</span>
+          {mod.remark && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{mod.remark}</span>}
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
           {mod.requiredCredits != null && (
-            <span className="font-medium text-indigo-600 dark:text-indigo-400">
-              {mod.completedCredits ?? 0} / {mod.requiredCredits} 学分
+            <span className="font-medium text-indigo-700 dark:text-indigo-300">
+              {mod.completedCredits ?? "—"} / {mod.requiredCredits} 学分
             </span>
           )}
-          {mod.passed === true && (
-            <span className="ml-2">
-              <Badge tone="emerald">已达标</Badge>
-            </span>
-          )}
-        </div>
-      </div>
-      {mod.children?.map((ch) => (
-        <ModuleNode key={ch.id || ch.name} mod={ch} depth={depth + 1} />
-      ))}
-    </div>
+          {mod.passed === true && <Badge tone="emerald">已达标</Badge>}
+        </span>
+        {mod.id && <span aria-hidden="true" className="text-slate-500">›</span>}
+      </button>
+      {!!mod.children?.length && (
+        <ul className={depth < 3 ? "ml-3 space-y-2" : "space-y-2"}>
+          {mod.children.map((ch) => <ModuleNode key={ch.id || ch.name} mod={ch} open={open} depth={depth + 1} />)}
+        </ul>
+      )}
+    </li>
   );
 }
 
@@ -539,6 +546,7 @@ export function ProgressPage({
   onBack: () => void;
   onSessionExpired: () => void;
 }) {
+  const [group, setGroup] = useState<CourseGroup | null>(null);
   const [progress, setProgress] = useState<ProgressSnapshot | null>(null);
   const [warning, setWarning] = useState<AcademicWarning | null>(null);
   const [loading, setLoading] = useState(true);
@@ -606,17 +614,42 @@ export function ProgressPage({
           )}
 
           <Card>
-            <SectionTitle title="课程模块进度" />
-            {!progress || progress.modules.length === 0 ? (
+            <SectionTitle title="课程模块进度" subtitle="选择模块查看课程明细" />
+            {!progress?.modules?.length ? (
               <EmptyState title="暂无培养方案模块明细" />
             ) : (
-              <div className="space-y-2.5">
+              <ul className="space-y-2.5">
                 {progress.modules.map((m) => (
-                  <ModuleNode key={m.id || m.name} mod={m} />
+                  <ModuleNode key={m.id || m.name} mod={m} open={setGroup} />
                 ))}
-              </div>
+              </ul>
             )}
           </Card>
+
+          {progress?.categoriesUnavailable ? (
+            <ErrorBanner message="学分类别暂时无法加载" onRetry={load} />
+          ) : !!progress?.categories?.length && (
+            <Card>
+              <SectionTitle title="学分归属" subtitle="按学分类别查看课程是否计入计划" />
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {progress.categories.map((cat) => (
+                  <li key={cat.code + cat.nature}>
+                    <button type="button" aria-label={`查看${cat.name}的学分归属`}
+                      onClick={() => setGroup({ kind: "category", id: cat.code, name: cat.name })}
+                      className="flex w-full items-center gap-3 py-3 text-left text-sm hover:text-indigo-600 dark:hover:text-indigo-300">
+                      <span className="min-w-0 flex-1 break-words font-medium">
+                        {cat.name}
+                        {cat.nature && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{cat.nature}</span>}
+                      </span>
+                      {cat.requiredCredits != null && <span className="shrink-0 text-xs tabular-nums">{cat.completedCredits ?? "—"} / {cat.requiredCredits} 学分</span>}
+                      <span aria-hidden="true" className="text-slate-500">›</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {group && <ProgressCourses group={group} onClose={() => setGroup(null)} onSessionExpired={onSessionExpired} />}
         </>
       )}
     </div>

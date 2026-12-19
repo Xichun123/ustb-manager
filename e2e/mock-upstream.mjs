@@ -312,6 +312,32 @@ export function startMockUpstream(port = 0) {
           ],
         });
       }
+      if (p === "/cjgl/cjzhtjcx/cjcx/queryXflbyq1") {
+        return sendJSON({ xflbyq: [
+          { kclbdm: "practical", kclbmc: "实践教学", kcxzmc: "必修", yqwcxf: 12, ywcxf: 8 },
+          { kclbdm: "art", kclbmc: "美育课程", kcxzmc: "选修", yqwcxf: 2, ywcxf: 0 },
+        ] });
+      }
+      if (p === "/cjgl/cjzhtjcx/cjcx/queryFaKzkc") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const { current, kzid } = JSON.parse(body);
+        const list = kzid !== "m2" ? [] : Array.from({ length: current === 1 ? 20 : 1 }, (_, i) => ({
+          kcdm: `T${current}-${i}`, kcmc: current === 2 ? "工程设计专题" : i === 0 ? "算法分析" : `工程训练专题 ${i}`,
+          xf: 2.5, xnxq: "2025-20262",
+        }));
+        return sendJSON({ content: { total: kzid === "m2" ? 21 : 0, list } });
+      }
+      if (p === "/cjgl/cjzhtjcx/cjcx/querykcxqlist") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const { kclbdm } = JSON.parse(body);
+        return sendJSON(kclbdm === "practical" ? [
+          { kcdm: "T1", kcmc: "工程实践与创新", xf: 2, sfjhnkc: "是" },
+          { kcdm: "T2", kcmc: "跨学科实践", xf: 1, sfjhnkc: "否" },
+          { kcdm: "T3", kcmc: "综合实训", xf: 3 },
+        ] : []);
+      }
       if (p === "/xjgl/xyyj/queryXnxq") {
         return sendJSON({ XN: "2025-2026", XQ: "2" });
       }

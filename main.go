@@ -108,6 +108,10 @@ func (a *AppService) GetProgress(ctx context.Context, cutoffTerm string) (*domai
 	return a.svc.GetProgress(ctx, storage.DefaultLocalSessionID, cutoffTerm)
 }
 
+func (a *AppService) GetProgressCourses(ctx context.Context, q domain.ProgressCourseQuery) (*domain.ProgressCoursePage, error) {
+	return a.svc.GetProgressCourses(ctx, storage.DefaultLocalSessionID, q)
+}
+
 func (a *AppService) GetWarnings(ctx context.Context, term string) (*domain.AcademicWarning, error) {
 	return a.svc.GetWarnings(ctx, storage.DefaultLocalSessionID, term)
 }

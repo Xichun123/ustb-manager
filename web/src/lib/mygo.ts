@@ -50,6 +50,14 @@ export interface CalendarMonth {
   dates: CalendarDay[];
 }
 
+export interface CreditCategory {
+  code: string;
+  name: string;
+  nature?: string;
+  requiredCredits?: number;
+  completedCredits?: number;
+}
+
 export interface ExamItem {
   id: string;
   term: string;
@@ -158,6 +166,28 @@ export interface PreflightResult {
   message: string;
 }
 
+export interface ProgressCourse {
+  code: string;
+  name: string;
+  credits?: number;
+  term?: string;
+  category?: string;
+  inPlan?: boolean;
+}
+
+export interface ProgressCoursePage {
+  items: ProgressCourse[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface ProgressCourseQuery {
+  kind: string;
+  id: string;
+  page: number;
+}
+
 export interface ProgressModule {
   id: string;
   parentId?: string;
@@ -182,6 +212,8 @@ export interface ProgressSnapshot {
   completedCredits?: number;
   remainingCredits?: number;
   modules: ProgressModule[];
+  categories: CreditCategory[];
+  categoriesUnavailable: boolean;
 }
 
 export interface QRChallenge {
@@ -475,6 +507,7 @@ export const AppService = {
   getNotices: bind<[number, number], NoticePage | null>("AppService.GetNotices", (page: number, pageSize: number) => [page, pageSize]),
   getProfile: bind<[], UserProfile | null>("AppService.GetProfile", () => []),
   getProgress: bind<[string], ProgressSnapshot | null>("AppService.GetProgress", (cutoffTerm: string) => [cutoffTerm]),
+  getProgressCourses: bind<[ProgressCourseQuery], ProgressCoursePage | null>("AppService.GetProgressCourses", (q: ProgressCourseQuery) => [q]),
   getRuntimeInfo: bind<[], RuntimeInfo>("AppService.GetRuntimeInfo", () => []),
   getSchedule: bind<[string, string, number], ScheduleResult | null>("AppService.GetSchedule", (year: string, semester: string, week: number) => [year, semester, week]),
   getSelectionContext: bind<[], SelectionContext | null>("AppService.GetSelectionContext", () => []),

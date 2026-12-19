@@ -196,6 +196,10 @@ func TestAcademicParsersOfficialGPASummerCalendarProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProgress: %v", err)
 	}
+	// The optional category endpoint returns 404 in this fixture.
+	if !prog.CategoriesUnavailable || prog.CompletedCredits == nil || *prog.CompletedCredits != 60 {
+		t.Fatalf("category failure must preserve progress totals: %+v", prog)
+	}
 	if len(prog.Modules) != 1 || prog.Modules[0].Name != "专业必修课" {
 		t.Fatalf("expected flattened module '专业必修课', got %+v", prog.Modules)
 	}

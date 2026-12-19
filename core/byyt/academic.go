@@ -919,8 +919,7 @@ func (c *Client) GetNotices(ctx context.Context, page, pageSize int) (*domain.No
 	}, nil
 }
 
-// GetProgress fetches training-plan completion via getXs -> queryBxkqk, flattening meaningless "无" root nodes.
-func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) (*domain.ProgressSnapshot, error) {
+func (c *Client) progressStudent(ctx context.Context, studentID string) (map[string]any, error) {
 	if strings.TrimSpace(studentID) == "" {
 		prof, err := c.GetProfile(ctx)
 		if err != nil {
@@ -948,21 +947,26 @@ func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) 
 		return nil, &domain.UpstreamError{StatusCode: 200, Message: "培养方案学籍信息格式异常"}
 	}
 
-	compactTerm := ""
-	if cutoffTerm != "" {
-		y, s := SplitTermCode(cutoffTerm)
-		if y != "" && s != "" {
-			compactTerm = y + s
-		}
-	}
-	reqBody := map[string]any{
+	return map[string]any{
 		"xh":     firstNonEmpty(asString(xs["xh"]), studentID),
 		"pylx":   firstNonEmpty(asString(xs["pylx"]), "1"),
-		"nj":     asString(xs["nj"]),
-		"jzxnxq": compactTerm,
+		"nj":     xs["nj"],
 		"xjid":   firstNonEmpty(asString(xs["xjid"]), asString(xs["id"])),
-		"zyfxdm": asString(xs["zyfxdm"]),
-		"fah":    asString(xs["fah"]),
+		"zyfxdm": xs["zyfxdm"],
+		"fah":    xs["fah"],
+	}, nil
+}
+
+// GetProgress loads the summary and the two independent ways to group courses.
+func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) (*domain.ProgressSnapshot, error) {
+	reqBody, err := c.progressStudent(ctx, studentID)
+	if err != nil {
+		return nil, err
+	}
+	year, semester := SplitTermCode(cutoffTerm)
+	reqBody["jzxnxq"] = ""
+	if year != "" && semester != "" {
+		reqBody["jzxnxq"] = year + semester
 	}
 	statusRaw, err := c.doJSON(ctx, requestOptions{
 		method:        http.MethodPost,
@@ -989,22 +993,14 @@ func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) 
 	}
 	// BYYT serves the training-plan module tree on the dedicated read-only /queryMkyq endpoint.
 	if len(rawModules) == 0 {
-		modReq := map[string]any{
-			"xjid":   firstNonEmpty(asString(xs["xjid"]), asString(xs["id"])),
-			"zyfxdm": asString(xs["zyfxdm"]),
-			"fah":    asString(xs["fah"]),
-			"pylx":   firstNonEmpty(asString(xs["pylx"]), "1"),
+		rawModules, err = c.progressModules(ctx, reqBody)
+		if err == domain.ErrSessionExpired {
+			return nil, err
 		}
-		if modRaw, mErr := c.doJSON(ctx, requestOptions{
-			method:        http.MethodPost,
-			path:          "/cjgl/cjzhtjcx/cjcx/queryMkyq",
-			jsonBody:      modReq,
-			unwrapContent: true,
-			allowEmpty:    true,
-			retryAttempts: 2,
-		}); mErr == nil {
-			rawModules = asSlice(modRaw)
-		}
+	}
+	categories, categoryErr := c.progressCategories(ctx, reqBody)
+	if categoryErr == domain.ErrSessionExpired {
+		return nil, categoryErr
 	}
 	modules := make([]domain.ProgressModule, 0)
 	for _, item := range rawModules {
@@ -1015,14 +1011,16 @@ func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) 
 	}
 
 	return &domain.ProgressSnapshot{
-		CutoffTerm:       cutoffTerm,
-		RequiredCourses:  asIntPtr(reqs["YQMS"]),
-		CompletedCourses: asIntPtr(status["ywcms"]),
-		RemainingCourses: asIntPtr(status["wwcms"]),
-		RequiredCredits:  asFloatPtr(reqs["YQXF"]),
-		CompletedCredits: asFloatPtr(status["ywcxf"]),
-		RemainingCredits: asFloatPtr(status["wwcxf"]),
-		Modules:          modules,
+		CutoffTerm:            cutoffTerm,
+		RequiredCourses:       asIntPtr(reqs["YQMS"]),
+		CompletedCourses:      asIntPtr(status["ywcms"]),
+		RemainingCourses:      asIntPtr(status["wwcms"]),
+		RequiredCredits:       asFloatPtr(reqs["YQXF"]),
+		CompletedCredits:      asFloatPtr(status["ywcxf"]),
+		RemainingCredits:      asFloatPtr(status["wwcxf"]),
+		Modules:               modules,
+		Categories:            categories,
+		CategoriesUnavailable: categoryErr != nil,
 	}, nil
 }
 

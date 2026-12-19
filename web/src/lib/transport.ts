@@ -11,6 +11,8 @@ import {
   type NoticeArticle,
   type NoticePage,
   type PreflightResult,
+  type ProgressCoursePage,
+  type ProgressCourseQuery,
   type ProgressSnapshot,
   type QRChallenge,
   type QRPollResult,
@@ -42,6 +44,8 @@ export type {
   NoticeArticle,
   NoticePage,
   PreflightResult,
+  ProgressCoursePage,
+  ProgressCourseQuery,
   ProgressSnapshot,
   QRChallenge,
   QRPollResult,
@@ -327,6 +331,16 @@ export const api = {
       return wrapIPC(() => AppService.getProgress(cutoffTerm));
     }
     return httpRequest<ProgressSnapshot>(`/api/progress${buildQuery({ cutoffTerm })}`);
+  },
+
+  getProgressCourses(query: ProgressCourseQuery): Promise<ProgressCoursePage> {
+    if (detectMyGoRuntime()) {
+      return wrapIPC(() => AppService.getProgressCourses(query));
+    }
+    return httpRequest<ProgressCoursePage>("/api/progress/courses", {
+      method: "POST",
+      body: JSON.stringify(query),
+    });
   },
 
   getWarnings(term = ""): Promise<AcademicWarning> {
