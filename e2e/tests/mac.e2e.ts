@@ -23,6 +23,23 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
 
     await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 12_000 });
     await expect(screen.getByRole("button", "课表")).toBeVisible();
+    await screen.getByRole("button", "课表").tap();
+    const lateCourse = screen.getByRole("button", /夜间观测/);
+    await expect(screen.getByRole("button", /操作系统原理/)).toBeVisible();
+    await screen.getByText(/夜间观测/).scrollIntoView({ timeout: 5_000 });
+    await lateCourse.tap();
+    await expect(screen.getByText("21:10–21:55")).toBeVisible();
+    await screen.getByRole("button", "关闭").tap();
+    await screen.getByRole("button", "培养方案").tap();
+    await screen.getByRole("button", "专业教育课程明细").tap();
+    await expect(screen.getByText("算法分析")).toBeVisible();
+    await screen.getByRole("button", "关闭").tap();
+    await screen.getByRole("button", "查看实践教学的学分归属").tap();
+    await expect(screen.getByText("计划外")).toBeVisible();
+    await screen.getByRole("button", "关闭").tap();
+    await screen.getByRole("button", "选课中心").tap();
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+    await expect(screen.getByRole("combobox", "空闲星期")).toBeVisible();
     await screen.getByRole("button", "校园网").tap();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();

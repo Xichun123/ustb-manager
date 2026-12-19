@@ -127,6 +127,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
           <div className="flex items-center rounded-xl border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
+              aria-label="上一周"
               disabled={allWeeks || week <= 1}
               onClick={() => setWeek((w) => Math.max(1, w - 1))}
               className="rounded-lg px-2.5 py-1 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
@@ -142,6 +143,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
             </button>
             <button
               type="button"
+              aria-label="下一周"
               disabled={allWeeks || week >= 25}
               onClick={() => setWeek((w) => Math.min(25, w + 1))}
               className="rounded-lg px-2.5 py-1 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
@@ -154,7 +156,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
       {error && <ErrorBanner message={error} onRetry={() => (year ? setRetry : setInitRetry)((n) => n + 1)} />}
 
-      <Card className="overflow-hidden p-0">
+      <Card className="@container overflow-hidden p-0">
         {loading ? (
           <div className="py-14 text-center text-xs text-slate-400">正在加载课表…</div>
         ) : !schedule || schedule.items.length === 0 ? (
@@ -162,6 +164,8 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
             <EmptyState title={allWeeks ? "本学期暂无定时课程" : "当前周暂无定时课程"} />
           </div>
         ) : (
+          <>
+          <p className="px-3 pt-2 text-xs text-slate-600 @min-[732px]:hidden dark:text-slate-300">左右滑动查看整周课表</p>
           <div className="overflow-x-auto py-3 pr-3" role="region" aria-label="每周课程表" tabIndex={0}>
             <div className="grid min-w-[720px] grid-cols-[60px_repeat(7,minmax(0,1fr))] gap-1.5">
               <div className="sticky left-0 z-20 flex items-center justify-center bg-white text-xs text-slate-500 dark:bg-[#131924] dark:text-slate-400">节次</div>
@@ -204,6 +208,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
               ))}
             </div>
           </div>
+          </>
         )}
       </Card>
 
@@ -225,7 +230,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
       )}
 
       {selected && (
-        <Modal onClose={() => setSelected(null)} className="w-full max-w-sm">
+        <Modal label={selected.courseName} onClose={() => setSelected(null)} className="max-h-[85dvh] w-full max-w-sm overflow-y-auto">
           <div className="flex items-start justify-between gap-3">
             <h3 className="text-base font-semibold">{selected.courseName}</h3>
             <Badge tone="indigo">
@@ -259,7 +264,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
           <button
             type="button"
             onClick={() => setSelected(null)}
-            className="mt-5 w-full rounded-xl bg-slate-900 py-2 text-xs font-medium text-white dark:bg-slate-100 dark:text-slate-900"
+            className="mt-5 min-h-11 w-full rounded-xl bg-slate-900 py-2 text-sm font-medium text-white dark:bg-slate-100 dark:text-slate-900"
           >
             关闭
           </button>

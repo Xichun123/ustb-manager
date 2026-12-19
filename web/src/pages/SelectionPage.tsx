@@ -180,7 +180,7 @@ export function SelectionPage({
               className={`rounded-lg px-3 py-1.5 ${
                 subTab === k
                   ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-400"
-                  : "text-slate-500"
+                  : "text-slate-600 dark:text-slate-300"
               }`}
             >
               {label}
@@ -231,7 +231,7 @@ export function SelectionPage({
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="课程名 / 代码 / 教师"
-              className="col-span-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 sm:col-span-1"
+              className="col-span-2 rounded-xl placeholder:text-slate-500 dark:placeholder:text-slate-400 border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 sm:col-span-1"
             />
             <select
               name="selectionCollege"
@@ -310,7 +310,7 @@ export function SelectionPage({
                 </label>
                 {time.freeWeekday > 0 && (
                   <button type="button" onClick={() => changeTime(ANY_TIME)}
-                    className="col-span-3 justify-self-end py-2 text-indigo-700 dark:text-indigo-300">清除时间</button>
+                    className="col-span-3 min-h-11 justify-self-end px-1 py-2 text-indigo-700 dark:text-indigo-300">清除时间</button>
                 )}
               </div>
             </fieldset>
@@ -336,7 +336,7 @@ export function SelectionPage({
                           {c.courseCategory && <Badge>{c.courseCategory}</Badge>}
                           {c.isSelected && <Badge tone="emerald">已选</Badge>}
                         </div>
-                        <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
                           {[c.teacher, c.scheduleTime, c.scheduleLocation, c.campus]
                             .filter(Boolean)
                             .join(" · ")}
@@ -363,7 +363,7 @@ export function SelectionPage({
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                      <div className="flex shrink-0 items-center gap-2 text-xs max-sm:w-full max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1">
                         {c.isSelected ? (
                           <button
                             type="button"
