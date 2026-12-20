@@ -108,6 +108,8 @@ export interface GradeItem {
   college: string;
   examAttempt: string;
   passed?: boolean;
+  rank?: number;
+  rankTotal?: number;
 }
 
 export interface GradePage {

@@ -674,6 +674,7 @@ func (c *Client) GetGrades(ctx context.Context, year, semester, keyword string, 
 		if f := asFloatPtr(rm["xf"]); f != nil {
 			credit = *f
 		}
+		rank, rankTotal := parseCourseRank(rm)
 		items = append(items, domain.GradeItem{
 			ID:             asString(rm["id"]),
 			TaskID:         asString(rm["rwid"]),
@@ -690,6 +691,8 @@ func (c *Client) GetGrades(ctx context.Context, year, semester, keyword string, 
 			College:        asString(rm["yxmc"]),
 			ExamAttempt:    asString(rm["bkcx"]),
 			Passed:         parsePassedFlag(rm["sfjg"], score),
+			Rank:           rank,
+			RankTotal:      rankTotal,
 		})
 	}
 	total := len(items)
@@ -702,6 +705,37 @@ func (c *Client) GetGrades(ctx context.Context, year, semester, keyword string, 
 		PageSize: pageSize,
 		Total:    total,
 	}, nil
+}
+
+func parseCourseRank(rm map[string]any) (*int, *int) {
+	positive := func(v any) *int {
+		n := asIntPtr(v)
+		if n == nil || *n <= 0 {
+			return nil
+		}
+		return n
+	}
+	rank := positive(rm["pm"])
+	if rank == nil {
+		rank = positive(rm["PM"])
+	}
+	total := positive(rm["zrs"])
+	if total == nil {
+		total = positive(rm["ZRS"])
+	}
+	if rank == nil {
+		if raw := firstNonEmpty(asString(rm["pm"]), asString(rm["PM"])); strings.Contains(raw, "/") {
+			parts := strings.SplitN(raw, "/", 2)
+			rank = positive(parts[0])
+			if total == nil {
+				total = positive(parts[1])
+			}
+		}
+	}
+	if rank == nil {
+		return nil, nil
+	}
+	return rank, total
 }
 
 func parsePassedFlag(sfjg any, score string) *bool {

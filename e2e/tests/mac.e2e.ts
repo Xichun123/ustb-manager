@@ -29,11 +29,12 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
     await screen.getByRole("button", "成绩").tap();
     await expect(screen.getByText("通过 / 未通过")).toBeVisible();
-    const grade = screen.getByRole("button", /数据结构与算法/);
+    const grade = screen.getByRole("button", /数据结构与算法.*单科排名 8 \/ 142/);
     await expect(grade).toBeVisible();
-    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    await expect(screen.getByText(/GPA|绩点|专业排名|教务暂未公布/)).toHaveCount(0);
     await grade.tap();
     await expect(screen.getByText("平时成绩")).toBeVisible();
+    await expect(screen.getByText("单科排名 8 / 142")).toBeVisible();
     await screen.getByRole("button", "关闭").tap();
     await expect(screen.getByRole("button", "课表")).toBeVisible();
     await screen.getByRole("button", "课表").tap();

@@ -181,7 +181,7 @@ func TestAcademicParsersCreditsSummerCalendarProgress(t *testing.T) {
 		t.Fatalf("unexpected calendar alignment: %+v", cal)
 	}
 
-	// 3. Preserve BYYT credit and course totals without passing on ranks or GPA.
+	// 3. Preserve BYYT credit/course totals and per-course rank, while omitting overall rank & GPA.
 	summary, err := client.GetGradeSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetGradeSummary: %v", err)
@@ -193,19 +193,20 @@ func TestAcademicParsersCreditsSummerCalendarProgress(t *testing.T) {
 	if err != nil || len(grades.Items) != 1 || grades.Items[0].Score != "92" {
 		t.Fatalf("expected a single course grade: %v", err)
 	}
-	for _, data := range []any{summary, grades.Items[0]} {
-		raw, err := json.Marshal(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fields map[string]any
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range []string{"officialGpa", "officialRank", "rank", "rankTotal"} {
-			if _, found := fields[key]; found {
-				t.Errorf("grade data includes removed field %q", key)
-			}
+	if grades.Items[0].Rank == nil || *grades.Items[0].Rank != 6 || grades.Items[0].RankTotal == nil || *grades.Items[0].RankTotal != 30 {
+		t.Fatalf("expected single-course rank 6/30, got rank=%v total=%v", grades.Items[0].Rank, grades.Items[0].RankTotal)
+	}
+	rawSummary, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summaryFields map[string]any
+	if err := json.Unmarshal(rawSummary, &summaryFields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"officialGpa", "officialRank", "rank", "rankTotal"} {
+		if _, found := summaryFields[key]; found {
+			t.Errorf("grade summary includes removed field %q", key)
 		}
 	}
 

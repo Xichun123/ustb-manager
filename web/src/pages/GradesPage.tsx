@@ -57,6 +57,8 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
     credit?: number;
     term?: string;
     passed?: boolean;
+    rank?: number;
+    rankTotal?: number;
     components: GradeComponent[] | null;
     error?: string;
     loading: boolean;
@@ -128,6 +130,8 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
       credit: item.credit,
       term: formatTermLabel(item.term),
       passed: item.passed,
+      rank: item.rank,
+      rankTotal: item.rankTotal,
       components: null,
       loading: true,
     });
@@ -307,6 +311,17 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
                                 <span>{item.examAttempt}</span>
                               </>
                             )}
+                            {item.rank != null && item.rank > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-medium text-[var(--text-secondary)]">
+                                  单科排名 {item.rank}
+                                  {item.rankTotal != null && item.rankTotal > 0
+                                    ? ` / ${item.rankTotal}`
+                                    : ""}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -351,6 +366,17 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
                   <>
                     <span aria-hidden="true">·</span>
                     <span>{detailCourse.credit.toFixed(1)} 学分</span>
+                  </>
+                )}
+                {detailCourse.rank != null && detailCourse.rank > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      单科排名 {detailCourse.rank}
+                      {detailCourse.rankTotal != null && detailCourse.rankTotal > 0
+                        ? ` / ${detailCourse.rankTotal}`
+                        : ""}
+                    </span>
                   </>
                 )}
               </div>

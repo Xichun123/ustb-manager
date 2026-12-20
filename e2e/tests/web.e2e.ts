@@ -74,7 +74,8 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("数据结构与算法")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("118.5")).toBeVisible();
     await expect(screen.getByText("52 / 0")).toBeVisible();
-    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    await expect(screen.getByText("单科排名 8 / 142")).toBeVisible();
+    await expect(screen.getByText(/GPA|绩点|专业排名|教务暂未公布/)).toHaveCount(0);
     await screen.getByRole("button", /数据结构与算法/).click();
     await expect(screen.getByText("评分组成明细")).toBeVisible();
     await expect(screen.getByText("平时成绩")).toBeVisible({ timeout: 8_000 });

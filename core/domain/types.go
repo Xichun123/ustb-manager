@@ -186,6 +186,8 @@ type GradeItem struct {
 	College        string   `json:"college"`
 	ExamAttempt    string   `json:"examAttempt"`
 	Passed         *bool    `json:"passed,omitempty"`
+	Rank           *int     `json:"rank,omitempty"`
+	RankTotal      *int     `json:"rankTotal,omitempty"`
 }
 
 // GradePage is a paginated list of grades.
