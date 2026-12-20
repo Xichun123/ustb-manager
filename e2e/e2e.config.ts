@@ -26,7 +26,7 @@ export default {
       name: "mac",
       engine: desktop(),
       app: {
-        appPath: "../build/darwin-arm64/USTB Manager.app",
+        appPath: "../build/darwin-arm64/北科教务.app",
         launchArguments: [
           ...(process.env.USTB_DATA_DIR ? [`--data-dir=${process.env.USTB_DATA_DIR}`] : []),
           ...(process.env.USTB_BYYT_BASE_URL ? [`--byyt-url=${process.env.USTB_BYYT_BASE_URL}`] : []),

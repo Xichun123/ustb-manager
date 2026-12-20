@@ -1,5 +1,6 @@
 {
-  "name": "USTB Manager",
+  "name": "北科教务",
+  "slug": "ustb-manager",
   "identifier": "com.xichun.ustbmanager",
   "version": "1.0.0",
   "devUrl": "http://localhost:5173",

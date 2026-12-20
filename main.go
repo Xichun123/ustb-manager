@@ -340,7 +340,7 @@ func main() {
 	mygo.Bind(&AppService{svc: svc})
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:  "USTB Manager",
+			Title:  "北科教务",
 			URL:    "/",
 			Width:  1120,
 			Height: 760,

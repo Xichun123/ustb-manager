@@ -20,6 +20,10 @@ e2e/.e2e/
 *.db
 *.db-wal
 *.db-shm
+*.jks
+*.keystore
+*.p12
+*.pfx
 .env
 .env.local
 .DS_Store

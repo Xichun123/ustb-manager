@@ -200,7 +200,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
               />
               <div>
                 <h1 className="text-lg font-semibold tracking-tight text-white md:text-xl">
-                  USTB Manager
+                  北科教务
                 </h1>
                 <p className="mt-0.5 text-xs text-blue-100/85">北京科技大学教务与校园网助手</p>
               </div>

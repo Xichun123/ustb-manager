@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Guardrails, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Architecture & safety guardrails
+        run: python3 scripts/check_guardrails.py
+
+      - name: Go tests (with race detector)
+        run: go test -race -count=1 ./...
+
+      - name: Frontend test & production build
+        run: |
+          npm --prefix web ci
+          npm --prefix web run test
+          npm --prefix web run build
+
+      - name: MyGo vet & single-file web server build
+        run: |
+          go tool mygo vet .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/web/ustb-web-linux-amd64 ./cmd/web

@@ -130,7 +130,7 @@ export default function App() {
           />
           <div className="hidden min-w-0 lg:block">
             <div className="truncate text-[14px] font-semibold leading-tight text-[var(--text-primary)]">
-              USTB Manager
+              北科教务
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <span

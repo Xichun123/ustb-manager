@@ -9,7 +9,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await app.open("/");
 
     // 1. Login screen renders cleanly and supports switching tabs
-    await expect(screen.getByText("USTB Manager")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText("北科教务")).toBeVisible({ timeout: 10_000 });
     await screen.getByRole("button", "导入凭证").click();
     await screen.getByRole("textbox").fill("SESSION=mock-e2e-session");
     await screen.getByRole("button", "验证并登录").click();

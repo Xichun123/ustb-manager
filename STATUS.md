@@ -2,7 +2,7 @@
 
 ## 当前状态总览
 
-项目使用纯 Go 共享核心和一套 React 前端，交付 macOS、Windows、Linux、Android 四端本地直连客户端及单文件网页服务。本轮全界面 UI/UX 改版已完成并重编五端产物，下一次继续前先做最新版客户端的真实账号只读复核。
+项目「北科教务」（包名 `com.xichun.ustbmanager`，仓库 `ustb-manager`）使用纯 Go 共享核心和一套 React 前端，交付 macOS、Windows、Linux、Android 四端本地直连客户端及单文件网页服务。已完成全界面 UI/UX 改版、培养方案兜底与学分分组、校园网加密记住密码，并配置 GitHub Actions CI 与五端正式签名发版流水线。
 
 ## 教务体验与验证边界
 
@@ -28,7 +28,7 @@
 | `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
 | `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 15 项测试、类型检查与生产构建通过 |
 | `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 42 条路径 |
-| 四端直连客户端 | MyGo 打包本地直连应用 | macOS 应用和磁盘映像通过完整性检查，Windows 可执行文件、Linux 包、Android 调试签名 APK 和 AAB 均已构建 |
+| 四端直连客户端 | MyGo 本地直连应用（「北科教务」，`slug: ustb-manager`） | 四端构建通过；CI 发版启用 Android 正式签名（别名 `ustbmanager`，SHA-256 见 `.github/workflows/release.yml`）与自动验签 |
 | `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
 | `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web`、`test:mac` 通过。Android 真机待验收 |
 
@@ -43,4 +43,4 @@
 
 1. 用最新版客户端在真实账号下只读复核首页同步、推荐课表、警示状态、选课分组与修读记录、培养方案明细。本轮新版选课验收使用脱敏模拟数据，未执行真实选课、退课或购物车提交。等真实购物车已有排课时，再核对接口参数、非空返回字段及对照效果。
 2. 连接安卓真机后按 `AGENTS.md` 验收移动端体验。另需在 Windows 和 Linux 实机验收，并在校外网络环境下验收 WebVPN 通道。
-3. 发布前按需配置自动检查、安卓正式签名与网页服务的 HTTPS 部署。
+3. 确认 Vaultwarden 证书备份与 `~/MyResources` 索引同步，并按需配置网页服务 HTTPS 部署。
