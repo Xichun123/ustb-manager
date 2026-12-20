@@ -14,6 +14,8 @@ type AuthStatus struct {
 	StudentName       string `json:"studentName,omitempty"`
 	WifiAuthenticated bool   `json:"wifiAuthenticated"`
 	WifiMode          string `json:"wifiMode,omitempty"`
+	WifiSaved         bool   `json:"wifiSaved"`
+	WifiSavedAccount  string `json:"wifiSavedAccount,omitempty"`
 	Mode              string `json:"mode"`
 }
 

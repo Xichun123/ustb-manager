@@ -182,9 +182,23 @@ func (c *Client) startLoginChallengeMode(ctx context.Context, mode string) (*dom
 	return ch, state, nil
 }
 
+// HashPassword computes the MD5 hex digest expected by USTB Campus WiFi Self-Service.
+func HashPassword(password string) string {
+	sum := md5.Sum([]byte(password))
+	return hex.EncodeToString(sum[:])
+}
+
 // VerifyLogin submits account, MD5-hashed password, and optional captcha code, returning the authenticated cookie and mode.
 func (c *Client) VerifyLogin(ctx context.Context, state *ChallengeState, account, password, captchaCode string) (string, string, error) {
 	if state == nil || strings.TrimSpace(account) == "" || password == "" {
+		return "", "", domain.ErrInvalidInput
+	}
+	return c.VerifyLoginWithHash(ctx, state, account, HashPassword(password), captchaCode)
+}
+
+// VerifyLoginWithHash submits account, a precomputed MD5 password digest, and optional captcha code.
+func (c *Client) VerifyLoginWithHash(ctx context.Context, state *ChallengeState, account, passwordMD5, captchaCode string) (string, string, error) {
+	if state == nil || strings.TrimSpace(account) == "" || strings.TrimSpace(passwordMD5) == "" {
 		return "", "", domain.ErrInvalidInput
 	}
 	if state.CaptchaRequired && strings.TrimSpace(captchaCode) == "" {
@@ -197,15 +211,12 @@ func (c *Client) VerifyLogin(ctx context.Context, state *ChallengeState, account
 	hc := *c.HTTPClient
 	hc.Jar = jar
 
-	sum := md5.Sum([]byte(password))
-	passwordMD5 := hex.EncodeToString(sum[:])
-
 	form := url.Values{
 		"foo":       {""},
 		"bar":       {""},
 		"checkcode": {state.Checkcode},
 		"account":   {strings.TrimSpace(account)},
-		"password":  {passwordMD5},
+		"password":  {strings.TrimSpace(passwordMD5)},
 		"code":      {strings.TrimSpace(captchaCode)},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, state.VerifyURL, strings.NewReader(form.Encode()))

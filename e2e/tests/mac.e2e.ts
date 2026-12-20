@@ -84,6 +84,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "校园网").tap();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
+    await expect(screen.getByRole("checkbox", /记住密码/)).toBeVisible();
     await app.screenshot("mac-wifi");
   });
 });

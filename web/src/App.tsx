@@ -80,7 +80,12 @@ export default function App() {
       const st = await api.getAuthStatus();
       setAuth(st);
     } catch {
-      setAuth({ authenticated: false, wifiAuthenticated: false, mode: "web-server" });
+      setAuth({
+        authenticated: false,
+        wifiAuthenticated: false,
+        wifiSaved: false,
+        mode: "web-server",
+      });
     } finally {
       setCheckingAuth(false);
     }

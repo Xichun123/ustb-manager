@@ -23,11 +23,11 @@
 | --- | --- | --- |
 | `core/sso` | 纯 Go 统一身份认证（微信扫码实时状态轮询 + 短信滑动拼图登录） | `go test -race` 通过（离线模拟） |
 | `core/byyt` | 本研一体教务客户端与 AES-128-CBC 加密、成绩与学分统计、夏季学期识别、月度校历周一至周日对齐、`"无"` 根分组展平、只读通知与学业警示、动态选课、修读状态分组与历史成绩、强制 `1/-9/-1` 冲突预检（写操作不重试） | `go test -race` 通过（离线模拟） |
-| `core/wifi` | 校园网直连 + HTTPS WebVPN（AES-128-CFB 链接转换）登录、设备/账单/缴费查询与 CSRF 安全解绑 | `go test -race` 通过（含与 OpenSSL 对齐校验） |
+| `core/wifi` | 校园网直连 + HTTPS WebVPN（AES-128-CFB 链接转换）登录、加密记住密码摘要与免验证码自动续期、设备/账单/缴费查询与 CSRF 安全解绑 | `go test -race` 通过（含与 OpenSSL 对齐校验） |
 | `core/storage` | 统一纯 Go SQLite（`modernc.org/sqlite`）+ AES-256-GCM 加密会话存储 + 离线快照与偏好设置 | `go test -race` 通过 |
 | `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
 | `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 15 项测试、类型检查与生产构建通过 |
-| `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 41 条路径 |
+| `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 42 条路径 |
 | 四端直连客户端 | MyGo 打包本地直连应用 | macOS 应用和磁盘映像通过完整性检查，Windows 可执行文件、Linux 包、Android 调试签名 APK 和 AAB 均已构建 |
 | `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
 | `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web`、`test:mac` 通过。Android 真机待验收 |

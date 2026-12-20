@@ -32,6 +32,8 @@ export interface AuthStatus {
   studentName?: string;
   wifiAuthenticated: boolean;
   wifiMode?: string;
+  wifiSaved: boolean;
+  wifiSavedAccount?: string;
   mode: string;
 }
 
@@ -508,6 +510,7 @@ export interface WifiPortalStatus {
 export const AppService = {
   addToCart: bind<[string, string], SelectionActionResult | null>("AppService.AddToCart", (methodCode: string, actionID: string) => [methodCode, actionID]),
   dropCourse: bind<[string, string], SelectionActionResult | null>("AppService.DropCourse", (methodCode: string, actionID: string) => [methodCode, actionID]),
+  forgetWifiCredentials: bind<[], void>("AppService.ForgetWifiCredentials", () => []),
   getAcademicContext: bind<[string], AcademicContext | null>("AppService.GetAcademicContext", (dateStr: string) => [dateStr]),
   getAuthStatus: bind<[], AuthStatus | null>("AppService.GetAuthStatus", () => []),
   getCalendarMonth: bind<[string, number], CalendarMonth | null>("AppService.GetCalendarMonth", (term: string, month: number) => [term, month]),
@@ -548,5 +551,5 @@ export const AppService = {
   submitCart: bind<[string], SelectionActionResult | null>("AppService.SubmitCart", (methodCode: string) => [methodCode]),
   unbindWifiMAC: bind<[string], void>("AppService.UnbindWifiMAC", (mac: string) => [mac]),
   verifySMSLogin: bind<[string, string, string], AuthStatus | null>("AppService.VerifySMSLogin", (challengeID: string, phone: string, smsCode: string) => [challengeID, phone, smsCode]),
-  verifyWifiLogin: bind<[string, string, string, string], AuthStatus | null>("AppService.VerifyWifiLogin", (token: string, account: string, password: string, captchaCode: string) => [token, account, password, captchaCode]),
+  verifyWifiLogin: bind<[string, string, string, string, boolean], AuthStatus | null>("AppService.VerifyWifiLogin", (token: string, account: string, password: string, captchaCode: string, remember: boolean) => [token, account, password, captchaCode, remember]),
 } as const;

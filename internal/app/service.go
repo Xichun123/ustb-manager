@@ -231,12 +231,19 @@ func (s *Service) AuthStatus(ctx context.Context, sessionKey string) (*domain.Au
 	if sess == nil {
 		return &domain.AuthStatus{Mode: s.opts.Mode}, nil
 	}
+	wifiSaved := strings.TrimSpace(sess.WifiAccount) != "" && strings.TrimSpace(sess.WifiPasswordMD5) != ""
+	savedAccount := ""
+	if wifiSaved {
+		savedAccount = sess.WifiAccount
+	}
 	return &domain.AuthStatus{
 		Authenticated:     len(sess.ByytCookies) > 0,
 		StudentID:         sess.StudentID,
 		StudentName:       sess.StudentName,
 		WifiAuthenticated: strings.TrimSpace(sess.WifiCookie) != "",
 		WifiMode:          sess.WifiMode,
+		WifiSaved:         wifiSaved,
+		WifiSavedAccount:  savedAccount,
 		Mode:              s.opts.Mode,
 	}, nil
 }
@@ -420,7 +427,7 @@ func (s *Service) LogoutByyt(ctx context.Context, sessionKey string) error {
 	sess.ByytCookies = nil
 	sess.StudentID = ""
 	sess.StudentName = ""
-	if strings.TrimSpace(sess.WifiCookie) == "" {
+	if strings.TrimSpace(sess.WifiCookie) == "" && strings.TrimSpace(sess.WifiPasswordMD5) == "" {
 		if err := s.store.DeleteSession(ctx, sessionKey); err != nil {
 			return err
 		}
@@ -827,7 +834,28 @@ func (s *Service) StartWifiLogin(ctx context.Context, preferMode string) (*domai
 }
 
 // VerifyWifiLogin completes Campus WiFi login and encrypts the resulting session into SQLite.
-func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, account, password, captchaCode string) (*domain.AuthStatus, error) {
+// When password is empty, any previously saved encrypted password digest for the same account is reused.
+func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, account, password, captchaCode string, remember bool) (*domain.AuthStatus, error) {
+	sess, err := s.loadOrEmptySession(ctx, sessionKey)
+	if err != nil {
+		return nil, err
+	}
+	account = strings.TrimSpace(account)
+	var passwordMD5 string
+	if password != "" {
+		passwordMD5 = wifi.HashPassword(password)
+	} else if strings.TrimSpace(sess.WifiPasswordMD5) != "" && (account == "" || strings.EqualFold(account, sess.WifiAccount)) {
+		passwordMD5 = sess.WifiPasswordMD5
+		if account == "" {
+			account = sess.WifiAccount
+		}
+	} else {
+		return nil, fmt.Errorf("%w: 请输入校园网密码", domain.ErrInvalidInput)
+	}
+	if account == "" {
+		return nil, fmt.Errorf("%w: 请输入上网账号", domain.ErrInvalidInput)
+	}
+
 	s.mu.Lock()
 	state := s.wifiPending[token]
 	delete(s.wifiPending, token)
@@ -836,16 +864,19 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 		return nil, errors.New("校园网验证码已过期，请刷新后重试")
 	}
 
-	cookie, mode, err := s.wifiClient.VerifyLogin(ctx, state, account, password, captchaCode)
-	if err != nil {
-		return nil, err
-	}
-	sess, err := s.loadOrEmptySession(ctx, sessionKey)
+	cookie, mode, err := s.wifiClient.VerifyLoginWithHash(ctx, state, account, passwordMD5, captchaCode)
 	if err != nil {
 		return nil, err
 	}
 	sess.WifiCookie = cookie
 	sess.WifiMode = mode
+	if remember {
+		sess.WifiAccount = account
+		sess.WifiPasswordMD5 = passwordMD5
+	} else {
+		sess.WifiAccount = ""
+		sess.WifiPasswordMD5 = ""
+	}
 	sess.LastSeenAt = time.Now()
 	if err := s.store.SaveSession(ctx, sess); err != nil {
 		return nil, err
@@ -853,21 +884,35 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 	return s.AuthStatus(ctx, sessionKey)
 }
 
-// LogoutWifi clears stored Campus WiFi credentials for sessionKey.
+// LogoutWifi clears the active Campus WiFi session cookie while preserving remembered credentials if opted in.
 func (s *Service) LogoutWifi(ctx context.Context, sessionKey string) error {
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil || sess == nil {
 		return err
 	}
 	sess.WifiCookie = ""
-	sess.WifiMode = ""
-	if len(sess.ByytCookies) == 0 {
+	if len(sess.ByytCookies) == 0 && strings.TrimSpace(sess.WifiPasswordMD5) == "" {
 		return s.store.DeleteSession(ctx, sessionKey)
 	}
 	return s.store.SaveSession(ctx, sess)
 }
 
-// GetWifiDashboard fetches live campus network telemetry with offline fallback on transient unavailability.
+// ForgetWifiCredentials removes saved Campus WiFi account/password digest from encrypted storage.
+func (s *Service) ForgetWifiCredentials(ctx context.Context, sessionKey string) error {
+	sess, err := s.store.LoadSession(ctx, sessionKey)
+	if err != nil || sess == nil {
+		return err
+	}
+	sess.WifiAccount = ""
+	sess.WifiPasswordMD5 = ""
+	if len(sess.ByytCookies) == 0 && strings.TrimSpace(sess.WifiCookie) == "" {
+		return s.store.DeleteSession(ctx, sessionKey)
+	}
+	return s.store.SaveSession(ctx, sess)
+}
+
+// GetWifiDashboard fetches live campus network telemetry with automatic silent re-login (when credentials
+// are remembered and no captcha is required) and offline fallback on transient unavailability.
 func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year int) (*domain.WifiDashboard, error) {
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil {
@@ -880,6 +925,39 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 	if err == nil {
 		_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
 		return dash, nil
+	}
+	if domain.IsSessionExpired(err) && strings.TrimSpace(sess.WifiAccount) != "" && strings.TrimSpace(sess.WifiPasswordMD5) != "" {
+		ch, state, chErr := s.wifiClient.StartLoginChallenge(ctx, sess.WifiMode)
+		if chErr != nil {
+			if domain.IsUnavailable(chErr) {
+				err = chErr
+			} else {
+				return nil, domain.ErrSessionExpired
+			}
+		} else if ch.CaptchaRequired {
+			return nil, domain.ErrSessionExpired
+		} else {
+			newCookie, newMode, loginErr := s.wifiClient.VerifyLoginWithHash(ctx, state, sess.WifiAccount, sess.WifiPasswordMD5, "")
+			if loginErr != nil {
+				if domain.IsUnavailable(loginErr) {
+					err = loginErr
+				} else {
+					sess.WifiCookie = ""
+					_ = s.store.SaveSession(ctx, sess)
+					return nil, errors.New("已记住的校园网密码可能已变更，请重新输入密码登录")
+				}
+			} else {
+				sess.WifiCookie = newCookie
+				sess.WifiMode = newMode
+				sess.LastSeenAt = time.Now()
+				_ = s.store.SaveSession(ctx, sess)
+				dash, err = s.wifiClient.FetchDashboard(ctx, newCookie, newMode, year)
+				if err == nil {
+					_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
+					return dash, nil
+				}
+			}
+		}
 	}
 	if domain.IsUnavailable(err) {
 		var cached domain.WifiDashboard

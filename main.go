@@ -172,12 +172,16 @@ func (a *AppService) StartWifiLogin(ctx context.Context, preferMode string) (*do
 	return a.svc.StartWifiLogin(ctx, preferMode)
 }
 
-func (a *AppService) VerifyWifiLogin(ctx context.Context, token, account, password, captchaCode string) (*domain.AuthStatus, error) {
-	return a.svc.VerifyWifiLogin(ctx, storage.DefaultLocalSessionID, token, account, password, captchaCode)
+func (a *AppService) VerifyWifiLogin(ctx context.Context, token, account, password, captchaCode string, remember bool) (*domain.AuthStatus, error) {
+	return a.svc.VerifyWifiLogin(ctx, storage.DefaultLocalSessionID, token, account, password, captchaCode, remember)
 }
 
 func (a *AppService) LogoutWifi(ctx context.Context) error {
 	return a.svc.LogoutWifi(ctx, storage.DefaultLocalSessionID)
+}
+
+func (a *AppService) ForgetWifiCredentials(ctx context.Context) error {
+	return a.svc.ForgetWifiCredentials(ctx, storage.DefaultLocalSessionID)
 }
 
 func (a *AppService) GetWifiDashboard(ctx context.Context, year int) (*domain.WifiDashboard, error) {

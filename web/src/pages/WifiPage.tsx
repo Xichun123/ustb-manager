@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type WifiDashboard,
@@ -57,10 +57,15 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
   const [dash, setDash] = useState<WifiDashboard | null>(null);
   const [challenge, setChallenge] = useState<WifiLoginChallenge | null>(null);
   const [preferMode, setPreferMode] = useState<"direct" | "webvpn">("direct");
+  const preferModeRef = useRef<"direct" | "webvpn">("direct");
   const [account, setAccount] = useState(defaultAccount);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [captcha, setCaptcha] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [wifiSaved, setWifiSaved] = useState(false);
+  const [savedAccount, setSavedAccount] = useState("");
+  const [runtimeMode, setRuntimeMode] = useState<"client-direct" | "web-server" | "">("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,8 +86,8 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
     }
   }, []);
 
-  const loadCaptcha = useCallback(async (mode: "direct" | "webvpn") => {
-    setError(null);
+  const loadCaptcha = useCallback(async (mode: "direct" | "webvpn", preserveError = false) => {
+    if (!preserveError) setError(null);
     setBusy(true);
     try {
       const ch = await api.startWifiLogin(mode);
@@ -90,48 +95,112 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
       setCaptcha("");
     } catch (e) {
       setChallenge(null);
-      setError(e instanceof Error ? e.message : String(e));
+      if (!preserveError) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setBusy(false);
     }
   }, []);
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.getWifiDashboard(new Date().getFullYear());
-      setDash(data);
-    } catch (e: unknown) {
-      const err = e as { isSessionExpired?: boolean; message?: string };
-      setDash(null);
-      if (!err?.isSessionExpired) {
-        setError(err?.message ?? String(e));
+  const loadDashboard = useCallback(
+    async (modeOverride?: "direct" | "webvpn") => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await api.getWifiDashboard(new Date().getFullYear());
+        setDash(data);
+      } catch (e: unknown) {
+        const err = e as { isSessionExpired?: boolean; message?: string };
+        setDash(null);
+        const showErr = !err?.isSessionExpired;
+        if (showErr) {
+          setError(err?.message ?? String(e));
+        }
+        await loadCaptcha(modeOverride ?? preferModeRef.current, showErr);
+      } finally {
+        setLoading(false);
       }
-      await loadCaptcha(preferMode);
-    } finally {
-      setLoading(false);
-    }
-  }, [loadCaptcha, preferMode]);
+    },
+    [loadCaptcha]
+  );
 
   useEffect(() => {
+    let active = true;
     void loadPortal();
-    void loadDashboard();
+    void (async () => {
+      let initialMode: "direct" | "webvpn" = preferModeRef.current;
+      try {
+        const st = await api.getAuthStatus();
+        if (!active) return;
+        const mode = st.mode === "client-direct" ? "client-direct" : "web-server";
+        setRuntimeMode(mode);
+        const saved = Boolean(st.wifiSaved);
+        setWifiSaved(saved);
+        setSavedAccount(saved ? st.wifiSavedAccount || "" : "");
+        setRemember(saved || mode === "client-direct");
+        if (saved && st.wifiSavedAccount) {
+          setAccount(st.wifiSavedAccount);
+        }
+        if (st.wifiMode === "direct" || st.wifiMode === "webvpn") {
+          initialMode = st.wifiMode;
+          preferModeRef.current = st.wifiMode;
+          setPreferMode(st.wifiMode);
+        }
+      } catch {
+        // Ignore auth status probe failure; loadDashboard handles session state.
+      }
+      if (active) {
+        await loadDashboard(initialMode);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [loadPortal, loadDashboard]);
+
+  const usingSavedPassword =
+    wifiSaved && savedAccount !== "" && account.trim() === savedAccount && password === "";
 
   const handleLogin = async () => {
     if (!challenge) return;
+    if (!account.trim() || (!password && !usingSavedPassword)) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await api.verifyWifiLogin(challenge.token, account.trim(), password, captcha.trim());
+      const auth = await api.verifyWifiLogin(
+        challenge.token,
+        account.trim(),
+        password,
+        captcha.trim(),
+        remember
+      );
       setPassword("");
+      const saved = Boolean(auth.wifiSaved);
+      setWifiSaved(saved);
+      setSavedAccount(saved ? auth.wifiSavedAccount || "" : "");
+      setRemember(saved);
       await loadDashboard();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      await loadCaptcha(preferMode);
+      await loadCaptcha(preferMode, true);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleForgetSaved = async () => {
+    setError(null);
+    setNotice(null);
+    try {
+      await api.forgetWifiCredentials();
+      setWifiSaved(false);
+      setSavedAccount("");
+      setRemember(false);
+      setNotice("已清除记住的校园网密码");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -149,6 +218,7 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
   };
 
   const handleLogout = async () => {
+    setNotice(null);
     await api.logoutWifi();
     setDash(null);
     await loadCaptcha(preferMode);
@@ -174,13 +244,24 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
           </p>
         </div>
         {dash && (
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="min-h-8.5 shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            退出校园网
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {wifiSaved && (
+              <button
+                type="button"
+                onClick={handleForgetSaved}
+                className="min-h-8.5 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                忘记密码
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="min-h-8.5 shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              退出校园网
+            </button>
+          </div>
         )}
       </header>
 
@@ -284,144 +365,213 @@ export function WifiPage({ defaultAccount = "" }: { defaultAccount?: string }) {
           正在同步校园网状态…
         </Card>
       ) : !dash ? (
-        <Card className="mx-auto max-w-lg space-y-4">
-          <div className="space-y-3">
-            <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                登录校园网自助服务
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                登录后可管理在线和已绑定设备，查看月度账单与充值记录
+        <Card className="mx-auto max-w-lg">
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleLogin();
+            }}
+          >
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                  登录校园网自助服务
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  登录后可管理在线和已绑定设备，查看月度账单与充值记录
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label="校园网连接通道"
+                className="grid grid-cols-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs font-medium"
+              >
+                {(["direct", "webvpn"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      preferModeRef.current = m;
+                      setPreferMode(m);
+                      void loadCaptcha(m);
+                    }}
+                    className={`min-h-8.5 rounded-[9px] ${
+                      preferMode === m
+                        ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)] shadow-xs ring-1 ring-[var(--border-subtle)] dark:ring-[var(--border-strong)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {m === "direct" ? "校内直连" : "校外通道"}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                {preferMode === "direct"
+                  ? "连接校园网 Wi-Fi 或有线网时使用，速度最快"
+                  : "在校外网络环境时通过 HTTPS 安全通道访问自助服务"}
               </p>
             </div>
 
-            <div
-              role="group"
-              aria-label="校园网连接通道"
-              className="grid grid-cols-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs font-medium"
-            >
-              {(["direct", "webvpn"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setPreferMode(m);
-                    void loadCaptcha(m);
-                  }}
-                  className={`min-h-8.5 rounded-[9px] transition-[background-color,color,box-shadow] duration-150 ${
-                    preferMode === m
-                      ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)] shadow-xs ring-1 ring-[var(--border-subtle)] dark:ring-[var(--border-strong)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {m === "direct" ? "校内直连" : "校外通道"}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-[var(--text-muted)]">
-              {preferMode === "direct"
-                ? "连接校园网 Wi-Fi 或有线网时使用，速度最快"
-                : "在校外网络环境时通过 HTTPS 安全通道访问自助服务"}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label
-                htmlFor="wifi-account"
-                className="block text-xs font-medium text-[var(--text-secondary)]"
-              >
-                上网账号
-              </label>
-              <input
-                id="wifi-account"
-                type="text"
-                name="wifiAccount"
-                aria-label="上网账号"
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
-                placeholder="学号"
-                className="ui-input mt-1.5 w-full px-3.5 py-2 tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="wifi-password"
-                className="block text-xs font-medium text-[var(--text-secondary)]"
-              >
-                校园网密码
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id="wifi-password"
-                  type={showPassword ? "text" : "password"}
-                  name="wifiPassword"
-                  aria-label="校园网密码"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="校园网密码"
-                  className="ui-input w-full py-2 pr-10 pl-3.5"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                >
-                  {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            {challenge?.captchaRequired && (
+            <div className="space-y-3">
               <div>
                 <label
-                  htmlFor="wifi-captcha"
+                  htmlFor="wifi-account"
                   className="block text-xs font-medium text-[var(--text-secondary)]"
                 >
-                  图形验证码
+                  上网账号
                 </label>
-                <div className="mt-1.5 flex items-center gap-2.5">
+                <input
+                  id="wifi-account"
+                  type="text"
+                  name="wifiAccount"
+                  aria-label="上网账号"
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  enterKeyHint="next"
+                  required
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                  placeholder="学号"
+                  className="ui-input mt-1.5 w-full px-3.5 py-2 tabular-nums"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="wifi-password"
+                    className="block text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    校园网密码
+                  </label>
+                  {wifiSaved && account.trim() === savedAccount && (
+                    <div className="flex items-center gap-2 text-xs">
+                      <Badge tone="emerald">已加密记住</Badge>
+                      <button
+                        type="button"
+                        onClick={handleForgetSaved}
+                        className="font-medium text-[var(--text-muted)] hover:text-[var(--danger-text)]"
+                      >
+                        清除
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
                   <input
-                    id="wifi-captcha"
-                    type="text"
-                    name="wifiCaptcha"
-                    aria-label="图形验证码"
-                    value={captcha}
-                    onChange={(e) => setCaptcha(e.target.value)}
-                    placeholder="图形验证码"
-                    className="ui-input flex-1 px-3.5 py-2"
+                    id="wifi-password"
+                    type={showPassword ? "text" : "password"}
+                    name="wifiPassword"
+                    aria-label="校园网密码"
+                    autoComplete="current-password"
+                    enterKeyHint={challenge?.captchaRequired ? "next" : "done"}
+                    required={!usingSavedPassword}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      usingSavedPassword
+                        ? "已记住密码（留空直接登录，或输入新密码覆盖）"
+                        : "校园网密码"
+                    }
+                    className="ui-input w-full py-2 pr-10 pl-3.5"
                   />
                   <button
                     type="button"
-                    onClick={() => loadCaptcha(preferMode)}
-                    className="flex h-10 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
-                    title="点击刷新验证码"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                    className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
-                    {challenge.captchaBase64 ? (
-                      <img
-                        src={challenge.captchaBase64}
-                        alt="验证码"
-                        className="h-full w-full object-contain"
-                      />
-                    ) : (
-                      <span className="text-xs text-slate-500">刷新</span>
-                    )}
+                    {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                   </button>
                 </div>
               </div>
-            )}
-          </div>
 
-          <button
-            type="button"
-            disabled={busy || !challenge || !account.trim() || !password}
-            onClick={handleLogin}
-            className="min-h-11 w-full rounded-xl bg-[var(--brand)] text-sm font-medium text-white transition-[background-color,opacity] duration-150 hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-muted)]"
-          >
-            {busy ? "处理中…" : "登录校园网自助服务"}
-          </button>
+              {challenge?.captchaRequired && (
+                <div>
+                  <label
+                    htmlFor="wifi-captcha"
+                    className="block text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    图形验证码
+                  </label>
+                  <div className="mt-1.5 flex items-center gap-2.5">
+                    <input
+                      id="wifi-captcha"
+                      type="text"
+                      name="wifiCaptcha"
+                      aria-label="图形验证码"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      enterKeyHint="done"
+                      required
+                      value={captcha}
+                      onChange={(e) => setCaptcha(e.target.value)}
+                      placeholder="图形验证码"
+                      className="ui-input flex-1 px-3.5 py-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => loadCaptcha(preferMode)}
+                      className="flex h-10 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
+                      title="点击刷新验证码"
+                    >
+                      {challenge.captchaBase64 ? (
+                        <img
+                          src={challenge.captchaBase64}
+                          alt="验证码"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-500">刷新</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <label
+                htmlFor="wifi-remember"
+                className="flex cursor-pointer items-center gap-2.5 pt-0.5 text-xs text-[var(--text-secondary)] select-none"
+              >
+                <input
+                  id="wifi-remember"
+                  type="checkbox"
+                  name="wifiRemember"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--brand)]"
+                />
+                <span>
+                  {runtimeMode === "web-server"
+                    ? "记住密码（加密保存至当前会话，免重复输入）"
+                    : "记住密码（本机加密保存，会话过期后自动重连）"}
+                </span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                !challenge ||
+                !account.trim() ||
+                (!password && !usingSavedPassword) ||
+                (challenge.captchaRequired && !captcha.trim())
+              }
+              className="min-h-11 w-full rounded-xl bg-[var(--brand)] text-sm font-medium text-white transition-[background-color,opacity] duration-150 hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-muted)]"
+            >
+              {busy
+                ? "处理中…"
+                : usingSavedPassword
+                  ? "使用已记住密码登录"
+                  : "登录校园网自助服务"}
+            </button>
+          </form>
         </Card>
       ) : (
         <div className="space-y-4 lg:space-y-5">

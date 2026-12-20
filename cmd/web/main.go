@@ -550,13 +550,14 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 		Body struct {
 			Token       string `json:"token"`
 			Account     string `json:"account"`
-			Password    string `json:"password"`
-			CaptchaCode string `json:"captchaCode"`
+			Password    string `json:"password,omitempty"`
+			CaptchaCode string `json:"captchaCode,omitempty"`
+			Remember    bool   `json:"remember,omitempty"`
 		}
 	}
 	huma.Register(api, huma.Operation{OperationID: "verify-wifi-login", Method: http.MethodPost, Path: "/api/wifi/login/verify"},
 		func(ctx context.Context, in *wifiVerifyIn) (*authStatusOut, error) {
-			res, err := svc.VerifyWifiLogin(ctx, sessionKeyFromContext(ctx), in.Body.Token, in.Body.Account, in.Body.Password, in.Body.CaptchaCode)
+			res, err := svc.VerifyWifiLogin(ctx, sessionKeyFromContext(ctx), in.Body.Token, in.Body.Account, in.Body.Password, in.Body.CaptchaCode, in.Body.Remember)
 			if err != nil {
 				return nil, mapServiceError(err)
 			}
@@ -566,6 +567,16 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 	huma.Register(api, huma.Operation{OperationID: "logout-wifi", Method: http.MethodPost, Path: "/api/wifi/logout"},
 		func(ctx context.Context, _ *struct{}) (*okOut, error) {
 			if err := svc.LogoutWifi(ctx, sessionKeyFromContext(ctx)); err != nil {
+				return nil, mapServiceError(err)
+			}
+			out := &okOut{}
+			out.Body.OK = true
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "forget-wifi-credentials", Method: http.MethodPost, Path: "/api/wifi/credentials/forget"},
+		func(ctx context.Context, _ *struct{}) (*okOut, error) {
+			if err := svc.ForgetWifiCredentials(ctx, sessionKeyFromContext(ctx)); err != nil {
 				return nil, mapServiceError(err)
 			}
 			out := &okOut{}

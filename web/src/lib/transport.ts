@@ -479,14 +479,17 @@ export const api = {
     token: string,
     account: string,
     password: string,
-    captchaCode: string
+    captchaCode: string,
+    remember = false
   ): Promise<AuthStatus> {
     if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.verifyWifiLogin(token, account, password, captchaCode));
+      return wrapIPC(() =>
+        AppService.verifyWifiLogin(token, account, password, captchaCode, remember)
+      );
     }
     return httpRequest<AuthStatus>("/api/wifi/login/verify", {
       method: "POST",
-      body: JSON.stringify({ token, account, password, captchaCode }),
+      body: JSON.stringify({ token, account, password, captchaCode, remember }),
     });
   },
 
@@ -496,6 +499,14 @@ export const api = {
       return;
     }
     await httpRequest("/api/wifi/logout", { method: "POST" });
+  },
+
+  async forgetWifiCredentials(): Promise<void> {
+    if (detectMyGoRuntime()) {
+      await wrapIPCVoid(() => AppService.forgetWifiCredentials());
+      return;
+    }
+    await httpRequest("/api/wifi/credentials/forget", { method: "POST" });
   },
 
   getWifiDashboard(year = new Date().getFullYear()): Promise<WifiDashboard> {

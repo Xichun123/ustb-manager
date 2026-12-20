@@ -19,15 +19,17 @@ const (
 
 // StoredSession holds decrypted school session credentials in memory.
 type StoredSession struct {
-	TokenHash   string            `json:"-"`
-	StudentID   string            `json:"studentId"`
-	StudentName string            `json:"studentName"`
-	ByytCookies map[string]string `json:"byytCookies,omitempty"`
-	WifiCookie  string            `json:"wifiCookie,omitempty"`
-	WifiMode    string            `json:"wifiMode,omitempty"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	LastSeenAt  time.Time         `json:"lastSeenAt"`
-	ExpiresAt   time.Time         `json:"expiresAt"`
+	TokenHash       string            `json:"-"`
+	StudentID       string            `json:"studentId"`
+	StudentName     string            `json:"studentName"`
+	ByytCookies     map[string]string `json:"byytCookies,omitempty"`
+	WifiCookie      string            `json:"wifiCookie,omitempty"`
+	WifiMode        string            `json:"wifiMode,omitempty"`
+	WifiAccount     string            `json:"wifiAccount,omitempty"`
+	WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	LastSeenAt      time.Time         `json:"lastSeenAt"`
+	ExpiresAt       time.Time         `json:"expiresAt"`
 }
 
 // Store is the unified pure-Go SQLite persistence layer shared by desktop, Android, and web server.
@@ -130,13 +132,17 @@ func (s *Store) SaveSession(ctx context.Context, sess *StoredSession) error {
 	}
 
 	payload := struct {
-		ByytCookies map[string]string `json:"byytCookies,omitempty"`
-		WifiCookie  string            `json:"wifiCookie,omitempty"`
-		WifiMode    string            `json:"wifiMode,omitempty"`
+		ByytCookies     map[string]string `json:"byytCookies,omitempty"`
+		WifiCookie      string            `json:"wifiCookie,omitempty"`
+		WifiMode        string            `json:"wifiMode,omitempty"`
+		WifiAccount     string            `json:"wifiAccount,omitempty"`
+		WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
 	}{
-		ByytCookies: sess.ByytCookies,
-		WifiCookie:  sess.WifiCookie,
-		WifiMode:    sess.WifiMode,
+		ByytCookies:     sess.ByytCookies,
+		WifiCookie:      sess.WifiCookie,
+		WifiMode:        sess.WifiMode,
+		WifiAccount:     sess.WifiAccount,
+		WifiPasswordMD5: sess.WifiPasswordMD5,
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -204,24 +210,28 @@ WHERE token_hash = ?
 		return nil, fmt.Errorf("decrypt session: %w", err)
 	}
 	var payload struct {
-		ByytCookies map[string]string `json:"byytCookies,omitempty"`
-		WifiCookie  string            `json:"wifiCookie,omitempty"`
-		WifiMode    string            `json:"wifiMode,omitempty"`
+		ByytCookies     map[string]string `json:"byytCookies,omitempty"`
+		WifiCookie      string            `json:"wifiCookie,omitempty"`
+		WifiMode        string            `json:"wifiMode,omitempty"`
+		WifiAccount     string            `json:"wifiAccount,omitempty"`
+		WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
 
 	return &StoredSession{
-		TokenHash:   tokenHash,
-		StudentID:   studentID,
-		StudentName: studentName,
-		ByytCookies: payload.ByytCookies,
-		WifiCookie:  payload.WifiCookie,
-		WifiMode:    payload.WifiMode,
-		CreatedAt:   time.Unix(createdAt, 0),
-		LastSeenAt:  time.Unix(lastSeenAt, 0),
-		ExpiresAt:   time.Unix(expiresAt, 0),
+		TokenHash:       tokenHash,
+		StudentID:       studentID,
+		StudentName:     studentName,
+		ByytCookies:     payload.ByytCookies,
+		WifiCookie:      payload.WifiCookie,
+		WifiMode:        payload.WifiMode,
+		WifiAccount:     payload.WifiAccount,
+		WifiPasswordMD5: payload.WifiPasswordMD5,
+		CreatedAt:       time.Unix(createdAt, 0),
+		LastSeenAt:      time.Unix(lastSeenAt, 0),
+		ExpiresAt:       time.Unix(expiresAt, 0),
 	}, nil
 }
 

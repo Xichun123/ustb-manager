@@ -175,18 +175,30 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "清除时间").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
 
-    // 9. Campus WiFi: passwordless on-campus portal status + password-only self-service login + 2D-array parsing
+    // 9. Campus WiFi: passwordless on-campus portal status + remember password + 1-click re-login + forget
     await screen.getByRole("button", "校园网").click();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
     await expect(screen.getByText("¥ 12.50")).toBeVisible();
     await screen.getByPlaceholder("校园网密码").fill("mock-wifi-pass");
+    await screen.getByRole("checkbox", /记住密码/).click();
     await screen.getByRole("button", "登录校园网自助服务").click();
     await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("MacBook Pro")).toBeVisible();
     await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
     await expect(screen.getByText("微信充值")).toBeVisible();
+    await expect(screen.getByRole("button", "忘记密码")).toBeVisible();
     await app.screenshot("web-wifi");
+
+    // Logout keeps remembered password for 1-click re-login; forgetting clears it
+    await screen.getByRole("button", "退出校园网").click();
+    await expect(screen.getByText("已加密记住")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "使用已记住密码登录").click();
+    await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "忘记密码").click();
+    await expect(screen.getByText("已清除记住的校园网密码")).toBeVisible();
+    await screen.getByRole("button", "退出校园网").click();
+    await expect(screen.getByRole("button", "登录校园网自助服务")).toBeVisible({ timeout: 8_000 });
 
     // 10. Profile + dark mode toggle
     await screen.getByRole("button", "我的").click();
