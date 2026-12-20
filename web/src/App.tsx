@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type AuthStatus, type ThemeMode } from "./lib/transport";
 import { PageErrorBoundary } from "./components/UI";
+import { WebDownloadPrompt } from "./components/WebDownloadPrompt";
 import { LoginPage } from "./pages/LoginPage";
 import { TodayPage, type RouteKey } from "./pages/TodayPage";
 import { SchedulePage } from "./pages/SchedulePage";
@@ -332,6 +333,8 @@ export default function App() {
           );
         })}
       </nav>
+      {/* Web-only standalone outer prompt recommending the native client */}
+      <WebDownloadPrompt mode={auth?.mode} authenticated={auth?.authenticated} />
     </div>
   );
 }

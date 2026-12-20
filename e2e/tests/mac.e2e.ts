@@ -22,6 +22,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "验证并登录").tap();
 
     await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 12_000 });
+    await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
     await expect(screen.getByText("最新教务通知")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("已获学分")).toBeVisible();

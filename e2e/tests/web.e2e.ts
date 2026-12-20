@@ -8,14 +8,24 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
   }) => {
     await app.open("/");
 
-    // 1. Login screen renders cleanly and supports switching tabs
+    // 1. Login screen renders cleanly and supports switching tabs (prompt never blocks login)
     await expect(screen.getByText("北科教务")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await screen.getByRole("button", "导入凭证").click();
     await screen.getByRole("textbox").fill("SESSION=mock-e2e-session");
     await screen.getByRole("button", "验证并登录").click();
 
-    // 2. Today shows credits and course counts, even if the upstream includes ranks.
+    // 1.5. Web-only client download prompt appears after login and respects "不再提醒" across reloads
+    await expect(screen.getByText("体验北科教务客户端")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByRole("link", /前往下载/)).toBeVisible();
+    await screen.getByRole("checkbox", "不再提醒").click();
+    await screen.getByRole("button", "继续使用网页版").click();
+    await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
+    await app.open("/");
     await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
+
+    // 2. Today shows credits and course counts, even if the upstream includes ranks.
     await expect(screen.getByText("118.5")).toBeVisible();
     await expect(screen.getByText("52 门")).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);

@@ -296,11 +296,13 @@ export function Badge({
  */
 export function Modal({
   label,
+  labelledBy,
   onClose,
   children,
   className = "w-full max-w-md",
 }: {
   label?: string;
+  labelledBy?: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -368,7 +370,8 @@ export function Modal({
   return (
     <dialog
       ref={dialogRef}
-      aria-label={label}
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
       {...({ closedby: "any" } as Record<string, string>)}
       className={`ui-dialog w-[calc(100vw-2rem)] ${dialogMaxWidth}`}
     >
