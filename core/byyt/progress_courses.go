@@ -141,10 +141,70 @@ func (c *Client) GetProgressCourses(ctx context.Context, studentID string, q dom
 		if y, s := SplitTermCode(term); len(y) == 9 && (s == "1" || s == "2" || s == "3") {
 			term = FormatTermLabel(y, s)
 		}
+		earned, status := parseProgressCourseEarned(m)
 		result.Items = append(result.Items, domain.ProgressCourse{
 			Name: name, Code: asString(m["kcdm"]), Credits: asFloatPtr(m["xf"]), Term: term,
 			Category: asString(m["kclb"]), InPlan: asBoolFlagPtr(flag),
+			Earned: earned, Status: status,
 		})
 	}
 	return result, nil
+}
+
+// parseProgressCourseEarned derives credit completion state without exposing raw score text.
+func parseProgressCourseEarned(m map[string]any) (*bool, string) {
+	hasSignal := false
+	for _, key := range []string{"cj", "zzcj", "xscj", "zpcj", "sftg", "sfjg", "sfwc"} {
+		if _, ok := m[key]; ok {
+			hasSignal = true
+			break
+		}
+	}
+	if !hasSignal {
+		return nil, ""
+	}
+	score := firstNonEmpty(asString(m["cj"]), asString(m["zzcj"]), asString(m["xscj"]), asString(m["zpcj"]))
+	if p := asBoolFlagPtr(m["sftg"]); p != nil {
+		if *p {
+			t := true
+			return &t, "earned"
+		}
+		f := false
+		if score != "" {
+			if passed := parsePassedFlag(m["sfjg"], score); passed != nil && !*passed {
+				return &f, "failed"
+			}
+		}
+		return &f, "unearned"
+	}
+	if p := asBoolFlagPtr(m["sfwc"]); p != nil {
+		if *p {
+			t := true
+			return &t, "earned"
+		}
+		f := false
+		if score != "" {
+			if passed := parsePassedFlag(m["sfjg"], score); passed != nil && !*passed {
+				return &f, "failed"
+			}
+		}
+		return &f, "unearned"
+	}
+	if score == "" {
+		f := false
+		return &f, "unearned"
+	}
+	if passed := parsePassedFlag(m["sfjg"], score); passed != nil {
+		if *passed {
+			t := true
+			return &t, "earned"
+		}
+		f := false
+		return &f, "failed"
+	}
+	if valid := asBoolFlagPtr(m["sfyxkc"]); valid != nil && *valid {
+		t := true
+		return &t, "earned"
+	}
+	return nil, ""
 }

@@ -119,9 +119,17 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("工程设计专题")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
     await screen.getByRole("button", "查看实践教学的学分归属").click();
+    await expect(screen.getByText("未获得学分")).toBeVisible();
+    await expect(screen.getByText("已获得学分")).toBeVisible();
     await expect(screen.getByText("计划内")).toBeVisible();
     await expect(screen.getByText("计划外")).toBeVisible();
     await expect(screen.getByText("归属未注明")).toBeVisible();
+    await screen.getByRole("button", "未获得 (1)").click();
+    await expect(screen.getByText("综合实训")).toBeVisible();
+    await expect(screen.getByText("工程实践与创新")).toHaveCount(0);
+    await screen.getByRole("button", "已获得 (2)").click();
+    await expect(screen.getByText("工程实践与创新")).toBeVisible();
+    await expect(screen.getByText("综合实训")).toHaveCount(0);
     await screen.getByRole("button", "关闭").click();
     await screen.getByRole("button", "查看美育课程的学分归属").click();
     await expect(screen.getByText("暂无课程明细")).toBeVisible();

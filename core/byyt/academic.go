@@ -748,10 +748,10 @@ func parsePassedFlag(sfjg any, score string) *bool {
 	}
 	trimmed := strings.TrimSpace(score)
 	switch trimmed {
-	case "合格", "通过", "及格", "优秀", "良好", "中等":
+	case "合格", "通过", "及格", "优秀", "良好", "中等", "优", "良", "中", "免修":
 		t := true
 		return &t
-	case "不合格", "不通过", "不及格":
+	case "不合格", "不通过", "不及格", "缺考":
 		f := false
 		return &f
 	default:
@@ -1049,14 +1049,42 @@ func (c *Client) GetProgress(ctx context.Context, studentID, cutoffTerm string) 
 		}
 	}
 
+	reqCourses := firstIntPtr(reqs["YQMS"], status["yqms"])
+	doneCourses := asIntPtr(status["ywcms"])
+	remCourses := asIntPtr(status["wwcms"])
+	reqCredits := asFloatPtr(reqs["YQXF"])
+	if reqCredits == nil {
+		reqCredits = asFloatPtr(status["yqxf"])
+	}
+	doneCredits := asFloatPtr(status["ywcxf"])
+	remCredits := asFloatPtr(status["wwcxf"])
+
+	// Some USTB training plans leave /queryBxkqk unconfigured and return all zeros even when
+	// /queryXflbyq1 carries real per-category credit progress. Clear bogus zeros so UI can fall back honestly.
+	isZeroInt := func(p *int) bool { return p == nil || *p <= 0 }
+	isZeroFloat := func(p *float64) bool { return p == nil || *p <= 0 }
+	hasCategoryCredits := false
+	for _, cat := range categories {
+		if (cat.RequiredCredits != nil && *cat.RequiredCredits > 0) || (cat.CompletedCredits != nil && *cat.CompletedCredits > 0) {
+			hasCategoryCredits = true
+			break
+		}
+	}
+	if hasCategoryCredits &&
+		isZeroInt(reqCourses) && isZeroInt(doneCourses) && isZeroInt(remCourses) &&
+		isZeroFloat(reqCredits) && isZeroFloat(doneCredits) && isZeroFloat(remCredits) {
+		reqCourses, doneCourses, remCourses = nil, nil, nil
+		reqCredits, doneCredits, remCredits = nil, nil, nil
+	}
+
 	return &domain.ProgressSnapshot{
 		CutoffTerm:            cutoffTerm,
-		RequiredCourses:       asIntPtr(reqs["YQMS"]),
-		CompletedCourses:      asIntPtr(status["ywcms"]),
-		RemainingCourses:      asIntPtr(status["wwcms"]),
-		RequiredCredits:       asFloatPtr(reqs["YQXF"]),
-		CompletedCredits:      asFloatPtr(status["ywcxf"]),
-		RemainingCredits:      asFloatPtr(status["wwcxf"]),
+		RequiredCourses:       reqCourses,
+		CompletedCourses:      doneCourses,
+		RemainingCourses:      remCourses,
+		RequiredCredits:       reqCredits,
+		CompletedCredits:      doneCredits,
+		RemainingCredits:      remCredits,
 		Modules:               modules,
 		Categories:            categories,
 		CategoriesUnavailable: categoryErr != nil,

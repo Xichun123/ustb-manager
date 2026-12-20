@@ -173,6 +173,8 @@ export interface ProgressCourse {
   term?: string;
   category?: string;
   inPlan?: boolean;
+  earned?: boolean;
+  status?: string;
 }
 
 export interface ProgressCoursePage {

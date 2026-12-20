@@ -311,6 +311,8 @@ type ProgressCourse struct {
 	Term     string   `json:"term,omitempty"`
 	Category string   `json:"category,omitempty"`
 	InPlan   *bool    `json:"inPlan,omitempty"`
+	Earned   *bool    `json:"earned,omitempty"`
+	Status   string   `json:"status,omitempty"` // earned | unearned | failed
 }
 
 type ProgressCoursePage struct {

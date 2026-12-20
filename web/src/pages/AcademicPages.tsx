@@ -4,6 +4,7 @@ import {
   type AcademicWarning,
   type CalendarMonth,
   type ExamItem,
+  type GradeSummary,
   type NoticeArticle,
   type NoticePage,
   type ProgressSnapshot,
@@ -916,6 +917,7 @@ export function ProgressPage({
   const [group, setGroup] = useState<CourseGroup | null>(null);
   const [progress, setProgress] = useState<ProgressSnapshot | null>(null);
   const [warning, setWarning] = useState<AcademicWarning | null>(null);
+  const [gradeSummary, setGradeSummary] = useState<GradeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -923,15 +925,20 @@ export function ProgressPage({
     setLoading(true);
     setError(null);
     try {
-      const [p, w] = await Promise.all([
+      const [p, w, gs] = await Promise.all([
         api.getProgress(""),
         api.getWarnings("").catch((err) => {
+          if (err?.isSessionExpired) throw err;
+          return null;
+        }),
+        api.getGradeSummary().catch((err) => {
           if (err?.isSessionExpired) throw err;
           return null;
         }),
       ]);
       setProgress(p);
       setWarning(w);
+      setGradeSummary(gs);
     } catch (e: unknown) {
       const err = e as { isSessionExpired?: boolean; message?: string };
       if (err?.isSessionExpired) return onSessionExpired();
@@ -945,10 +952,30 @@ export function ProgressPage({
     void load();
   }, [load]);
 
+  const hasPlanTotals = Boolean(
+    progress &&
+      ((progress.requiredCredits ?? 0) > 0 ||
+        (progress.completedCredits ?? 0) > 0 ||
+        (progress.requiredCourses ?? 0) > 0 ||
+        (progress.completedCourses ?? 0) > 0)
+  );
+
   const overallPct =
-    progress?.requiredCredits && progress.completedCredits != null
+    hasPlanTotals && progress?.requiredCredits && progress.completedCredits != null
       ? Math.min(100, (progress.completedCredits / progress.requiredCredits) * 100)
       : null;
+
+  const categoryStats = useMemo(() => {
+    const tracked = (progress?.categories ?? []).filter(
+      (c) => c.requiredCredits != null && c.requiredCredits > 0
+    );
+    const reached = tracked.filter(
+      (c) => (c.completedCredits ?? 0) >= (c.requiredCredits ?? 0)
+    ).length;
+    const pending = Math.max(0, tracked.length - reached);
+    const pct = tracked.length > 0 ? Math.min(100, (reached / tracked.length) * 100) : null;
+    return { total: tracked.length, reached, pending, pct };
+  }, [progress]);
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -962,58 +989,143 @@ export function ProgressPage({
       ) : (
         <>
           {/* Hero Overall Progress Summary Card */}
-          {progress && (
-            <Card className="space-y-4">
-              {overallPct != null && (
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                      总学分完成度
-                    </span>
-                    <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
-                      {overallPct.toFixed(1)}%
-                    </span>
+          {progress &&
+            (hasPlanTotals ? (
+              <Card className="space-y-4">
+                {overallPct != null && (
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        总学分完成度
+                      </span>
+                      <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
+                        {overallPct.toFixed(1)}%
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={progress.completedCredits ?? 0}
+                      max={progress.requiredCredits ?? 1}
+                      tone={overallPct >= 100 ? "emerald" : "brand"}
+                      className="mt-2 h-2!"
+                      label="总学分完成进度"
+                    />
                   </div>
-                  <ProgressBar
-                    value={progress.completedCredits ?? 0}
-                    max={progress.requiredCredits ?? 1}
-                    tone={overallPct >= 100 ? "emerald" : "brand"}
-                    className="mt-2 h-2!"
-                    label="总学分完成进度"
-                  />
-                </div>
-              )}
+                )}
 
-              <div className="grid grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-3.5 sm:grid-cols-4">
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">要求学分</div>
-                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                    {progress.requiredCredits != null ? progress.requiredCredits.toFixed(1) : "—"}
+                <div
+                  className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${
+                    overallPct != null ? "border-t border-[var(--border-subtle)] pt-3.5" : ""
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">要求学分</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {progress.requiredCredits != null ? progress.requiredCredits.toFixed(1) : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">已完成学分</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
+                      {progress.completedCredits != null
+                        ? progress.completedCredits.toFixed(1)
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">剩余学分</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {progress.remainingCredits != null
+                        ? progress.remainingCredits.toFixed(1)
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">课程完成</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {progress.completedCourses != null && progress.requiredCourses != null
+                        ? `${progress.completedCourses} / ${progress.requiredCourses}`
+                        : "—"}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">已完成学分</div>
-                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
-                    {progress.completedCredits != null ? progress.completedCredits.toFixed(1) : "—"}
+              </Card>
+            ) : (
+              <Card className="space-y-4">
+                {categoryStats.pct != null && (
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        学分类别达标进度
+                      </span>
+                      <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
+                        {categoryStats.reached} / {categoryStats.total} 项（
+                        {Math.round(categoryStats.pct)}%）
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={categoryStats.reached}
+                      max={categoryStats.total}
+                      tone={categoryStats.pct >= 100 ? "emerald" : "brand"}
+                      className="mt-2 h-2!"
+                      label="学分类别达标进度"
+                    />
+                  </div>
+                )}
+
+                <div
+                  className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${
+                    categoryStats.pct != null
+                      ? "border-t border-[var(--border-subtle)] pt-3.5"
+                      : ""
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">已获总学分</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
+                      {gradeSummary ? gradeSummary.earnedCredits.toFixed(1) : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">已通过课程</div>
+                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                      {gradeSummary ? `${gradeSummary.passedCourses} 门` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">已达标类别</div>
+                    <div
+                      className={`mt-1 text-lg font-semibold tabular-nums ${
+                        categoryStats.total > 0 && categoryStats.reached === categoryStats.total
+                          ? "text-[var(--ok-text)]"
+                          : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {categoryStats.total > 0
+                        ? `${categoryStats.reached} / ${categoryStats.total}`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[var(--text-muted)]">待补类别</div>
+                    <div
+                      className={`mt-1 text-lg font-semibold tabular-nums ${
+                        categoryStats.total > 0
+                          ? categoryStats.pending > 0
+                            ? "text-[var(--gold)]"
+                            : "text-[var(--ok-text)]"
+                          : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {categoryStats.total > 0 ? `${categoryStats.pending} 项` : "—"}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">剩余学分</div>
-                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                    {progress.remainingCredits != null ? progress.remainingCredits.toFixed(1) : "—"}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-[var(--text-muted)]">课程完成</div>
-                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                    {progress.completedCourses != null && progress.requiredCourses != null
-                      ? `${progress.completedCourses} / ${progress.requiredCourses}`
-                      : "—"}
-                  </div>
-                </div>
-              </div>
-            </Card>
-          )}
+
+                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                  教务系统未下发总毕业要求学分，当前展示官方已获总学分与各项学分类别达标进度。
+                </p>
+              </Card>
+            ))}
 
           {warning ? (
             <WarningSummary warning={warning} />
