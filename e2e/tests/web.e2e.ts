@@ -36,6 +36,15 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("未排时间")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
 
+    // Quick-jump week picker popover: jump directly to Week 1 and return to current Week 14
+    await screen.getByRole("button", "第 14 周").click();
+    await expect(screen.getByText("选择教学周")).toBeVisible();
+    await screen.getByRole("button", "跳至第 1 周").click();
+    await expect(screen.getByRole("button", "第 1 周")).toBeVisible();
+    await screen.getByRole("button", "第 1 周").click();
+    await screen.getByRole("button", "回到本周").click();
+    await expect(screen.getByRole("button", "第 14 周")).toBeVisible();
+
     // Dedicated schedule sources share the current term, week and detail controls.
     await screen.getByRole("radio", "推荐课表").click();
     await expect(screen.getByText("材料力学")).toBeVisible();

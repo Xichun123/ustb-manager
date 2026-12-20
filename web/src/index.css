@@ -205,6 +205,36 @@
     overflow: hidden;
     overscroll-behavior: contain;
   }
+
+  /* Native [popover="auto"] viewport-aware panels (progressive anchor positioning) */
+  [popover].ui-popover {
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 1rem;
+    background: var(--bg-overlay);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-modal);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+  }
+}
+
+@supports (position-area: block-end) {
+  [popover].ui-popover {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.45rem;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  [popover].ui-popover::backdrop {
+    background: rgba(9, 13, 22, 0.24);
+    backdrop-filter: blur(2px);
+  }
 }
 
 @keyframes ui-dialog-in {

@@ -51,6 +51,13 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("radio", "个人课表").tap();
     const lateCourse = screen.getByRole("button", /夜间观测/);
     await expect(screen.getByRole("button", /操作系统原理/)).toBeVisible();
+    await screen.getByRole("button", "第 14 周").tap();
+    await expect(screen.getByText("选择教学周")).toBeVisible();
+    await screen.getByRole("button", "跳至第 1 周").tap();
+    await expect(screen.getByRole("button", "第 1 周")).toBeVisible();
+    await screen.getByRole("button", "第 1 周").tap();
+    await screen.getByRole("button", "回到本周").tap();
+    await expect(screen.getByRole("button", "第 14 周")).toBeVisible();
     await screen.getByText(/夜间观测/).scrollIntoView({ timeout: 5_000 });
     await lateCourse.tap();
     await expect(screen.getByText("21:10–21:55")).toBeVisible();
