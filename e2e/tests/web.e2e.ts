@@ -24,9 +24,10 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     // 3. Schedule grid + normalized term name (not "-1") + course detail modal
     await screen.getByRole("button", "课表").click();
     await expect(screen.getByText("课程表")).toBeVisible();
-    await expect(screen.getByText("操作系统原理")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible({ timeout: 8_000 });
     await screen.getByRole("button", /操作系统原理/).click();
-    await expect(screen.getByText("张明远")).toBeVisible();
+    await expect(screen.getByText("授课教师")).toBeVisible();
+    await expect(screen.getByText("张明远").last()).toBeVisible();
     await screen.getByRole("button", "关闭").click();
 
     await screen.getByRole("button", /夜间观测/).click();

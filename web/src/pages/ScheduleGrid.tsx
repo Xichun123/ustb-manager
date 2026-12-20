@@ -311,20 +311,27 @@ export function ScheduleGrid({
                       ) : (
                         <>
                           <div className="min-w-0">
-                            <span className="line-clamp-2 font-semibold leading-[1.28]">
+                            <span
+                              className={`${span === 1 ? "block truncate" : "line-clamp-2"} font-semibold leading-[1.28]`}
+                            >
                               {first.courseName}
                             </span>
                             {span >= 2 && first.location && (
-                              <span className="mt-0.5 block truncate text-[11px] opacity-85">
+                              <span className="mt-0.5 block truncate text-[11px] leading-[1.35] opacity-85">
                                 {first.location}
+                              </span>
+                            )}
+                            {span >= 2 && first.teacher && (
+                              <span className="mt-0.5 block truncate text-[11px] leading-[1.35] opacity-75">
+                                {first.teacher}
                               </span>
                             )}
                           </div>
                           <div className="flex items-center justify-between gap-1 pt-0.5">
-                            <span className="min-w-0 truncate text-[11px] opacity-80">
+                            <span className="min-w-0 truncate text-[11px] leading-[1.35] opacity-75">
                               {span === 1
-                                ? first.location || first.weekText || first.teacher
-                                : first.weekText || (!first.location ? first.teacher : "")}
+                                ? first.location || first.teacher || first.weekText
+                                : first.weekText}
                             </span>
                             {first.origin && (
                               <span

@@ -50,7 +50,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByRole("button", /操作系统原理.*已选/)).toBeVisible();
     await screen.getByRole("radio", "个人课表").tap();
     const lateCourse = screen.getByRole("button", /夜间观测/);
-    await expect(screen.getByRole("button", /操作系统原理/)).toBeVisible();
+    await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible();
     await screen.getByRole("button", "第 14 周").tap();
     await expect(screen.getByText("选择教学周")).toBeVisible();
     await screen.getByRole("button", "跳至第 1 周").tap();
