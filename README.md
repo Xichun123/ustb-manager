@@ -2,9 +2,10 @@
 
 北京科技大学教务与校园网全端助手：一套纯 Go 共享核心 + 一套 React 界面，同时支持**全端本地直连客户端**（macOS / Windows / Linux / Android，零服务端依赖）与**轻量单文件网页服务**。
 
-## 下载安装
+## 在线体验与下载安装
 
-前往 [GitHub Releases](https://github.com/Xichun123/ustb-manager/releases) 下载对应平台安装包与 `SHA256SUMS.txt` 校验文件：
+- **在线网页版（免安装）**：[https://zio.cc.cd/](https://zio.cc.cd/)
+- **客户端下载**：前往 [GitHub Releases](https://github.com/Xichun123/ustb-manager/releases) 下载对应平台安装包与 `SHA256SUMS.txt` 校验文件：
 
 - **macOS**：`ustb-manager-*-arm64.dmg`（Apple Silicon） / `ustb-manager-*-amd64.dmg`（Intel）
 - **Windows**：`ustb-manager-setup-*-amd64.exe` 安装程序或 `*-windows-amd64-portable.zip` 便携版

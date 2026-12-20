@@ -621,14 +621,21 @@ func newServerHandler(svc *app.Service, cookieSecure bool, staticFS fs.FS) (http
 				return
 			}
 			clean := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-			if clean == "" || clean == "." {
+			if clean == "" || clean == "." || clean == "index.html" {
+				w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 				fileServer.ServeHTTP(w, r)
 				return
 			}
 			if _, err := fs.Stat(staticFS, clean); err == nil {
+				if strings.HasPrefix(clean, "assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					w.Header().Set("Cache-Control", "public, max-age=3600")
+				}
 				fileServer.ServeHTTP(w, r)
 				return
 			}
+			w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 			r2 := r.Clone(r.Context())
 			r2.URL.Path = "/"
 			fileServer.ServeHTTP(w, r2)
