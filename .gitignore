@@ -13,7 +13,7 @@
 e2e/node_modules/
 e2e/.e2e/
 .e2e/
-/web/dist/
+/web/dist/*
 !/web/dist/.keep
 
 # Local data & secrets
