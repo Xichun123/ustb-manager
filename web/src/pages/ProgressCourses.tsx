@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type ProgressCoursePage } from "../lib/transport";
-import { Badge, EmptyState, ErrorBanner, Modal } from "../components/UI";
+import { Badge, EmptyState, ErrorBanner, Modal, ModalCloseButton } from "../components/UI";
 
 export type CourseGroup = { kind: "category" | "module"; id: string; name: string };
 
-export function ProgressCourses({ group, onClose, onSessionExpired }: {
+export function ProgressCourses({
+  group,
+  onClose,
+  onSessionExpired,
+}: {
   group: CourseGroup;
   onClose: () => void;
   onSessionExpired: () => void;
@@ -13,69 +17,132 @@ export function ProgressCourses({ group, onClose, onSessionExpired }: {
   const [retry, setRetry] = useState(0);
   const [data, setData] = useState<ProgressCoursePage | null>(null);
   const [error, setError] = useState("");
-  const close = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const trigger = document.activeElement;
-    close.current?.focus({ preventScroll: true });
-    return () => {
-      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
-    };
-  }, []);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
     setData(null);
     setError("");
-    if (list.current) list.current.scrollTop = 0;
-    api.getProgressCourses({ kind: group.kind, id: group.id, page })
-      .then((rows) => { if (active) setData(rows); })
+    if (listRef.current) listRef.current.scrollTop = 0;
+    api
+      .getProgressCourses({ kind: group.kind, id: group.id, page })
+      .then((rows) => {
+        if (active) setData(rows);
+      })
       .catch((err) => {
         if (!active) return;
         if (err?.isSessionExpired) return onSessionExpired();
         setError(err?.message || "课程明细暂时无法加载");
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [group, page, retry, onSessionExpired]);
 
+  const totalPages =
+    data && data.pageSize > 0 ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+
   return (
-    <Modal label={`${group.name}课程明细`} onClose={onClose} className="flex max-h-[85dvh] w-full max-w-lg flex-col">
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+    <Modal
+      label={`${group.name}课程明细`}
+      onClose={onClose}
+      className="flex w-full max-w-xl flex-col p-0!"
+    >
+      {/* Header */}
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
         <div className="min-w-0">
-          <h2 className="break-words text-base font-semibold">{group.name}</h2>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
-            {group.kind === "category" ? "学分归属" : "模块课程"}{data && ` · 共 ${data.total} 门`}
+          <h2 className="break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
+            {group.name}
+          </h2>
+          <div
+            className="mt-1 text-xs text-[var(--text-muted)] tabular-nums"
+            aria-live="polite"
+          >
+            {group.kind === "category" ? "学分归属" : "模块课程"}
+            {data && ` · 共 ${data.total} 门`}
           </div>
         </div>
-        <button ref={close} type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">关闭</button>
+        <ModalCloseButton onClick={onClose} buttonRef={closeRef} />
       </div>
-      <div ref={list} className="min-h-0 overflow-y-auto overscroll-contain py-2" tabIndex={0} role="region" aria-label="课程列表">
-        {error ? <ErrorBanner message={error} onRetry={() => setRetry((n) => n + 1)} /> : !data ? (
-          <p role="status" className="py-10 text-center text-sm">正在加载课程明细…</p>
-        ) : !data.items.length ? <EmptyState title="暂无课程明细" /> : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+
+      {/* Scrollable Course List (generous bottom padding avoids mid-line clipping!) */}
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2 pb-4"
+        tabIndex={0}
+        role="region"
+        aria-label="课程列表"
+      >
+        {error ? (
+          <div className="py-3">
+            <ErrorBanner message={error} onRetry={() => setRetry((n) => n + 1)} />
+          </div>
+        ) : !data ? (
+          <p role="status" className="py-12 text-center text-sm text-[var(--text-muted)]">
+            正在加载课程明细…
+          </p>
+        ) : !data.items.length ? (
+          <div className="py-4">
+            <EmptyState compact title="暂无课程明细" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {data.items.map((course, i) => (
               <li key={`${course.code}-${i}`} className="py-3 text-sm">
                 <div className="flex items-start justify-between gap-3">
-                  <span className="min-w-0 break-words font-medium">{course.name}</span>
-                  {course.credits != null && <span className="shrink-0 tabular-nums">{course.credits} 学分</span>}
+                  <span className="min-w-0 break-words font-semibold text-[var(--text-primary)]">
+                    {course.name}
+                  </span>
+                  {course.credits != null && (
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--brand-ink)]">
+                      {course.credits} 学分
+                    </span>
+                  )}
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  {course.inPlan != null && <Badge tone={course.inPlan ? "indigo" : "neutral"}>{course.inPlan ? "计划内" : "计划外"}</Badge>}
-                  {course.inPlan == null && group.kind === "category" && <span>归属未注明</span>}
-                  <span className="break-words">{[course.code, course.term].filter(Boolean).join(" · ")}</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums">
+                  {course.inPlan != null ? (
+                    <Badge tone={course.inPlan ? "brand" : "gold"}>
+                      {course.inPlan ? "计划内" : "计划外"}
+                    </Badge>
+                  ) : (
+                    group.kind === "category" && <Badge tone="neutral">归属未注明</Badge>
+                  )}
+                  <span className="break-words">
+                    {[course.code, course.term].filter(Boolean).join(" · ")}
+                  </span>
                 </div>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {/* Pagination Footer */}
       {group.kind === "module" && (page > 1 || (data && data.total > data.pageSize)) && (
-        <nav aria-label="模块课程翻页" className="flex items-center justify-between border-t border-slate-200 pt-2 text-sm dark:border-slate-800">
-          <button type="button" className="p-2 disabled:opacity-40" disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
-          <span>第 {page} 页</span>
-          <button type="button" className="p-2 disabled:opacity-40" disabled={!data || page * data.pageSize >= data.total} onClick={() => setPage(page + 1)}>下一页</button>
+        <nav
+          aria-label="模块课程翻页"
+          className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-5 py-2.5 text-xs font-medium"
+        >
+          <button
+            type="button"
+            className="min-h-8.5 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] disabled:opacity-40"
+            disabled={page === 1}
+            onClick={() => setPage(page - 1)}
+          >
+            上一页
+          </button>
+          <span className="whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+            第 {page} / {totalPages} 页
+          </span>
+          <button
+            type="button"
+            className="min-h-8.5 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] disabled:opacity-40"
+            disabled={!data || page * data.pageSize >= data.total}
+            onClick={() => setPage(page + 1)}
+          >
+            下一页
+          </button>
         </nav>
       )}
     </Modal>

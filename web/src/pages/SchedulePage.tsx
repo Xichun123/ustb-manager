@@ -9,6 +9,7 @@ import { Card, ErrorBanner } from "../components/UI";
 import { compareCourses, type DisplayCourse } from "../lib/schedule";
 import { ScheduleGrid, WEEKDAYS } from "./ScheduleGrid";
 import { ScheduleDetails } from "./ScheduleDetails";
+import { IconChevronLeft, IconChevronRight } from "../components/Icons";
 
 const SOURCES = {
   personal: "个人课表",
@@ -24,34 +25,59 @@ function emptyTitle(kind: ScheduleKind, allWeeks: boolean) {
 }
 
 function timetable(schedule: ScheduleResult | null, personal: ScheduleResult | null) {
-  const byNumber = new Map([...(personal?.periods ?? []), ...(schedule?.periods ?? [])].map((p) => [p.number, p]));
-  const last = Math.max(0, ...byNumber.keys(), ...(schedule?.items ?? []).map((c) => c.endPeriod),
-    ...(personal?.items ?? []).map((c) => c.endPeriod));
-  return Array.from({ length: last }, (_, index) => byNumber.get(index + 1) ?? {
-    number: index + 1, start: "", end: "",
-  });
+  const byNumber = new Map(
+    [...(personal?.periods ?? []), ...(schedule?.periods ?? [])].map((p) => [p.number, p])
+  );
+  const last = Math.max(
+    0,
+    ...byNumber.keys(),
+    ...(schedule?.items ?? []).map((c) => c.endPeriod),
+    ...(personal?.items ?? []).map((c) => c.endPeriod)
+  );
+  return Array.from(
+    { length: last },
+    (_, index) => byNumber.get(index + 1) ?? { number: index + 1, start: "", end: "" }
+  );
 }
 
 // Compare only matching terms and weeks, with independent errors and offline status.
 // A failed second query must leave the cart available.
-function usePersonalOverlay(cart: ScheduleResult | null, year: string, semester: string, onSessionExpired: () => void) {
-  const [result, setResult] = useState<{ cart: ScheduleResult; data?: ScheduleResult; error?: string } | null>(null);
+function usePersonalOverlay(
+  cart: ScheduleResult | null,
+  year: string,
+  semester: string,
+  onSessionExpired: () => void
+) {
+  const [result, setResult] = useState<{
+    cart: ScheduleResult;
+    data?: ScheduleResult;
+    error?: string;
+  } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     setResult(null);
     if (!cart || cart.term !== `${year}-${semester}`) return;
     let active = true;
-    api.getSchedule(year, semester, cart.week ?? 0, "personal")
-      .then((data) => { if (active) setResult({ cart, data }); })
+    api
+      .getSchedule(year, semester, cart.week ?? 0, "personal")
+      .then((data) => {
+        if (active) setResult({ cart, data });
+      })
       .catch((err) => {
         if (!active) return;
         if (err?.isSessionExpired) return onSessionExpired();
         setResult({ cart, error: "已选课暂时无法加载，当前只显示购物车排课。" });
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [cart, year, semester, onSessionExpired, retry]);
   const current = result?.cart === cart ? result : null;
-  return { data: current?.data ?? null, error: current?.error, retry: () => setRetry((n) => n + 1) };
+  return {
+    data: current?.data ?? null,
+    error: current?.error,
+    retry: () => setRetry((n) => n + 1),
+  };
 }
 
 export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => void }) {
@@ -64,11 +90,17 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const [kind, setKind] = useState<ScheduleKind>("personal");
   const [selected, setSelected] = useState<DisplayCourse[] | null>(null);
   const [compare, setCompare] = useState(false);
+  const [mobileView, setMobileView] = useState<"grid" | "day">("grid");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const canCompare = kind === "cart" && !!schedule?.items.length;
-  const overlay = usePersonalOverlay(canCompare && compare ? schedule : null, year, semester, onSessionExpired);
+  const overlay = usePersonalOverlay(
+    canCompare && compare ? schedule : null,
+    year,
+    semester,
+    onSessionExpired
+  );
   const periods = timetable(schedule, overlay.data);
   const unscheduled = schedule?.unscheduled ?? [];
 
@@ -106,135 +138,274 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
     setLoading(true);
     setError(null);
     setSchedule(null);
-    api.getSchedule(year, semester, allWeeks ? 0 : week, kind)
-      .then((res) => { if (active) setSchedule(res); })
+    api
+      .getSchedule(year, semester, allWeeks ? 0 : week, kind)
+      .then((res) => {
+        if (active) setSchedule(res);
+      })
       .catch((err) => {
         if (!active) return;
         if (err?.isSessionExpired) return onSessionExpired();
         setError(err?.message ?? String(err));
       })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [year, semester, week, allWeeks, kind, onSessionExpired, retry]);
+
+  const displayedItems = overlay.data
+    ? compareCourses(schedule?.items ?? [], overlay.data.items)
+    : (schedule?.items ?? []);
 
   return (
     <div className="@container space-y-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[610px]:grid-cols-[1fr_auto_auto]">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">课程表</h1>
-          <div role="status" className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] text-slate-600 dark:text-slate-300">
-            {schedule ? `${kind === "cart" ? "购物车 " : ""}${schedule.items.length} 条排课` : loading ? "正在加载…" : "选择学期与教学周"}
-            {unscheduled.length > 0 && (
-              <button type="button" onClick={() => setSelected(unscheduled)}
-                className="text-indigo-700 underline underline-offset-2 dark:text-indigo-300">
-                {unscheduled.length} 门未排时间
-              </button>
-            )}
+      {/* Compact Unified Toolbar (fits in 1-2 tight rows even on 1440x720 wide-short desktop) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">课程表</h1>
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)] tabular-nums"
+            >
+              <span>
+                {schedule
+                  ? `${kind === "cart" ? "购物车 " : ""}${schedule.items.length} 条排课`
+                  : loading
+                    ? "正在加载…"
+                    : "选择学期与教学周"}
+              </span>
+              {unscheduled.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelected(unscheduled)}
+                  className="rounded-md border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-2 py-0.5 text-xs font-medium text-[var(--brand-ink)] transition-[background-color] duration-150 hover:bg-[var(--brand)] hover:text-white"
+                >
+                  {unscheduled.length} 门未排时间
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile quick switch moved into Row 1 to save vertical height */}
+          <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs sm:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileView("grid")}
+              className={`rounded-md px-2 py-1 font-medium ${
+                mobileView === "grid"
+                  ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              整周网格
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileView("day")}
+              className={`rounded-md px-2 py-1 font-medium ${
+                mobileView === "day"
+                  ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              按日查看
+            </button>
           </div>
         </div>
 
-        <select
-          name="scheduleTerm"
-          aria-label="选择学期"
-          value={`${year}-${semester}`}
-          onChange={(e) => {
-            const found = terms.find((t) => `${t.year}-${t.semester}` === e.target.value);
-            if (found) {
-              setYear(found.year);
-              setSemester(found.semester);
-            }
-          }}
-          className="min-h-10 max-w-full rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-medium dark:border-slate-700 dark:bg-slate-900"
-        >
-          {terms.map((t) => (
-            <option key={t.code} value={`${t.year}-${t.semester}`}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        {/* Right Controls: Term + Week Stepper */}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <select
+            name="scheduleTerm"
+            aria-label="选择学期"
+            value={`${year}-${semester}`}
+            onChange={(e) => {
+              const found = terms.find((t) => `${t.year}-${t.semester}` === e.target.value);
+              if (found) {
+                setYear(found.year);
+                setSemester(found.semester);
+              }
+            }}
+            className="ui-select min-w-0 flex-1 sm:flex-none"
+          >
+            {terms.map((t) => (
+              <option key={t.code} value={`${t.year}-${t.semester}`}>
+                {t.name}
+              </option>
+            ))}
+          </select>
 
-        <div className="col-span-full grid grid-cols-[2.75rem_1fr_2.75rem_1fr] items-center justify-items-stretch rounded-xl @min-[610px]:col-span-1 @min-[610px]:grid-cols-[2.5rem_5rem_2.5rem_5rem] border border-slate-200 bg-white p-0.5 text-[13px] dark:border-slate-700 dark:bg-slate-900">
-          <button
-            type="button" aria-label="上一周" disabled={allWeeks || week <= 1}
-            onClick={() => setWeek((w) => Math.max(1, w - 1))}
-            className="min-h-10 rounded-lg text-lg hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
-          >‹</button>
-          <button type="button" aria-pressed={!allWeeks} onClick={() => setAllWeeks(false)}
-            className="min-h-10 rounded-lg px-2 font-medium tabular-nums aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
-            第 {week} 周
-          </button>
-          <button
-            type="button" aria-label="下一周" disabled={allWeeks || week >= 25}
-            onClick={() => setWeek((w) => Math.min(25, w + 1))}
-            className="min-h-10 rounded-lg text-lg hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
-          >›</button>
-          <button type="button" aria-pressed={allWeeks} onClick={() => setAllWeeks(true)}
-            className="min-h-10 rounded-lg px-2 font-medium aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
-            整学期
-          </button>
+          <div className="flex w-full items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-0.5 text-xs sm:w-auto dark:bg-[var(--bg-subtle)]">
+            <div
+              className={`flex flex-1 items-center sm:flex-none ${
+                allWeeks ? "opacity-55" : ""
+              }`}
+            >
+              <button
+                type="button"
+                aria-label="上一周"
+                disabled={allWeeks || week <= 1}
+                onClick={() => setWeek((w) => Math.max(1, w - 1))}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-35"
+              >
+                <IconChevronLeft size={15} />
+              </button>
+              <button
+                type="button"
+                aria-pressed={!allWeeks}
+                onClick={() => setAllWeeks(false)}
+                className="min-h-8 flex-1 rounded-lg px-2.5 font-medium tabular-nums transition-[background-color,color] duration-150 aria-pressed:bg-[var(--brand-soft)] aria-pressed:font-semibold aria-pressed:text-[var(--brand-ink)] sm:w-[4.75rem] sm:flex-none"
+              >
+                第 {week} 周
+              </button>
+              <button
+                type="button"
+                aria-label="下一周"
+                disabled={allWeeks || week >= 25}
+                onClick={() => setWeek((w) => Math.min(25, w + 1))}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-35"
+              >
+                <IconChevronRight size={15} />
+              </button>
+            </div>
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+            <button
+              type="button"
+              aria-pressed={allWeeks}
+              onClick={() => setAllWeeks(true)}
+              className="min-h-8 shrink-0 rounded-lg px-3 font-medium transition-[background-color,color] duration-150 aria-pressed:bg-[var(--brand-soft)] aria-pressed:font-semibold aria-pressed:text-[var(--brand-ink)]"
+            >
+              整学期
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <fieldset className="grid w-full min-w-0 grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 sm:w-auto dark:border-slate-700 dark:bg-slate-900">
-          <legend className="sr-only">课表类型</legend>
-          {(Object.keys(SOURCES) as ScheduleKind[]).map((key) => (
-            <label key={key} className="relative">
-              <input type="radio" name="scheduleKind" value={key} checked={kind === key}
-                onChange={() => { setCompare(false); setKind(key); }} className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-lg checked:bg-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2" />
-              <span className="pointer-events-none relative flex min-h-10 items-center justify-center px-1 text-sm font-medium text-slate-600 peer-checked:text-white sm:px-4 dark:text-slate-300 dark:peer-checked:text-white">
-                {SOURCES[key]}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {kind !== "personal" && (
-          <p className="text-[13px] text-slate-600 dark:text-slate-300">
-            {kind === "recommended" ? "学校推荐的排课，仅供选课参考。" : "加入购物车后仍需正式选课。"}
-          </p>
-        )}
-      </div>
+      {/* Second Compact Row: Source Segmented Radios + Cart Overlay & Legend + Mobile Day/Week Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+          <fieldset className="grid w-full min-w-0 grid-cols-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 sm:w-auto">
+            <legend className="sr-only">课表类型</legend>
+            {(Object.keys(SOURCES) as ScheduleKind[]).map((key) => (
+              <label key={key} className="relative">
+                <input
+                  type="radio"
+                  name="scheduleKind"
+                  value={key}
+                  checked={kind === key}
+                  onChange={() => {
+                    setCompare(false);
+                    setKind(key);
+                  }}
+                  className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[9px] checked:bg-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-focus)]"
+                />
+                <span className="pointer-events-none relative flex min-h-8.5 items-center justify-center px-2 text-xs font-medium text-[var(--text-secondary)] transition-[color] duration-150 peer-checked:font-semibold peer-checked:text-white sm:px-3.5">
+                  {SOURCES[key]}
+                </span>
+              </label>
+            ))}
+          </fieldset>
 
-      {canCompare && (
-        <div className="flex flex-wrap items-center gap-x-4 text-sm">
-          <label className="flex min-h-10 cursor-pointer items-center gap-2">
-            <input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)}
-              className="size-4 accent-indigo-600" />
-            同时显示已选课
-          </label>
-          {compare && !overlay.error && (
-            <span role="status" className="text-[13px] text-slate-600 dark:text-slate-300">
-              {!overlay.data ? "正在加载已选课…" : overlay.data.offline ? "已选课来自上次保存的个人课表。" :
-                overlay.data.items.length ? `已选课有 ${overlay.data.items.length} 条排课，点开可核对周次。` : "所选时段暂无已选课。"}
-            </span>
+          {canCompare && (
+            <label className="inline-flex min-h-8.5 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] select-none">
+              <input
+                type="checkbox"
+                checked={compare}
+                onChange={(event) => setCompare(event.target.checked)}
+                className="size-4 accent-[var(--brand)]"
+              />
+              <span>同时显示已选课</span>
+            </label>
+          )}
+
+          {compare && overlay.data && (
+            <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs border border-[var(--brand)] bg-[var(--brand-soft)]" />
+                已选
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-[var(--gold)] bg-[var(--gold-soft)]" />
+                购物车
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs border border-[var(--danger-text)] bg-[var(--danger-soft)]" />
+                同格多课
+              </span>
+            </div>
+          )}
+
+          {kind !== "personal" && !compare && (
+            <p className="text-xs text-[var(--text-muted)]">
+              {kind === "recommended" ? "学校推荐排课，供选课参考" : "加入购物车后仍需正式选课"}
+            </p>
           )}
         </div>
+      </div>
+
+      {compare && !overlay.error && (
+        <div role="status" className="text-xs text-[var(--text-secondary)]">
+          {!overlay.data
+            ? "正在加载已选课…"
+            : overlay.data.offline
+              ? "已选课来自上次保存的个人课表。"
+              : overlay.data.items.length
+                ? `已选课有 ${overlay.data.items.length} 条排课，点开同格多课可核对周次是否重叠。`
+                : "所选时段暂无已选课。"}
+        </div>
       )}
+
       {overlay.error && <ErrorBanner message={overlay.error} onRetry={overlay.retry} />}
-      {error && <ErrorBanner message={error} onRetry={() => (year ? setRetry : setInitRetry)((n) => n + 1)} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => (year ? setRetry : setInitRetry)((n) => n + 1)}
+        />
+      )}
       {schedule?.offline && (
-        <div role="status" className="flex items-center justify-between gap-2 text-sm text-amber-800 dark:text-amber-200">
-          正在显示上次保存的{SOURCES[kind]}，排课可能已变化。
-          <button type="button" className="shrink-0 p-2 underline" onClick={() => setRetry((n) => n + 1)}>重新加载</button>
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3.5 py-2 text-xs text-[var(--warn-text)]"
+        >
+          <span>正在显示上次保存的{SOURCES[kind]}，排课可能已变化。</span>
+          <button
+            type="button"
+            className="shrink-0 font-semibold underline underline-offset-2"
+            onClick={() => setRetry((n) => n + 1)}
+          >
+            重新加载
+          </button>
         </div>
       )}
 
       {!error && (
         <Card className="@container overflow-hidden p-0!">
           {loading ? (
-            <div className="py-14 text-center text-sm text-slate-600 dark:text-slate-300">正在加载课表…</div>
+            <div className="py-14 text-center text-sm text-[var(--text-muted)]">正在加载课表…</div>
           ) : !schedule || schedule.items.length === 0 ? (
-            <div role="status" className="p-4 py-10 text-center text-sm text-slate-600 dark:text-slate-300">
+            <div role="status" className="p-6 py-12 text-center text-sm text-[var(--text-secondary)]">
               <p>{emptyTitle(kind, allWeeks)}</p>
               {!allWeeks && (
-                <button type="button" onClick={() => setAllWeeks(true)}
-                  className="mt-1 min-h-11 px-3 font-medium text-indigo-700 dark:text-indigo-300">查看整学期</button>
+                <button
+                  type="button"
+                  onClick={() => setAllWeeks(true)}
+                  className="mt-2.5 inline-flex min-h-9 items-center rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand-ink)]"
+                >
+                  查看整学期
+                </button>
               )}
             </div>
           ) : (
             <ScheduleGrid
-              items={overlay.data ? compareCourses(schedule.items, overlay.data.items) : schedule.items}
-              periods={periods} dates={schedule.dates} onSelect={setSelected}
+              items={displayedItems}
+              periods={periods}
+              dates={schedule.dates}
+              mobileView={mobileView}
+              onSelect={setSelected}
             />
           )}
         </Card>
@@ -242,14 +413,22 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
       {!loading && unscheduled.length > 0 && (
         <Card>
-          <h2 className="font-semibold">本学期未排时间地点的课程</h2>
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            本学期未排时间地点的课程
+          </h2>
+          <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
             {unscheduled.map((course) => (
               <li key={course.courseId + course.weekText}>
-                <button type="button" onClick={() => setSelected([course])}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-indigo-600">
-                  <span className="break-words">{course.courseName}</span>
-                  <span className="text-right text-xs text-slate-500 dark:text-slate-400">{course.weekText || "周次待定"} ›</span>
+                <button
+                  type="button"
+                  onClick={() => setSelected([course])}
+                  className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm transition-[color] duration-150 hover:text-[var(--brand-ink)]"
+                >
+                  <span className="min-w-0 break-words font-medium">{course.courseName}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)] tabular-nums">
+                    <span>{course.weekText || "周次待定"}</span>
+                    <IconChevronRight size={14} />
+                  </span>
                 </button>
               </li>
             ))}
@@ -258,8 +437,13 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
       )}
 
       {selected && (
-        <ScheduleDetails courses={selected} source={selected[0].origin ? "课程对照" : SOURCES[kind]} periods={periods}
-          day={WEEKDAYS[selected[0].weekday - 1]} onClose={() => setSelected(null)} />
+        <ScheduleDetails
+          courses={selected}
+          source={selected[0].origin ? "课程对照" : SOURCES[kind]}
+          periods={periods}
+          day={WEEKDAYS[selected[0].weekday - 1]}
+          onClose={() => setSelected(null)}
+        />
       )}
     </div>
   );

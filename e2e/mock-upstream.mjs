@@ -137,7 +137,8 @@ export function startMockUpstream(port = 0) {
       if (p === "/Xiaoli/queryMonthList") {
         const xlList = Array.from({ length: 31 }, (_, i) => {
           const day = String(i + 1).padStart(2, "0");
-          return { RQ: `2026-12-${day}`, DJZ: 12 + Math.floor((i + 2) / 7) };
+          const week = 12 + Math.floor((i + 2) / 7);
+          return { RQ: `2026-12-${day}`, ZC: week, DJZ: week };
         });
         return sendJSON({
           monlist: [{ yy: 2026, mm: 12, dayInMonth: 31, label: "2026年12月" }],

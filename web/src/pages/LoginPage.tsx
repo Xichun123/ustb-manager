@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type QRChallenge, type SMSChallenge } from "../lib/transport";
-import { Card, ErrorBanner } from "../components/UI";
+import { ErrorBanner } from "../components/UI";
+import { IconCheck, IconRefresh, IconShield } from "../components/Icons";
 
 type LoginTab = "qr" | "sms" | "cookie";
+
+const HIGHLIGHTS = [
+  "直连北京科技大学统一身份认证与本研一体教务",
+  "课表、成绩、培养方案与校园网一站查看",
+  "选课提交前自动检查时间冲突，异常时绝不自动重复提交",
+];
 
 export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const [tab, setTab] = useState<LoginTab>("qr");
@@ -162,193 +169,292 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const directClient = api.isDirectClient();
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-5">
-        <div className="text-center">
-          <img
-            src="/icon-192.png"
-            alt="USTB Manager"
-            className="mx-auto h-14 w-14 rounded-2xl object-cover shadow-md"
+    <div className="safe-top safe-bottom flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-4 py-6 sm:px-6 sm:py-10">
+      <div className="grid w-full max-w-[860px] overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] md:grid-cols-[1fr_1.15fr]">
+        {/* Single Semantic USTB Steel Cobalt Brand Panel (compact masthead on mobile, architectural side panel on desktop) */}
+        <section
+          aria-label="应用介绍"
+          className="relative flex flex-col justify-between overflow-hidden bg-[#0C2C5E] p-5 text-white sm:p-6 md:p-8"
+        >
+          {/* Subtle architectural blueprint lines */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.11]"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(255,255,255,0.4) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.4) 1px, transparent 1px)",
+              backgroundSize: "36px 36px",
+            }}
           />
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight">USTB Manager</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {directClient
-              ? "本机直连北京科技大学教务与校园网，凭据仅加密留存本地"
-              : "北京科技大学教务与校园网助手 · 网页端"}
-          </p>
-        </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-20 -bottom-24 h-64 w-64 rounded-full bg-[#D99B16]/20 blur-3xl"
+          />
 
-        <Card className="p-5">
-          <div className="mb-5 grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-900">
-            {(
-              [
-                ["qr", "微信扫码"],
-                ["sms", "短信登录"],
-                ["cookie", "导入凭证"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setTab(k);
-                }}
-                className={`rounded-lg py-2 transition ${
-                  tab === k
-                    ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-400"
-                    : "text-slate-500 hover:text-slate-700 dark:text-slate-400"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="relative">
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/icon-192.png"
+                alt=""
+                className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-md ring-1 ring-white/20 md:h-12 md:w-12"
+              />
+              <div>
+                <h1 className="text-lg font-semibold tracking-tight text-white md:text-xl">
+                  USTB Manager
+                </h1>
+                <p className="mt-0.5 text-xs text-blue-100/85">北京科技大学教务与校园网助手</p>
+              </div>
+            </div>
+
+            <div className="hidden md:block">
+              <div className="mt-8 h-px w-12 bg-[#F3C252]/80" />
+
+              <p className="mt-5 text-[15px] leading-relaxed font-medium text-white/95">
+                {directClient
+                  ? "由本机直接连接学校系统，所有登录凭据仅加密留存在当前设备。"
+                  : "轻量网页端入口，一站管理课表、成绩、选课、培养方案与校园网。"}
+              </p>
+
+              <ul className="mt-6 space-y-3 text-[13px] leading-relaxed text-blue-100/85">
+                {HIGHLIGHTS.map((text) => (
+                  <li key={text} className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#F3C252]/20 text-[#F3C252]">
+                      <IconCheck size={12} />
+                    </span>
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
-          {error && (
-            <div className="mb-4">
-              <ErrorBanner message={error} />
-            </div>
-          )}
+          <div className="relative mt-8 hidden items-center gap-2 border-t border-white/15 pt-4 text-xs text-blue-100/75 md:flex">
+            <IconShield size={15} className="shrink-0 text-[#F3C252]" />
+            <span>{directClient ? "本机直连 · 离线课表自动缓存" : "加密会话保护 · 支持离线缓存"}</span>
+          </div>
+        </section>
 
-          {tab === "qr" && (
-            <div className="flex flex-col items-center py-2">
-              <div className="flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700">
-                {qr?.qrImageBase64 ? (
-                  <img
-                    src={qr.qrImageBase64}
-                    alt="微信登录二维码"
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-xs text-slate-400">
-                    {qrLoading ? "加载中…" : "暂无二维码"}
-                  </span>
-                )}
-              </div>
-              <p className="mt-4 text-sm font-medium text-slate-700 dark:text-slate-200">
-                {qrStatusText}
+        {/* Right Interactive Auth Panel */}
+        <section className="flex flex-col justify-between p-5 sm:p-8">
+          <div>
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)] md:text-lg">
+                登录统一身份认证
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                推荐使用微信扫码，免输密码快速完成认证
               </p>
-              <button
-                type="button"
-                onClick={loadQR}
-                disabled={qrLoading}
-                className="mt-3 rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                刷新二维码
-              </button>
             </div>
-          )}
 
-          {tab === "sms" && (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  绑定手机号
-                </label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="输入统一认证绑定手机号"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700"
-                />
+            {/* Segmented Auth Mode Switch */}
+            <div
+              role="group"
+              aria-label="选择登录方式"
+              className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs font-medium"
+            >
+              {(
+                [
+                  ["qr", "微信扫码"],
+                  ["sms", "短信登录"],
+                  ["cookie", "导入凭证"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setTab(k);
+                  }}
+                  className={`min-h-9 whitespace-nowrap rounded-lg px-2 transition-[color,background-color,box-shadow] duration-150 ${
+                    tab === k
+                      ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)] shadow-xs ring-1 ring-[var(--border-subtle)] dark:ring-[var(--border-strong)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {error && (
+              <div className="mt-4">
+                <ErrorBanner message={error} />
               </div>
+            )}
 
-              {sms && (
-                <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span>拖动滑块对齐缺口后发送短信</span>
-                    <button
-                      type="button"
-                      onClick={loadSMSPuzzle}
-                      className="text-indigo-600 hover:underline dark:text-indigo-400"
-                    >
-                      换一张
-                    </button>
+            {/* Consistent min-height across tabs prevents vertical jump */}
+            <div className="mt-5 min-h-[300px]">
+              {tab === "qr" && (
+                <div className="flex flex-col items-center py-2">
+                  <div className="relative flex h-52 w-52 items-center justify-center rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-slate-900/10">
+                    {/* Subtle cobalt viewfinder corners */}
+                    <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-3.5 w-3.5 rounded-tl-md border-t-2 border-l-2 border-[#0C2C5E]/55" />
+                    <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 h-3.5 w-3.5 rounded-tr-md border-t-2 border-r-2 border-[#0C2C5E]/55" />
+                    <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-[#0C2C5E]/55" />
+                    <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 h-3.5 w-3.5 rounded-br-md border-r-2 border-b-2 border-[#0C2C5E]/55" />
+                    {qr?.qrImageBase64 ? (
+                      <img
+                        src={qr.qrImageBase64}
+                        alt="微信登录二维码"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        {qrLoading ? "加载中…" : "暂无二维码"}
+                      </span>
+                    )}
                   </div>
-                  <div className="relative overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-900">
-                    <img
-                      ref={bgImgRef}
-                      src={sms.originalImageBase64}
-                      alt="拼图背景"
-                      className="block w-full select-none"
-                    />
-                    <img
-                      src={sms.jigsawImageBase64}
-                      alt="拼图滑块"
-                      style={{ transform: `translateX(${sliderX}px)` }}
-                      className="pointer-events-none absolute top-0 left-0 h-full select-none"
-                    />
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={260}
-                    value={sliderX}
-                    onChange={(e) => setSliderX(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
-                  />
+
+                  <p className="mt-4 text-center text-sm font-medium text-[var(--text-primary)]">
+                    {qrStatusText}
+                  </p>
                   <button
                     type="button"
-                    onClick={handleSendSMS}
-                    disabled={smsBusy}
-                    className="w-full rounded-xl bg-slate-900 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+                    onClick={loadQR}
+                    disabled={qrLoading}
+                    className="mt-3.5 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
                   >
-                    {smsSent ? "重新发送验证码" : "完成拼图并发送验证码"}
+                    <IconRefresh size={14} className={qrLoading ? "motion-safe:animate-spin" : ""} />
+                    刷新二维码
                   </button>
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  短信验证码
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={smsCode}
-                  onChange={(e) => setSmsCode(e.target.value)}
-                  placeholder="输入 6 位短信验证码"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700"
-                />
-              </div>
+              {tab === "sms" && (
+                <div className="space-y-3.5">
+                  <div>
+                    <label
+                      htmlFor="login-phone"
+                      className="block text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      绑定手机号
+                    </label>
+                    <input
+                      id="login-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="输入统一认证绑定手机号"
+                      className="ui-input mt-1.5 w-full px-3.5 py-2"
+                    />
+                  </div>
 
-              <button
-                type="button"
-                onClick={handleVerifySMS}
-                disabled={smsBusy || !smsCode.trim()}
-                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                登录教务系统
-              </button>
-            </div>
-          )}
+                  {sms && (
+                    <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-3">
+                      <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                        <span>拖动滑块对齐缺口后发送短信</span>
+                        <button
+                          type="button"
+                          onClick={loadSMSPuzzle}
+                          className="font-medium text-[var(--brand-ink)] hover:underline"
+                        >
+                          换一张
+                        </button>
+                      </div>
+                      <div className="relative h-32 w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                        <img
+                          ref={bgImgRef}
+                          src={sms.originalImageBase64}
+                          alt="拼图背景"
+                          className="block h-full w-full object-fill select-none"
+                        />
+                        <img
+                          src={sms.jigsawImageBase64}
+                          alt="拼图滑块"
+                          style={{ transform: `translateX(${sliderX}px)` }}
+                          className="pointer-events-none absolute top-0 left-0 h-full w-auto select-none"
+                        />
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="拼图滑块位置"
+                        min={0}
+                        max={260}
+                        value={sliderX}
+                        onChange={(e) => setSliderX(Number(e.target.value))}
+                        className="h-2 w-full cursor-pointer accent-[var(--brand)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSendSMS}
+                        disabled={smsBusy}
+                        className="min-h-9 w-full rounded-lg border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-3 text-xs font-semibold text-[var(--brand-ink)] transition-[background-color,color] duration-150 hover:bg-[var(--brand)] hover:text-white disabled:opacity-50"
+                      >
+                        {smsSent ? "重新发送验证码" : "完成拼图并发送验证码"}
+                      </button>
+                    </div>
+                  )}
 
-          {tab === "cookie" && (
-            <div className="space-y-3">
-              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                适用于高级场景：从已登录的 <code className="font-mono">byyt.ustb.edu.cn</code>{" "}
-                浏览器会话复制 Cookie 字符串并验证登录。
-              </p>
-              <textarea
-                rows={4}
-                value={cookieText}
-                onChange={(e) => setCookieText(e.target.value)}
-                placeholder="例如：SESSION=..."
-                className="w-full rounded-xl border border-slate-200 bg-transparent p-3 font-mono text-xs outline-none focus:border-indigo-500 dark:border-slate-700"
-              />
-              <button
-                type="button"
-                onClick={handleImportCookie}
-                disabled={cookieBusy}
-                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {cookieBusy ? "校验中…" : "验证并登录"}
-              </button>
+                  <div>
+                    <label
+                      htmlFor="login-sms-code"
+                      className="block text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      短信验证码
+                    </label>
+                    <input
+                      id="login-sms-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={smsCode}
+                      onChange={(e) => setSmsCode(e.target.value)}
+                      placeholder="输入 6 位短信验证码"
+                      className="ui-input mt-1.5 w-full px-3.5 py-2 tabular-nums"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleVerifySMS}
+                    disabled={smsBusy || !smsCode.trim()}
+                    className="min-h-11 w-full rounded-xl bg-[var(--brand)] text-sm font-medium text-white transition-[background-color,opacity] duration-150 hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    登录教务系统
+                  </button>
+                </div>
+              )}
+
+              {tab === "cookie" && (
+                <div className="space-y-3.5">
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    适用于高级场景：从已登录的{" "}
+                    <code className="font-mono font-medium text-[var(--text-primary)]">
+                      byyt.ustb.edu.cn
+                    </code>{" "}
+                    浏览器会话复制 Cookie 字符串并验证登录。
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="login-cookie"
+                      className="block text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      教务会话 Cookie
+                    </label>
+                    <textarea
+                      id="login-cookie"
+                      rows={5}
+                      value={cookieText}
+                      onChange={(e) => setCookieText(e.target.value)}
+                      placeholder="例如：SESSION=..."
+                      className="ui-input mt-1.5 w-full resize-none p-3 font-mono text-xs leading-relaxed"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleImportCookie}
+                    disabled={cookieBusy || !cookieText.trim()}
+                    className="min-h-11 w-full rounded-xl bg-[var(--brand)] text-sm font-medium text-white transition-[background-color,opacity] duration-150 hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-muted)]"
+                  >
+                    {cookieBusy ? "校验中…" : "验证并登录"}
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </Card>
+          </div>
+        </section>
       </div>
     </div>
   );

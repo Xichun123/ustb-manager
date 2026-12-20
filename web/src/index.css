@@ -2,26 +2,348 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * USTB Refined Steel & Paper Design Tokens
+ * Grounded in USTB's Ding + Ginkgo brand mark:
+ * Deep Cobalt Blue (#0C2C5E / #133C7A) + Warm Ginkgo Gold (#B87A0B / #F2BE4C)
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #F3F5F8;
+  --bg-sidebar: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFF3F8;
+  --bg-hover: #E7EEF6;
+  --bg-overlay: #FFFFFF;
+  --bg-segment-active: #FFFFFF;
+  --bg-track: #DFE7F1;
+
+  /* Hairlines & Borders */
+  --border-subtle: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --border-focus: #133C7A;
+
+  /* Text Hierarchy (all >= WCAG AA 4.5:1 on surfaces) */
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #5C6B80;
+
+  /* Brand Steel Cobalt */
+  --brand: #133C7A;
+  --brand-hover: #0D2D5E;
+  --brand-ink: #0C2C5E;
+  --brand-soft: #EBF2FC;
+  --brand-soft-border: rgba(19, 60, 122, 0.22);
+
+  /* Brand Accent Ginkgo Gold */
+  --gold: #9A6408;
+  --gold-soft: #FDF5E4;
+  --gold-border: rgba(184, 122, 11, 0.30);
+
+  /* Semantic Status */
+  --ok-text: #047857;
+  --ok-soft: #ECFDF5;
+  --ok-border: rgba(4, 120, 87, 0.24);
+
+  --warn-text: #854007;
+  --warn-soft: #FFF7E6;
+  --warn-border: rgba(180, 83, 9, 0.34);
+
+  --danger-text: #BE123C;
+  --danger-soft: #FFF1F3;
+  --danger-border: rgba(190, 18, 60, 0.26);
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgba(12, 44, 94, 0.04);
+  --shadow-modal: 0 24px 60px -16px rgba(12, 44, 94, 0.26), 0 0 0 1px rgba(15, 23, 42, 0.08);
+
+  /* Controls & Scrollbar */
+  --scrollbar-thumb: rgba(15, 23, 42, 0.20);
+  --scrollbar-track: transparent;
+  --target-size: 36px;
+
+  accent-color: var(--brand);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Luminance Elevation Ladder (L0 -> L1 -> L2 -> L3) */
+  --bg-canvas: #090D16;
+  --bg-sidebar: #0D1320;
+  --bg-surface: #121A2A;
+  --bg-subtle: #192336;
+  --bg-hover: #212E46;
+  --bg-overlay: #182234;
+  --bg-segment-active: #25344F;
+  --bg-track: rgba(148, 163, 184, 0.26);
+
+  /* Crisp Dark Hairlines */
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --border-focus: #63A2FF;
+
+  /* High-legibility Dark Typography (no harsh #fff halation, muted >= 5.5:1) */
+  --text-primary: #F1F5F9;
+  --text-secondary: #B6C3D6;
+  --text-muted: #8E9FB8;
+
+  /* Tempered Luminous Cobalt */
+  --brand: #2E6BE6;
+  --brand-hover: #3D79F0;
+  --brand-ink: #7FB2FF;
+  --brand-soft: rgba(99, 162, 255, 0.14);
+  --brand-soft-border: rgba(99, 162, 255, 0.30);
+
+  /* Luminous Ginkgo Gold */
+  --gold: #F3C252;
+  --gold-soft: rgba(243, 194, 82, 0.14);
+  --gold-border: rgba(243, 194, 82, 0.30);
+
+  /* Semantic Status */
+  --ok-text: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.12);
+  --ok-border: rgba(74, 222, 128, 0.28);
+
+  --warn-text: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.13);
+  --warn-border: rgba(251, 191, 36, 0.30);
+
+  --danger-text: #FB7185;
+  --danger-soft: rgba(251, 113, 133, 0.13);
+  --danger-border: rgba(251, 113, 133, 0.30);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-modal: 0 28px 64px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12);
+
+  --scrollbar-thumb: rgba(148, 163, 184, 0.28);
+  --scrollbar-track: transparent;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
 @layer base {
-  html,
-  body {
-    overflow-x: hidden;
+  html {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+      "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+    text-autospace: normal;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  html {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-    -webkit-tap-highlight-color: transparent;
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :lang(zh) em,
+  :lang(zh) i {
+    font-style: normal;
+  }
+
+  ::selection {
+    background-color: rgba(19, 60, 122, 0.18);
+  }
+
+  .dark ::selection {
+    background-color: rgba(99, 162, 255, 0.28);
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
 }
 
+/* Native <dialog> top-layer scroll containment & subtle motion */
+@layer components {
+  dialog.ui-dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow: visible;
+  }
+
+  dialog.ui-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.ui-dialog[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: ui-dialog-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  dialog.ui-dialog::backdrop {
+    background: rgba(9, 13, 22, 0.52);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0.92;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.ui-dialog[open] {
+    animation: none;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Shared Form Control Surfaces */
+.ui-input,
+.ui-select {
+  min-height: 2.375rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.dark .ui-input,
+.dark .ui-select {
+  background-color: var(--bg-subtle);
+}
+
+.ui-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.ui-input:focus,
+.ui-select:focus {
+  border-color: var(--border-focus);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.ui-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.45rem 2rem 0.45rem 0.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 14px 14px;
+}
+
+.dark .ui-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.ui-select:disabled,
+.ui-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Cart overlay subtle hatch texture for timetable */
+.schedule-cart-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(184, 122, 11, 0.06) 6px,
+    rgba(184, 122, 11, 0.06) 12px
+  );
+}
+
+.dark .schedule-cart-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(243, 194, 82, 0.07) 6px,
+    rgba(243, 194, 82, 0.07) 12px
+  );
+}
+
+.schedule-conflict-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    rgba(180, 83, 9, 0.09) 5px,
+    rgba(180, 83, 9, 0.09) 10px
+  );
+}
+
+.dark .schedule-conflict-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    rgba(251, 191, 36, 0.11) 5px,
+    rgba(251, 191, 36, 0.11) 10px
+  );
+}
+
+/* Safe Areas & Mobile Scroll Clearance */
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+}
+
+[data-scroll-container] {
+  scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  [data-scroll-container] {
+    scroll-padding-bottom: 1.5rem;
+  }
+}
+
+/* Subtle horizontal scroll fade hint for narrow schedule container */
+.scroll-fade-x {
+  mask-image: linear-gradient(to right, black calc(100% - 10px), transparent 100%);
+}
+
+@media (min-width: 768px) {
+  .scroll-fade-x {
+    mask-image: none;
+  }
 }

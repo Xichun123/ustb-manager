@@ -13,10 +13,13 @@ import {
   IconCalendar,
   IconExam,
   IconGrades,
+  IconMonitor,
+  IconMoon,
   IconNotice,
   IconProgress,
   IconSchedule,
   IconSelection,
+  IconSun,
   IconToday,
   IconUser,
   IconWifi,
@@ -27,6 +30,7 @@ function applyThemeClass(mode: ThemeMode) {
   const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   const isDark = mode === "dark" || (mode === "system" && prefersDark);
   root.classList.toggle("dark", isDark);
+  root.style.colorScheme = isDark ? "dark" : "light";
 }
 
 const PRIMARY_NAV: { key: RouteKey; label: string; icon: typeof IconToday }[] = [
@@ -92,7 +96,7 @@ export default function App() {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-xs text-slate-400">
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] text-sm text-[var(--text-muted)]">
         正在恢复会话…
       </div>
     );
@@ -103,78 +107,153 @@ export default function App() {
     return <LoginPage onSuccess={refreshAuth} />;
   }
 
-  const activePrimary: RouteKey = PRIMARY_NAV.some((n) => n.key === route) ? route : "today";
+  const activePrimary: RouteKey | null = PRIMARY_NAV.some((n) => n.key === route) ? route : null;
+  const nextTheme: ThemeMode = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+  const themeLabel = theme === "system" ? "跟随系统" : theme === "light" ? "浅色外观" : "深色外观";
+  const ThemeIcon = theme === "system" ? IconMonitor : theme === "light" ? IconSun : IconMoon;
 
   return (
-    <div className="flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200/80 bg-white px-3 py-5 dark:border-slate-800 dark:bg-[#111621] md:flex">
-        <div className="mb-6 flex items-center gap-2.5 px-2.5">
+    <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] md:h-dvh md:flex-row md:overflow-hidden">
+      {/* Desktop Sidebar (lg: 224px full sidebar) + Split-Screen Icon Rail (md: 68px) */}
+      <aside className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none md:flex md:w-[68px] lg:w-[224px]">
+        {/* Brand Masthead */}
+        <div className="flex items-center justify-center gap-2.5 border-b border-[var(--border-subtle)] px-2.5 py-4 lg:justify-start lg:px-4">
           <img
             src="/icon-192.png"
-            alt="USTB Manager"
-            className="h-8 w-8 rounded-xl object-cover shadow-xs"
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
           />
-          <div>
-            <div className="text-sm font-semibold tracking-tight">USTB Manager</div>
-            <div className="text-[11px] text-slate-400">
-              {auth?.mode === "client-direct" ? "本地直连" : "网页端"}
+          <div className="hidden min-w-0 lg:block">
+            <div className="truncate text-[14px] font-semibold leading-tight text-[var(--text-primary)]">
+              USTB Manager
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 dark:bg-emerald-400"
+              />
+              <span className="truncate">
+                {auth?.mode === "client-direct" ? "本地直连" : "网页服务"}
+              </span>
             </div>
           </div>
         </div>
 
-        <nav className="space-y-1">
-          {PRIMARY_NAV.map((item) => {
-            const Icon = item.icon;
-            const active = route === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setRoute(item.key)}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
-                  active
-                    ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400"
-                    : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60"
-                }`}
-              >
-                <Icon size={17} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* Navigation Groups */}
+        <div className="flex-1 overflow-y-auto px-2 py-3 lg:px-3">
+          <nav aria-label="主导航" className="space-y-0.5">
+            {PRIMARY_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = route === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  title={item.label}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setRoute(item.key)}
+                  className={`group relative flex h-10 w-full items-center justify-center gap-2.5 rounded-xl px-2.5 text-[13.5px] font-medium transition-[color,background-color] duration-150 lg:h-9 lg:justify-start lg:px-3 ${
+                    active
+                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[var(--brand)] dark:bg-[#63A2FF]"
+                    />
+                  )}
+                  <Icon size={17} className="shrink-0" />
+                  <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="mt-6 mb-2 px-3 text-[11px] font-medium text-slate-400">教务服务</div>
-        <nav className="space-y-1">
-          {SECONDARY_NAV.map((item) => {
-            const Icon = item.icon;
-            const active = route === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setRoute(item.key)}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
-                  active
-                    ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400"
-                    : "text-slate-500 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
-                }`}
-              >
-                <Icon size={15} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <div className="my-3.5 border-t border-[var(--border-subtle)] lg:mx-2" />
+          <div className="mb-1.5 hidden px-3 text-xs font-medium text-[var(--text-muted)] lg:block">
+            教务服务
+          </div>
+
+          <nav aria-label="教务服务" className="space-y-0.5">
+            {SECONDARY_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = route === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  title={item.label}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setRoute(item.key)}
+                  className={`group relative flex h-10 w-full items-center justify-center gap-2.5 rounded-xl px-2.5 text-[13px] font-medium transition-[color,background-color] duration-150 lg:h-9 lg:justify-start lg:px-3 ${
+                    active
+                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[var(--brand)] dark:bg-[#63A2FF]"
+                    />
+                  )}
+                  <Icon size={16} className="shrink-0" />
+                  <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Pinned Sidebar Footer: Account Pill + Quick Theme Toggle */}
+        <div className="border-t border-[var(--border-subtle)] p-2 lg:p-3">
+          <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:items-center lg:justify-between">
+            <button
+              type="button"
+              onClick={() => setRoute("profile")}
+              title={auth?.studentName || "个人中心"}
+              className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-hover)] lg:flex-1"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0C2C5E] text-xs font-semibold text-[#F3C252] ring-1 ring-black/10 dark:bg-[#193A70] dark:ring-white/10">
+                {auth?.studentName ? auth.studentName.slice(-1) : "U"}
+              </span>
+              <span className="hidden min-w-0 lg:block">
+                <span className="block truncate text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                  {auth?.studentId || "已登录学生"}
+                </span>
+                <span className="block truncate text-xs text-[var(--text-muted)]">
+                  账号与设置
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleThemeChange(nextTheme)}
+              title={`切换外观（当前：${themeLabel}）`}
+              aria-label={`切换外观（当前：${themeLabel}）`}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-[color,background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <ThemeIcon size={15} />
+            </button>
+          </div>
+        </div>
       </aside>
 
       {/* Main Content */}
-      <main data-scroll-container className="safe-top flex-1 overflow-x-hidden pb-24 md:overflow-y-auto md:pb-10">
-        <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
+      <main
+        data-scroll-container
+        className="safe-top flex-1 pb-24 md:overflow-y-auto md:pb-8"
+      >
+        <div className="mx-auto w-full max-w-[1120px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
           <PageErrorBoundary resetKey={route}>
             {route === "today" && (
-              <TodayPage studentName={auth?.studentName} onNavigate={setRoute} onSessionExpired={handleSessionExpired} />
+              <TodayPage
+                studentName={auth?.studentName}
+                onNavigate={setRoute}
+                onSessionExpired={handleSessionExpired}
+              />
             )}
             {route === "schedule" && <SchedulePage onSessionExpired={handleSessionExpired} />}
             {route === "grades" && <GradesPage onSessionExpired={handleSessionExpired} />}
@@ -191,7 +270,10 @@ export default function App() {
               <ExamsPage onBack={() => setRoute("today")} onSessionExpired={handleSessionExpired} />
             )}
             {route === "notices" && (
-              <NoticesPage onBack={() => setRoute("today")} onSessionExpired={handleSessionExpired} />
+              <NoticesPage
+                onBack={() => setRoute("today")}
+                onSessionExpired={handleSessionExpired}
+              />
             )}
             {route === "calendar" && (
               <CalendarPage
@@ -216,7 +298,10 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="safe-bottom fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#111621]/95 md:hidden">
+      <nav
+        aria-label="底部导航"
+        className="safe-bottom fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md select-none md:hidden"
+      >
         {PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
           const active = activePrimary === item.key;
@@ -224,13 +309,20 @@ export default function App() {
             <button
               key={item.key}
               type="button"
+              aria-current={active ? "page" : undefined}
               onClick={() => setRoute(item.key)}
-              className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium ${
-                active ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400"
+              className={`relative flex min-h-[52px] flex-col items-center justify-center pt-1.5 pb-1 text-xs font-medium transition-[color] duration-150 ${
+                active ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
               }`}
             >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-[var(--brand)] dark:bg-[#63A2FF]"
+                />
+              )}
               <Icon size={19} />
-              <span className="mt-1">{item.label}</span>
+              <span className="mt-0.5 leading-none">{item.label}</span>
             </button>
           );
         })}

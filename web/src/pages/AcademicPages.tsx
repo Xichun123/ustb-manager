@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
   type AcademicWarning,
@@ -10,9 +10,77 @@ import {
   type TermOption,
 } from "../lib/transport";
 import type { ProgressModule } from "../lib/mygo";
-import { Badge, Card, EmptyState, ErrorBanner, MetricTile, Modal, SectionTitle } from "../components/UI";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Modal,
+  ModalCloseButton,
+  ProgressBar,
+  SectionTitle,
+} from "../components/UI";
 import { ProgressCourses, type CourseGroup } from "./ProgressCourses";
-import { IconBack } from "../components/Icons";
+import {
+  IconBack,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClock,
+  IconExternal,
+  IconMapPin,
+  IconSearch,
+} from "../components/Icons";
+
+function formatTermText(raw?: string): string {
+  if (!raw) return "";
+  const match = /^(\d{4}-\d{4})-?([123])$/.exec(raw.trim());
+  if (!match) return raw;
+  const suffix = ["秋季", "春季", "夏季学期"][Number(match[2]) - 1];
+  return `${match[1]} 学年${suffix}`;
+}
+
+function formatShortNoticeTime(raw?: string): string {
+  if (!raw) return "";
+  const match = /^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(raw.trim());
+  if (!match) return raw;
+  return match[2] ? `${match[1]} ${match[2]}` : match[1];
+}
+
+function formatExamPlace(building?: string, room?: string): string {
+  const b = (building ?? "").trim();
+  const r = (room ?? "").trim();
+  if (b && r) {
+    if (r.startsWith(b)) return r.replace(new RegExp(`^${b}\\s*`), `${b} `).trim();
+    return `${b} · ${r}`;
+  }
+  return r || b || "考场待定";
+}
+
+function splitExamDate(dateStr?: string, display?: string): { month: string; day: string } {
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((dateStr ?? "").trim());
+  if (iso) {
+    return { month: `${Number(iso[2])}月`, day: iso[3].padStart(2, "0") };
+  }
+  const zh = /^(\d{1,2})\s*月\s*(\d{1,2})\s*日?$/.exec((display ?? "").trim());
+  if (zh) {
+    return { month: `${Number(zh[1])}月`, day: zh[2].padStart(2, "0") };
+  }
+  return { month: "考试", day: display || "待定" };
+}
+
+function examCountdown(dateStr?: string): { text: string; tone: "brand" | "gold" | "neutral" } | null {
+  if (!dateStr) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return null;
+  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86_400_000);
+  if (diffDays < 0) return { text: "已结束", tone: "neutral" };
+  if (diffDays === 0) return { text: "今天考试", tone: "gold" };
+  if (diffDays <= 7) return { text: `${diffDays} 天后`, tone: "gold" };
+  return { text: `${diffDays} 天后`, tone: "brand" };
+}
 
 function SubHeader({
   title,
@@ -26,23 +94,25 @@ function SubHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5">
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onBack}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] md:hidden"
           aria-label="返回"
         >
           <IconBack size={18} />
         </button>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">{title}</h1>
+          {subtitle && (
+            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">{subtitle}</p>
+          )}
         </div>
       </div>
-      {right}
-    </div>
+      {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
+    </header>
   );
 }
 
@@ -97,9 +167,10 @@ export function ExamsPage({
   }, [load]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:space-y-5">
       <SubHeader
         title="考试安排"
+        subtitle={exams.length > 0 ? `本学期共 ${exams.length} 场考试` : "查看考试时间、考场与座次"}
         onBack={onBack}
         right={
           <select
@@ -113,7 +184,7 @@ export function ExamsPage({
                 setSemester(found.semester);
               }
             }}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium outline-none dark:border-slate-700 dark:bg-slate-900"
+            className="ui-select w-full sm:w-auto"
           >
             {terms.map((t) => (
               <option key={t.code} value={`${t.year}-${t.semester}`}>
@@ -123,34 +194,84 @@ export function ExamsPage({
           </select>
         }
       />
+
       {error && <ErrorBanner message={error} onRetry={load} />}
+
       {loading ? (
-        <Card className="py-12 text-center text-xs text-slate-400">正在加载考试安排…</Card>
+        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+          正在加载考试安排…
+        </Card>
       ) : exams.length === 0 ? (
-        <EmptyState title="当前学期暂无考试安排" />
+        <EmptyState title="当前学期暂无考试安排" detail="可切换上方学期查看历史或待考记录" />
       ) : (
-        <div className="space-y-3">
-          {exams.map((ex) => (
-            <Card key={ex.id || ex.courseCode + ex.date}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold">{ex.courseName}</span>
-                    {ex.examType && <Badge tone="indigo">{ex.examType}</Badge>}
+        <div className="grid gap-3.5 lg:grid-cols-2">
+          {exams.map((ex) => {
+            const countdown = examCountdown(ex.date);
+            const place = formatExamPlace(ex.building, ex.room);
+            const ticketDate = splitExamDate(ex.date, ex.dateDisplay);
+            return (
+              <Card
+                key={ex.id || ex.courseCode + ex.date}
+                className="flex flex-col justify-between gap-3.5 p-4!"
+              >
+                <div className="flex items-start gap-3.5">
+                  {/* Left 3-tier Calendar Ticket Block (zero orphan character wraps!) */}
+                  <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-2 py-2 text-center tabular-nums">
+                    <span className="whitespace-nowrap text-[11px] font-medium leading-none text-[var(--brand-ink)]/85">
+                      {ticketDate.month}
+                    </span>
+                    <span className="mt-1 whitespace-nowrap text-xl font-bold leading-none text-[var(--brand-ink)]">
+                      {ticketDate.day}
+                    </span>
+                    <span className="mt-1 whitespace-nowrap text-[11px] leading-none text-[var(--text-secondary)]">
+                      {ex.weekdayName || (ex.week != null ? `第 ${ex.week} 周` : "—")}
+                    </span>
                   </div>
-                  <div className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                    {[ex.dateDisplay || ex.date, ex.weekdayName, ex.time].filter(Boolean).join(" · ")}
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {[ex.building, ex.room, ex.seatNumber ? `座位 ${ex.seatNumber}` : ""]
-                      .filter(Boolean)
-                      .join(" · ")}
+
+                  {/* Center Exam Info */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-[15px] font-semibold leading-snug text-[var(--text-primary)]">
+                        {ex.courseName}
+                      </h2>
+                      {ex.examType && <Badge tone="brand">{ex.examType}</Badge>}
+                    </div>
+                    <div className="mt-2 space-y-1 text-xs text-[var(--text-secondary)] tabular-nums">
+                      <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                        <IconClock size={13} className="shrink-0 text-[var(--text-muted)]" />
+                        <span>
+                          {[ex.time || "时间待定", ex.week != null ? `第 ${ex.week} 周` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <IconMapPin size={13} className="shrink-0 text-[var(--text-muted)]" />
+                        <span className="truncate">{place}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                {ex.week != null && <Badge>第 {ex.week} 周</Badge>}
-              </div>
-            </Card>
-          ))}
+
+                {/* Bottom Seat & Countdown Footer */}
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs tabular-nums">
+                  <div className="flex items-center gap-2">
+                    {ex.seatNumber ? (
+                      <span className="inline-flex items-center rounded-lg border border-[var(--gold-border)] bg-[var(--gold-soft)] px-2.5 py-1 font-semibold text-[var(--gold)]">
+                        座位 {ex.seatNumber}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">座次待公布</span>
+                    )}
+                    {ex.courseCode && (
+                      <span className="font-mono text-[var(--text-muted)]">{ex.courseCode}</span>
+                    )}
+                  </div>
+                  {countdown && <Badge tone={countdown.tone}>{countdown.text}</Badge>}
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -165,6 +286,7 @@ export function NoticesPage({
   onSessionExpired: () => void;
 }) {
   const [pageNum, setPageNum] = useState(1);
+  const [query, setQuery] = useState("");
   const [data, setData] = useState<NoticePage | null>(null);
   const [active, setActive] = useState<NoticePage["items"][number] | null>(null);
   const [article, setArticle] = useState<NoticeArticle | null>(null);
@@ -208,38 +330,83 @@ export function NoticesPage({
   }, [load]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const filteredItems = useMemo(() => {
+    const items = data?.items ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (n) => n.title.toLowerCase().includes(q) || n.sender.toLowerCase().includes(q)
+    );
+  }, [data, query]);
 
   return (
-    <div className="space-y-4">
-      <SubHeader title="通知公告" subtitle="只读查看，纯文本展示" onBack={onBack} />
+    <div className="space-y-4 lg:space-y-5">
+      <SubHeader
+        title="通知公告"
+        subtitle={data ? `共 ${data.total} 条教务通知` : "教务处与院系最新公告"}
+        onBack={onBack}
+        right={
+          <div className="relative w-full sm:w-64">
+            <IconSearch
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="search"
+              aria-label="筛选本页通知"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="筛选本页标题或部门"
+              className="ui-input w-full pr-3 pl-9"
+            />
+          </div>
+        }
+      />
+
       {error && <ErrorBanner message={error} onRetry={load} />}
-      <Card className="p-0 overflow-hidden">
+
+      <Card className="overflow-hidden p-0!">
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400">正在加载通知…</div>
-        ) : !data || data.items.length === 0 ? (
+          <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载通知…</div>
+        ) : filteredItems.length === 0 ? (
           <div className="p-5">
-            <EmptyState title="暂无教务通知" />
+            <EmptyState title={query.trim() ? "本页无匹配通知" : "暂无教务通知"} />
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {data.items.map((n) => (
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {filteredItems.map((n) => (
               <button
                 key={n.id}
                 type="button"
                 onClick={() => openNotice(n)}
-                className="block w-full px-4 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                className="group flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]/65 sm:px-5"
               >
-                <div className="flex items-center gap-2">
-                  {n.isPinned && <Badge tone="indigo">置顶</Badge>}
-                  {n.externalUrl && <Badge>外链</Badge>}
-                  {n.hasAttachment && <Badge>附件</Badge>}
-                  <span className="truncate text-sm font-medium">{n.title}</span>
+                {/* Strict uniform left rail for every title (fixes jagged desktop + broken mobile vertical badges!) */}
+                <div className="min-w-0 flex-1">
+                  <div className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+                    {n.title}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
+                    {n.isPinned && <Badge tone="gold">置顶</Badge>}
+                    {n.hasAttachment && <Badge>附件</Badge>}
+                    <span>{n.sender}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatShortNoticeTime(n.sentAt)}</span>
+                    {n.externalUrl && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-0.5 text-[var(--text-muted)]">
+                          <IconExternal size={11} />
+                          <span>原文链接</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-1 flex items-center gap-2 text-xs text-slate-400 tabular-nums">
-                  <span>{n.sender}</span>
-                  <span>·</span>
-                  <span>{n.sentAt}</span>
-                </div>
+                <IconChevronRight
+                  size={16}
+                  className="mt-1 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+                />
               </button>
             ))}
           </div>
@@ -247,23 +414,23 @@ export function NoticesPage({
       </Card>
 
       {data && totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-xs">
+        <div className="flex items-center justify-center gap-3 text-xs font-medium">
           <button
             type="button"
             disabled={pageNum <= 1}
             onClick={() => setPageNum((p) => p - 1)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 disabled:opacity-40 dark:border-slate-700"
+            className="min-h-9 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[var(--text-primary)] disabled:opacity-40"
           >
             上一页
           </button>
-          <span className="tabular-nums text-slate-500">
+          <span className="tabular-nums text-[var(--text-secondary)]">
             {pageNum} / {totalPages}
           </span>
           <button
             type="button"
             disabled={pageNum >= totalPages}
             onClick={() => setPageNum((p) => p + 1)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 disabled:opacity-40 dark:border-slate-700"
+            className="min-h-9 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[var(--text-primary)] disabled:opacity-40"
           >
             下一页
           </button>
@@ -272,79 +439,87 @@ export function NoticesPage({
 
       {active && (
         <Modal
+          label={active.title}
           onClose={() => setActive(null)}
-          className="flex max-h-[84vh] w-full max-w-2xl flex-col"
+          className="flex w-full max-w-2xl flex-col p-0!"
         >
-          <div className="shrink-0">
-            {article?.docNumber && (
-              <div className="mb-1.5">
-                <Badge tone="indigo">{article.docNumber}</Badge>
-              </div>
-            )}
-            <h3 className="text-base font-semibold leading-snug">{active.title}</h3>
-            <p className="mt-1 text-xs text-slate-400">
-              {[active.sender, active.sentAt].filter(Boolean).join(" · ")}
-            </p>
+          {/* Sticky Header */}
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+            <div className="min-w-0 flex-1">
+              {article?.docNumber && (
+                <div className="mb-1.5">
+                  <Badge tone="gold">{article.docNumber}</Badge>
+                </div>
+              )}
+              <h2 className="text-base font-semibold leading-snug text-[var(--text-primary)]">
+                {active.title}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+                {[active.sender, formatShortNoticeTime(active.sentAt)].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <ModalCloseButton onClick={() => setActive(null)} />
           </div>
 
-          <div className="mt-4 flex-1 overflow-y-auto overscroll-contain pr-1">
+          {/* Comfortable Reading Body */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-6">
             {articleLoading ? (
-              <div className="py-10 text-center text-xs text-slate-400">正在加载通知原文…</div>
+              <div className="py-12 text-center text-sm text-[var(--text-muted)]">
+                正在加载通知原文…
+              </div>
             ) : articleError ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+              <div className="rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-3 text-xs leading-relaxed text-[var(--warn-text)]">
                 未能直接加载原文（{articleError}），可点击下方链接在浏览器查看。
               </div>
             ) : (
-              <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+              <div className="max-w-[65ch] whitespace-pre-wrap text-sm leading-[1.75] text-[var(--text-primary)]">
                 {active.content || article?.content || "该通知无正文文本"}
               </div>
             )}
 
             {article && article.links.length > 0 && (
-              <div className="mt-4 space-y-1.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <div className="mt-5 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 p-3.5">
+                <div className="text-xs font-semibold text-[var(--text-secondary)]">
                   文中链接与附件
                 </div>
-                {article.links.map((lk) => (
-                  <a
-                    key={lk.url}
-                    href={lk.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block truncate text-xs text-indigo-600 hover:underline dark:text-indigo-400"
-                  >
-                    {lk.label} ↗
-                  </a>
-                ))}
+                <div className="space-y-1.5">
+                  {article.links.map((lk) => (
+                    <a
+                      key={lk.url}
+                      href={lk.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 truncate text-xs font-medium text-[var(--brand-ink)] hover:underline"
+                    >
+                      <IconExternal size={13} className="shrink-0" />
+                      <span className="truncate">{lk.label}</span>
+                    </a>
+                  ))}
+                </div>
               </div>
             )}
 
             {active.hasAttachment && (
-              <div className="mt-3 text-xs text-slate-400">
+              <div className="mt-3 text-xs text-[var(--text-muted)]">
                 该通知包含教务系统附件，如需下载可在教务系统网页端查看。
               </div>
             )}
           </div>
 
-          <div className="mt-4 flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-            {active.externalUrl && (
+          {/* Clean Footer Action (clearly separated from scrollable body) */}
+          {active.externalUrl && (
+            <div className="flex shrink-0 items-center justify-end border-t border-[var(--border-strong)] bg-[var(--bg-subtle)]/55 px-5 py-3">
               <a
                 href={active.externalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-medium text-white transition-[background-color] duration-150 hover:bg-[var(--brand-hover)]"
               >
-                浏览器查看原文 ↗
+                <span>浏览器查看原文</span>
+                <IconExternal size={13} />
               </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setActive(null)}
-              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-medium text-white dark:bg-slate-100 dark:text-slate-900"
-            >
-              关闭
-            </button>
-          </div>
+            </div>
+          )}
         </Modal>
       )}
     </div>
@@ -360,7 +535,8 @@ export function CalendarPage({
 }) {
   const [terms, setTerms] = useState<TermOption[]>([]);
   const [termCode, setTermCode] = useState("");
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const currentMonth = new Date().getMonth() + 1;
+  const [month, setMonth] = useState(currentMonth);
   const [cal, setCal] = useState<CalendarMonth | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -400,24 +576,57 @@ export function CalendarPage({
     void load();
   }, [load]);
 
-  const firstWeekday = cal?.dates[0]?.weekday ?? 1;
-  const leadingBlanks = Math.max(0, firstWeekday - 1);
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+      d.getDate()
+    ).padStart(2, "0")}`;
+  }, []);
+
+  // Build Monday-to-Sunday rows with an explicit teaching-week gutter
+  const weekRows = useMemo(() => {
+    const dates = cal?.dates ?? [];
+    if (!dates.length) return [];
+    const firstWeekday = dates[0]?.weekday ?? 1;
+    const leadingBlanks = Math.max(0, firstWeekday - 1);
+    const cells: (CalendarMonth["dates"][number] | null)[] = [
+      ...Array.from({ length: leadingBlanks }, () => null),
+      ...dates,
+    ];
+    while (cells.length % 7 !== 0) cells.push(null);
+
+    const rows: { weekNo: number | null; days: (CalendarMonth["dates"][number] | null)[] }[] = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      const slice = cells.slice(i, i + 7);
+      const foundWeek = slice.find((d) => d?.week != null)?.week ?? null;
+      rows.push({ weekNo: foundWeek, days: slice });
+    }
+    return rows;
+  }, [cal]);
+
+  const weekRangeText = useMemo(() => {
+    const nums = weekRows.map((r) => r.weekNo).filter((n): n is number => n != null);
+    if (!nums.length) return cal?.label || "教学周与日期对照";
+    const min = Math.min(...nums);
+    const max = Math.max(...nums);
+    const range = min === max ? `第 ${min} 周` : `第 ${min}–${max} 周`;
+    return cal?.label ? `${cal.label} · ${range}` : range;
+  }, [weekRows, cal]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:space-y-5">
       <SubHeader
         title="月度校历"
-        subtitle={cal?.label || "周一至周日严格对齐"}
+        subtitle={weekRangeText}
         onBack={onBack}
         right={
-          <div className="flex items-center gap-2">
+          <>
             <select
               name="calendarTerm"
               aria-label="选择校历学期"
               value={termCode}
               onChange={(e) => setTermCode(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium outline-none dark:border-slate-700 dark:bg-slate-900"
+              className="ui-select min-w-0 flex-1 sm:flex-none"
             >
               {terms.map((t) => (
                 <option key={t.code} value={t.code}>
@@ -425,95 +634,230 @@ export function CalendarPage({
                 </option>
               ))}
             </select>
-            <select
-              name="calendarMonth"
-              aria-label="选择校历月份"
-              value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium outline-none dark:border-slate-700 dark:bg-slate-900"
-            >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                <option key={m} value={m}>
-                  {m} 月
-                </option>
-              ))}
-            </select>
-          </div>
+
+            <div className="flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-0.5 dark:bg-[var(--bg-subtle)]">
+              <button
+                type="button"
+                aria-label="上一月"
+                disabled={month <= 1}
+                onClick={() => setMonth((m) => Math.max(1, m - 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
+              >
+                <IconChevronLeft size={15} />
+              </button>
+              <select
+                name="calendarMonth"
+                aria-label="选择校历月份"
+                value={month}
+                onChange={(e) => setMonth(Number(e.target.value))}
+                className="h-8 cursor-pointer appearance-none bg-transparent px-3 text-center text-xs font-semibold text-[var(--text-primary)] outline-none tabular-nums"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    {m} 月
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="下一月"
+                disabled={month >= 12}
+                onClick={() => setMonth((m) => Math.min(12, m + 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
+              >
+                <IconChevronRight size={15} />
+              </button>
+            </div>
+
+            {month !== currentMonth && (
+              <button
+                type="button"
+                onClick={() => setMonth(currentMonth)}
+                className="min-h-9 rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-3 text-xs font-medium text-[var(--brand-ink)]"
+              >
+                本月
+              </button>
+            )}
+          </>
         }
       />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      <Card>
+      <Card className="overflow-hidden p-0!">
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400">正在加载校历…</div>
-        ) : !cal || cal.dates.length === 0 ? (
-          <EmptyState title="所选月份暂无校历数据" detail="可切换学期或月份查看" />
-        ) : (
+          <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载校历…</div>
+        ) : weekRows.length === 0 ? (
+          <div className="p-5">
+            <EmptyState title="所选月份暂无校历数据" detail="可切换学期或月份查看" />
+          </div>
+        ) : (() => {
+          const hasAnyWeek = weekRows.some((r) => r.weekNo != null);
+          const gridCols = hasAnyWeek
+            ? "grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]"
+            : "grid-cols-7";
+          return (
           <div>
-            <div className="grid grid-cols-7 gap-1.5 pb-2 text-center text-xs font-medium text-slate-400">
-              {["一", "二", "三", "四", "五", "六", "日"].map((d) => (
-                <div key={d}>周{d}</div>
+            {/* Column Headers with Conditional Teaching Week Gutter */}
+            <div className={`grid ${gridCols} border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-center text-xs font-medium text-[var(--text-muted)]`}>
+              {hasAnyWeek && <div className="border-r border-[var(--border-subtle)] py-2.5">周次</div>}
+              {["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((d, idx) => (
+                <div
+                  key={d}
+                  className={`py-2.5 ${idx >= 5 ? "text-[var(--text-muted)]/85" : "text-[var(--text-secondary)]"}`}
+                >
+                  <span className="hidden sm:inline">{d}</span>
+                  <span className="sm:hidden">{d.slice(1)}</span>
+                </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {Array.from({ length: leadingBlanks }).map((_, i) => (
-                <div key={`blank-${i}`} />
+
+            {/* Week Rows */}
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {weekRows.map((row, rowIdx) => (
+                <div
+                  key={rowIdx}
+                  className={`grid ${gridCols}`}
+                >
+                  {/* Teaching Week Label */}
+                  {hasAnyWeek && (
+                    <div className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-1 py-3 text-center text-xs font-medium text-[var(--text-secondary)] tabular-nums">
+                      {row.weekNo != null ? (
+                        <>
+                          <span className="hidden sm:inline">第 {row.weekNo} 周</span>
+                          <span className="sm:hidden">W{row.weekNo}</span>
+                        </>
+                      ) : (
+                        <span className="text-[var(--text-muted)]/60">—</span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 7 Day Cells — Continuous Hairline Gridlines */}
+                  {row.days.map((d, colIdx) => {
+                    if (!d) {
+                      return (
+                        <div
+                          key={`blank-${rowIdx}-${colIdx}`}
+                          className={`min-h-[54px] sm:min-h-[64px] ${
+                            colIdx > 0 ? "border-l border-[var(--border-subtle)]/60" : ""
+                          } ${colIdx >= 5 ? "bg-[var(--bg-subtle)]/25" : ""}`}
+                        />
+                      );
+                    }
+                    const isToday = d.date === todayISO;
+                    const isWeekend = colIdx >= 5;
+                    return (
+                      <div
+                        key={d.date}
+                        className={`flex min-h-[54px] flex-col items-center justify-center gap-1 px-1 py-2 tabular-nums sm:min-h-[64px] ${
+                          colIdx > 0 ? "border-l border-[var(--border-subtle)]/60" : ""
+                        } ${
+                          isToday
+                            ? "bg-[var(--brand-soft)]"
+                            : isWeekend
+                              ? "bg-[var(--bg-subtle)]/25"
+                              : ""
+                        }`}
+                      >
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${
+                            isToday
+                              ? "bg-[var(--brand)] text-white shadow-xs"
+                              : isWeekend
+                                ? "text-[var(--text-secondary)]"
+                                : "text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {d.day}
+                        </span>
+                        {isToday && (
+                          <span className="text-[11px] font-semibold leading-none text-[var(--brand-ink)]">
+                            今日
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               ))}
-              {cal.dates.map((d) => {
-                const isToday = d.date === todayISO;
-                return (
-                  <div
-                    key={d.date}
-                    className={`flex flex-col items-center rounded-xl border py-2.5 tabular-nums ${
-                      isToday
-                        ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                        : "border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
-                    }`}
-                  >
-                    <span className="text-sm font-semibold">{d.day}</span>
-                    <span className="mt-0.5 text-[10px] text-slate-400">
-                      {d.week != null ? `第${d.week}周` : "—"}
-                    </span>
-                  </div>
-                );
-              })}
             </div>
           </div>
-        )}
+          );
+        })()}
       </Card>
     </div>
   );
 }
 
-function ModuleNode({ mod, open, depth = 0 }: {
+function ModuleNode({
+  mod,
+  open,
+  depth = 0,
+}: {
   mod: ProgressModule;
   open: (group: CourseGroup) => void;
   depth?: number;
 }) {
+  const hasReq = mod.requiredCredits != null && mod.requiredCredits > 0;
+  const completed = mod.completedCredits ?? 0;
+  const pct = hasReq ? Math.min(100, Math.round((completed / mod.requiredCredits!) * 100)) : null;
+
   return (
-    <li className="space-y-2">
-      <button type="button" disabled={!mod.id}
+    <li>
+      <button
+        type="button"
+        disabled={!mod.id}
         aria-label={`${mod.name}明细`}
         onClick={() => open({ kind: "module", id: mod.id, name: mod.name })}
-        className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-3 text-left text-sm enabled:hover:bg-indigo-50 dark:bg-slate-900/60 dark:enabled:hover:bg-indigo-950">
-        <span className="min-w-0 flex-1">
-          <span className="block break-words font-medium">{mod.name}</span>
-          {mod.remark && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{mod.remark}</span>}
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
+        style={depth > 0 ? { paddingLeft: `${Math.min(depth, 3) * 1.125 + 1}rem` } : undefined}
+        className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 enabled:hover:bg-[var(--bg-subtle)]/70 sm:px-5"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-words text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+              {mod.name}
+            </span>
+            {mod.passed === true && <Badge tone="emerald">已达标</Badge>}
+          </div>
+          {mod.remark && (
+            <div className="mt-0.5 text-xs text-[var(--text-muted)]">{mod.remark}</div>
+          )}
+          {hasReq && (
+            <div className="mt-2 flex items-center gap-2.5">
+              <ProgressBar
+                value={completed}
+                max={mod.requiredCredits!}
+                tone={mod.passed ? "emerald" : "brand"}
+                className="max-w-[220px]"
+                label={`${mod.name}完成进度`}
+              />
+              {pct != null && (
+                <span className="text-xs text-[var(--text-muted)] tabular-nums">{pct}%</span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 text-right tabular-nums">
           {mod.requiredCredits != null && (
-            <span className="font-medium text-indigo-700 dark:text-indigo-300">
+            <span className="text-xs font-semibold text-[var(--brand-ink)]">
               {mod.completedCredits ?? "—"} / {mod.requiredCredits} 学分
             </span>
           )}
-          {mod.passed === true && <Badge tone="emerald">已达标</Badge>}
-        </span>
-        {mod.id && <span aria-hidden="true" className="text-slate-500">›</span>}
+          {mod.id && (
+            <IconChevronRight
+              size={16}
+              className="text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+            />
+          )}
+        </div>
       </button>
       {!!mod.children?.length && (
-        <ul className={depth < 3 ? "ml-3 space-y-2" : "space-y-2"}>
-          {mod.children.map((ch) => <ModuleNode key={ch.id || ch.name} mod={ch} open={open} depth={depth + 1} />)}
+        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+          {mod.children.map((ch) => (
+            <ModuleNode key={ch.id || ch.name} mod={ch} open={open} depth={depth + 1} />
+          ))}
         </ul>
       )}
     </li>
@@ -521,17 +865,40 @@ function ModuleNode({ mod, open, depth = 0 }: {
 }
 
 function WarningSummary({ warning }: { warning: AcademicWarning }) {
-  const published = warning.isPublished && (warning.status === "normal" || warning.status === "warning");
-  const label = published ? (warning.hasWarning ? "存在警示" : "学业正常")
-    : warning.status === "unpublished" ? "教务暂未公布" : "暂无警示数据";
+  const published =
+    warning.isPublished && (warning.status === "normal" || warning.status === "warning");
+  const label = published
+    ? warning.hasWarning
+      ? "存在警示"
+      : "学业正常"
+    : warning.status === "unpublished"
+      ? "教务暂未公布"
+      : "暂无警示数据";
+  const accentBorder = published
+    ? warning.hasWarning
+      ? "ring-1 ring-[var(--danger-border)]"
+      : "ring-1 ring-[var(--ok-border)]"
+    : "";
+
   return (
-    <Card>
-      <SectionTitle title="学业警示（只读）" subtitle={warning.term || undefined} action={
-        <Badge tone={published ? (warning.hasWarning ? "rose" : "emerald") : "neutral"}>{label}</Badge>
-      } />
+    <Card className={`p-4! ${accentBorder}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">学业警示状态</h2>
+          {warning.term && (
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              统计学期：{formatTermText(warning.term)}
+            </p>
+          )}
+        </div>
+        <Badge tone={published ? (warning.hasWarning ? "rose" : "emerald") : "neutral"}>
+          {label}
+        </Badge>
+      </div>
       {published && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          统计通过课程 {warning.earnedCourses.length} 门，未通过课程 {warning.unearnedCourses.length} 门
+        <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-secondary)] tabular-nums">
+          统计通过课程 {warning.earnedCourses.length} 门，未通过课程{" "}
+          {warning.unearnedCourses.length} 门
           {warning.countedCredits != null && `，计入学分 ${warning.countedCredits}`}
         </p>
       )}
@@ -556,10 +923,13 @@ export function ProgressPage({
     setLoading(true);
     setError(null);
     try {
-      const [p, w] = await Promise.all([api.getProgress(""), api.getWarnings("").catch((err) => {
-        if (err?.isSessionExpired) throw err;
-        return null;
-      })]);
+      const [p, w] = await Promise.all([
+        api.getProgress(""),
+        api.getWarnings("").catch((err) => {
+          if (err?.isSessionExpired) throw err;
+          return null;
+        }),
+      ]);
       setProgress(p);
       setWarning(w);
     } catch (e: unknown) {
@@ -575,81 +945,184 @@ export function ProgressPage({
     void load();
   }, [load]);
 
+  const overallPct =
+    progress?.requiredCredits && progress.completedCredits != null
+      ? Math.min(100, (progress.completedCredits / progress.requiredCredits) * 100)
+      : null;
+
   return (
-    <div className="space-y-5">
-      <SubHeader title="培养方案与学业警示" subtitle="只读查看学分完成进度" onBack={onBack} />
+    <div className="space-y-4 lg:space-y-5">
+      <SubHeader title="培养方案与学业警示" subtitle="查看毕业学分进度与模块明细" onBack={onBack} />
       {error && <ErrorBanner message={error} onRetry={load} />}
+
       {loading ? (
-        <Card className="py-12 text-center text-xs text-slate-400">正在加载培养方案…</Card>
+        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+          正在加载培养方案…
+        </Card>
       ) : (
         <>
+          {/* Hero Overall Progress Summary Card */}
           {progress && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <MetricTile
-                label="要求学分"
-                value={progress.requiredCredits != null ? progress.requiredCredits.toFixed(1) : "—"}
-              />
-              <MetricTile
-                label="已完成学分"
-                value={progress.completedCredits != null ? progress.completedCredits.toFixed(1) : "—"}
-                accent
-              />
-              <MetricTile
-                label="剩余学分"
-                value={progress.remainingCredits != null ? progress.remainingCredits.toFixed(1) : "—"}
-              />
-              <MetricTile
-                label="课程完成"
-                value={
-                  progress.completedCourses != null && progress.requiredCourses != null
-                    ? `${progress.completedCourses} / ${progress.requiredCourses}`
-                    : "—"
-                }
-              />
-            </div>
+            <Card className="space-y-4">
+              {overallPct != null && (
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      总学分完成度
+                    </span>
+                    <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
+                      {overallPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <ProgressBar
+                    value={progress.completedCredits ?? 0}
+                    max={progress.requiredCredits ?? 1}
+                    tone={overallPct >= 100 ? "emerald" : "brand"}
+                    className="mt-2 h-2!"
+                    label="总学分完成进度"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-3.5 sm:grid-cols-4">
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">要求学分</div>
+                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                    {progress.requiredCredits != null ? progress.requiredCredits.toFixed(1) : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">已完成学分</div>
+                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
+                    {progress.completedCredits != null ? progress.completedCredits.toFixed(1) : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">剩余学分</div>
+                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                    {progress.remainingCredits != null ? progress.remainingCredits.toFixed(1) : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">课程完成</div>
+                  <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
+                    {progress.completedCourses != null && progress.requiredCourses != null
+                      ? `${progress.completedCourses} / ${progress.requiredCourses}`
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+            </Card>
           )}
 
-          {warning ? <WarningSummary warning={warning} /> : (
+          {warning ? (
+            <WarningSummary warning={warning} />
+          ) : (
             <ErrorBanner message="学业警示暂时无法加载" onRetry={load} />
           )}
 
-          <Card>
-            <SectionTitle title="课程模块进度" subtitle="选择模块查看课程明细" />
-            {!progress?.modules?.length ? (
-              <EmptyState title="暂无培养方案模块明细" />
-            ) : (
-              <ul className="space-y-2.5">
-                {progress.modules.map((m) => (
-                  <ModuleNode key={m.id || m.name} mod={m} open={setGroup} />
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          {progress?.categoriesUnavailable ? (
-            <ErrorBanner message="学分类别暂时无法加载" onRetry={load} />
-          ) : !!progress?.categories?.length && (
-            <Card>
-              <SectionTitle title="学分归属" subtitle="按学分类别查看课程是否计入计划" />
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {progress.categories.map((cat) => (
-                  <li key={cat.code + cat.nature}>
-                    <button type="button" aria-label={`查看${cat.name}的学分归属`}
-                      onClick={() => setGroup({ kind: "category", id: cat.code, name: cat.name })}
-                      className="flex w-full items-center gap-3 py-3 text-left text-sm hover:text-indigo-600 dark:hover:text-indigo-300">
-                      <span className="min-w-0 flex-1 break-words font-medium">
-                        {cat.name}
-                        {cat.nature && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{cat.nature}</span>}
-                      </span>
-                      {cat.requiredCredits != null && <span className="shrink-0 text-xs tabular-nums">{cat.completedCredits ?? "—"} / {cat.requiredCredits} 学分</span>}
-                      <span aria-hidden="true" className="text-slate-500">›</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+          {/* Unified Hairline Module & Credit-Category Lists */}
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
+            <Card className="overflow-hidden p-0!">
+              <div className="border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
+                <SectionTitle
+                  title="课程模块进度"
+                  subtitle="点击模块查看对应课程明细"
+                />
+              </div>
+              {!progress?.modules?.length ? (
+                <div className="p-4">
+                  <EmptyState compact title="暂无培养方案模块明细" />
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--border-subtle)]">
+                  {progress.modules.map((m) => (
+                    <ModuleNode key={m.id || m.name} mod={m} open={setGroup} />
+                  ))}
+                </ul>
+              )}
             </Card>
+
+            {progress?.categoriesUnavailable ? (
+              <ErrorBanner message="学分类别暂时无法加载" onRetry={load} />
+            ) : (
+              !!progress?.categories?.length && (
+                <Card className="overflow-hidden p-0!">
+                  <div className="border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
+                    <SectionTitle
+                      title="学分归属"
+                      subtitle="按类别查看课程是否计入培养计划"
+                    />
+                  </div>
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {progress.categories.map((cat) => {
+                      const hasReq = cat.requiredCredits != null && cat.requiredCredits > 0;
+                      const done = cat.completedCredits ?? 0;
+                      const reached = hasReq && done >= cat.requiredCredits!;
+                      return (
+                        <li key={cat.code + cat.nature}>
+                          <button
+                            type="button"
+                            aria-label={`查看${cat.name}的学分归属`}
+                            onClick={() =>
+                              setGroup({ kind: "category", id: cat.code, name: cat.name })
+                            }
+                            className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]/70 sm:px-5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="break-words text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+                                  {cat.name}
+                                </span>
+                                {cat.nature && (
+                                  <span className="text-xs text-[var(--text-muted)]">
+                                    {cat.nature}
+                                  </span>
+                                )}
+                              </div>
+                              {hasReq && (
+                                <div className="mt-2 flex items-center gap-2.5">
+                                  <ProgressBar
+                                    value={done}
+                                    max={cat.requiredCredits!}
+                                    tone={reached ? "emerald" : "gold"}
+                                    className="max-w-[220px]"
+                                    label={`${cat.name}学分进度`}
+                                  />
+                                  <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                                    {Math.min(100, Math.round((done / cat.requiredCredits!) * 100))}%
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2 text-xs font-semibold tabular-nums text-[var(--brand-ink)]">
+                              {cat.requiredCredits != null && (
+                                <span>
+                                  {cat.completedCredits ?? "—"} / {cat.requiredCredits} 学分
+                                </span>
+                              )}
+                              <IconChevronRight
+                                size={16}
+                                className="text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+                              />
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              )
+            )}
+          </div>
+
+          {group && (
+            <ProgressCourses
+              group={group}
+              onClose={() => setGroup(null)}
+              onSessionExpired={onSessionExpired}
+            />
           )}
-          {group && <ProgressCourses group={group} onClose={() => setGroup(null)} onSessionExpired={onSessionExpired} />}
         </>
       )}
     </div>
