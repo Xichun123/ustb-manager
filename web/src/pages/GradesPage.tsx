@@ -11,7 +11,6 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
-  MetricStrip,
   DetailPanel,
   useMedia,
   ModalCloseButton,
@@ -35,13 +34,6 @@ function scoreToneClass(score?: string, passed?: boolean): string {
   return "text-[var(--text-primary)]";
 }
 
-const WEIGHT_BAR_COLORS = [
-  "bg-[var(--brand)]",
-  "bg-blue-400 dark:bg-sky-300",
-  "bg-indigo-500 dark:bg-indigo-300",
-  "bg-slate-500 dark:bg-slate-400",
-];
-
 export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void }) {
   const [terms, setTerms] = useState<TermOption[]>([]);
   const [termCode, setTermCode] = useState("");
@@ -52,8 +44,10 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const wide = useMedia("(min-width: 64rem)");
   const tableView = useMedia("(min-width: 48rem)");
-  const [detailCourse, setDetailCourse] = useState<{
+  const [details, setDetailCourse] = useState<{
+    preview: boolean;
     id: string;
     name: string;
     score?: string;
@@ -65,7 +59,8 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
     components: GradeComponent[] | null;
     error?: string;
     loading: boolean;
-  } | null>(null);
+  } | null>();
+  const detailCourse = details?.preview && !wide ? null : details;
 
   useEffect(() => {
     void api
@@ -101,7 +96,7 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
   }, [termCode, terms, keyword, onSessionExpired]);
 
   useEffect(() => {
-    setDetailCourse(null);
+    setDetailCourse(undefined);
     void loadGrades();
   }, [loadGrades]);
 
@@ -130,11 +125,12 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
     return Array.from(map.entries());
   }, [visibleItems]);
 
-  useEffect(() => setDetailCourse(null), [natureFilter]);
+  useEffect(() => setDetailCourse(undefined), [natureFilter]);
 
-  const openComponents = async (item: GradePage["items"][number]) => {
+  const openComponents = useCallback(async (item: GradePage["items"][number], preview = false) => {
     const rowId = item.id || `${item.term}-${item.courseCode}`;
     setDetailCourse({
+      preview,
       id: rowId,
       name: item.courseName,
       score: item.score,
@@ -161,12 +157,14 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
           : prev
       );
     }
-  };
+  }, []);
 
-  const totalWeight = (detailCourse?.components ?? []).reduce(
-    (sum, c) => sum + (typeof c.weight === "number" && c.weight > 0 ? c.weight : 0),
-    0
-  );
+  // undefined follows the first result, null retains the user's explicit dismissal.
+  useEffect(() => {
+    if (wide && !loading && !error && visibleItems.length && details === undefined) {
+      void openComponents(visibleItems[0], true);
+    }
+  }, [wide, loading, error, details, visibleItems, openComponents]);
 
   const renderBreakdownBody = () => {
     if (!detailCourse) return null;
@@ -181,157 +179,94 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
     }
     return (
       <div className="space-y-4">
-        {totalWeight > 0 && (
-          <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-            {detailCourse.components.map((c, idx) =>
-              c.weight && c.weight > 0 ? (
-                <div
-                  key={`${c.name}-${idx}`}
-                  style={{ width: `${(c.weight / totalWeight) * 100}%` }}
-                  className={`h-full first:rounded-l-full last:rounded-r-full ${
-                    WEIGHT_BAR_COLORS[idx % WEIGHT_BAR_COLORS.length]
-                  }`}
-                />
-              ) : null
-            )}
-          </div>
-        )}
-
-        <ul className="divide-y divide-[var(--border-subtle)]">
-          {detailCourse.components.map((c, idx) => (
-            <li
-              key={`${c.name}-${idx}`}
-              className="flex items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    WEIGHT_BAR_COLORS[idx % WEIGHT_BAR_COLORS.length]
-                  }`}
-                />
-                <div className="min-w-0">
-                  <div className="font-medium text-[var(--text-primary)]">{c.name || "分项"}</div>
-                  {c.weight != null && (
-                    <div className="text-xs text-[var(--text-muted)] tabular-nums">占比 {c.weight}%</div>
-                  )}
+        <ul className="space-y-5">
+          {detailCourse.components.map((c, idx) => {
+            const score = Number(c.score);
+            const max = Number(c.maxScore);
+            return (
+              <li key={`${c.name}-${idx}`} className="space-y-2 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="font-medium">
+                    <span>{c.name || "分项"}</span>
+                    {c.weight != null && <span className="ml-1 text-[var(--text-secondary)]">（{c.weight}%）</span>}
+                  </div>
+                  <strong className="shrink-0 tabular-nums">
+                    {c.score ?? "—"}
+                    {c.maxScore != null && <span className="text-xs font-normal text-[var(--text-muted)]"> / {c.maxScore}</span>}
+                  </strong>
                 </div>
-              </div>
-              <div className="shrink-0 text-right font-semibold tabular-nums text-[var(--text-primary)]">
-                {c.score ?? "—"}
-                {c.maxScore != null && (
-                  <span className="text-xs font-normal text-[var(--text-muted)]"> / {c.maxScore}</span>
+                {max > 0 && c.score != null && Number.isFinite(score) && (
+                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-track)]">
+                    <div className="h-full rounded-full bg-[var(--brand)]" style={{width: `${Math.max(0, Math.min(100, score / max * 100))}%`}} />
+                  </div>
                 )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </div>
     );
   };
 
   return (
-    <div className="space-y-4 lg:space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">成绩查询</h1>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">点击任意课程查看平时与期末评分组成明细</p>
-        </div>
-        {page && !loading && (
-          <div className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-            当前显示 {visibleItems.length} 门课程
-          </div>
-        )}
-      </header>
-
-      {summary && (
-        <MetricStrip
-          items={[
-            { label: "已获学分", value: summary.earnedCredits.toFixed(1), tone: "brand" },
-            {
-              label: "通过 / 未通过",
-              value: `${summary.passedCourses} / ${summary.failedCourses}`,
-              tone: summary.failedCourses > 0 ? "rose" : "emerald",
-            },
-          ]}
-        />
-      )}
-
-      {/* Unified Filter Bar */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <select
-          name="gradeTerm"
-          aria-label="筛选成绩学期"
-          value={termCode}
-          onChange={(e) => {
-            setTermCode(e.target.value);
-            setNatureFilter("");
-          }}
-          className="ui-select w-full sm:w-48 sm:shrink-0"
-        >
-          <option value="">全部学期</option>
-          {terms.map((t) => (
-            <option key={t.code} value={t.code}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-
-        <div className="relative flex-1">
-          <IconSearch
-            size={15}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
-          />
-          <input
-            name="gradeKeyword"
-            aria-label="搜索课程名或代码"
-            type="search"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索课程名称"
-            className="ui-input w-full pr-3 pl-9"
-          />
-        </div>
-
-        {natures.length > 1 && (
-          <div
-            role="group"
-            aria-label="按课程性质筛选"
-            className="flex shrink-0 flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs"
+    <div className="study-pane">
+      <div className="min-w-0 space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold leading-snug">成绩查询</h1>
+          {summary && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[13px] tabular-nums">
+              <span>已获学分 <strong>{summary.earnedCredits.toFixed(1)}</strong></span>
+              <span className="text-[var(--text-secondary)]">通过 / 未通过</span>
+              <span className="font-semibold">{summary.passedCourses} / {summary.failedCourses} 门</span>
+            </div>
+          )}
+        </header>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <select
+            name="gradeTerm"
+            aria-label="筛选成绩学期"
+            value={termCode}
+            onChange={(e) => {
+              setTermCode(e.target.value);
+              setNatureFilter("");
+            }}
+            className="ui-select w-full sm:order-[-2] sm:w-44 sm:shrink-0"
           >
-            <button
-              type="button"
-              onClick={() => setNatureFilter("")}
-              className={`min-h-8 rounded-lg px-2.5 font-medium transition-[background-color,color] duration-150 ${
-                !natureFilter
-                  ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              全部
-            </button>
-            {natures.map((nature) => (
-              <button
-                key={nature}
-                type="button"
-                onClick={() => setNatureFilter(nature)}
-                className={`min-h-8 rounded-lg px-2.5 font-medium transition-[background-color,color] duration-150 ${
-                  natureFilter === nature
-                    ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {nature}
-              </button>
+            <option value="">全部学期</option>
+            {terms.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.name}
+              </option>
             ))}
+          </select>
+
+          <div className="relative min-w-0 flex-1">
+            <IconSearch
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              name="gradeKeyword"
+              aria-label="搜索课程名或代码"
+              type="search"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索课程名称"
+              className="ui-input w-full pr-3 pl-9"
+            />
           </div>
-        )}
-      </div>
 
-      {error && <ErrorBanner message={error} onRetry={loadGrades} />}
+          {natures.length > 1 && (
+            <select className="ui-select min-w-0 sm:order-[-1] sm:max-w-36" aria-label="按课程性质筛选" value={natureFilter} onChange={(e) => setNatureFilter(e.target.value)}>
+              <option value="">全部性质</option>
+              {natures.map((nature) => <option key={nature}>{nature}</option>)}
+            </select>
+          )}
+        </div>
 
-      <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
-        <Card className={`overflow-hidden p-0! ${detailCourse ? "lg:col-span-8" : "lg:col-span-12"}`}>
+        {error && <ErrorBanner message={error} onRetry={loadGrades} />}
+
+      <Card className="overflow-hidden p-0!">
           {loading ? (
             <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载成绩…</div>
           ) : visibleItems.length === 0 ? (
@@ -510,62 +445,69 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
           )}
         </Card>
 
-        {detailCourse && (
-          <DetailPanel
-            label={detailCourse.name}
-            onClose={() => setDetailCourse(null)}
-            className="lg:col-span-4"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-[var(--text-muted)]">评分组成明细</div>
-                <h2 className="mt-0.5 break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
-                  {detailCourse.name}
-                </h2>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] tabular-nums">
-                  {detailCourse.term && <span>{detailCourse.term}</span>}
-                  {detailCourse.credit != null && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{detailCourse.credit.toFixed(1)} 学分</span>
-                    </>
-                  )}
-                  {!tableView && detailCourse.rank != null && detailCourse.rank > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        单科排名 {detailCourse.rank}
-                        {detailCourse.rankTotal != null && detailCourse.rankTotal > 0
-                          ? ` / ${detailCourse.rankTotal}`
-                          : ""}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {detailCourse.score && (
-                  <div className="rounded-lg border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-3 py-1.5 text-center tabular-nums">
-                    <div className="text-[11px] text-[var(--text-muted)]">总评</div>
-                    <div
-                      className={`text-base font-semibold leading-tight ${scoreToneClass(
-                        detailCourse.score,
-                        detailCourse.passed
-                      )}`}
-                    >
-                      {detailCourse.score}
-                    </div>
-                  </div>
-                )}
-                <ModalCloseButton onClick={() => setDetailCourse(null)} />
-              </div>
-            </div>
-            <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
-              {renderBreakdownBody()}
-            </div>
-          </DetailPanel>
-        )}
       </div>
+      {detailCourse && (
+        <DetailPanel
+          label={detailCourse.name}
+          onClose={() => setDetailCourse(null)}
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-[var(--text-muted)]">评分组成明细</div>
+              <h2 className="mt-0.5 break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
+                {detailCourse.name}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] tabular-nums">
+                {detailCourse.term && <span>{detailCourse.term}</span>}
+                {detailCourse.credit != null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{detailCourse.credit.toFixed(1)} 学分</span>
+                  </>
+                )}
+                {!wide && detailCourse.rank != null && detailCourse.rank > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      单科排名 {detailCourse.rank}
+                      {detailCourse.rankTotal != null && detailCourse.rankTotal > 0
+                        ? ` / ${detailCourse.rankTotal}`
+                        : ""}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {!wide && detailCourse.score && (
+                <div className="rounded-lg border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-3 py-1.5 text-center tabular-nums">
+                  <div className="text-[11px] text-[var(--text-muted)]">总评</div>
+                  <div
+                    className={`text-base font-semibold leading-tight ${scoreToneClass(
+                      detailCourse.score,
+                      detailCourse.passed
+                    )}`}
+                  >
+                    {detailCourse.score}
+                  </div>
+                </div>
+              )}
+              <ModalCloseButton onClick={() => setDetailCourse(null)} />
+            </div>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+            {wide && (
+              <div className="mb-6 flex items-center justify-between gap-3 rounded-xl bg-[var(--brand-soft)] p-4 text-xs tabular-nums">
+                <div>总评成绩<strong className="mt-1 block text-3xl text-[var(--brand-ink)]">{detailCourse.score || "—"}</strong></div>
+                {!!detailCourse.rank && detailCourse.rank > 0 && (
+                  <div className="text-right">单科排名<strong className="mt-1 block text-lg">第 {detailCourse.rank}{detailCourse.rankTotal ? ` / ${detailCourse.rankTotal}` : ""}</strong></div>
+                )}
+              </div>
+            )}
+            {renderBreakdownBody()}
+          </div>
+        </DetailPanel>
+      )}
     </div>
   );
 }

@@ -328,13 +328,11 @@
 
 /* Detail views share a single mounted panel. */
 @media (min-width: 64rem) {
-  .schedule-workspace, .notice-workspace {
+  .notice-workspace {
     display: grid;
     gap: 1rem;
     align-items: start;
-    grid-template-columns: minmax(0, 1fr) clamp(17rem, 24vw, 22rem);
-  }
-  .notice-workspace {
+
     grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr);
   }
   .detail-panel {
@@ -442,4 +440,46 @@
   .wifi-login > :first-child > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wifi-login > :first-child { grid-column: 2; grid-row: 1 / span 3; }
   .wifi-login > :not(:first-child) { grid-column: 1; }
+}
+
+/* Keep both navigation groups reachable above the pinned account. */
+@media (min-width: 48rem) {
+  .sidebar-links nav button { height: clamp(2.1rem, calc(10dvh - 1.75rem), 2.8rem); }
+}
+@media (max-height: 43rem) {
+  .sidebar-links .h-6 { height: .5rem; }
+}
+
+@media (min-width: 64rem) {
+  main:has(.study-pane) { padding-bottom: 0; }
+  main:has(.study-pane) > div { padding: 0; }
+  .study-pane { display: flex; align-items: start; }
+  .study-pane > :first-child { flex: 1; padding: 1.5rem clamp(1rem, 1.9vw, 2rem); }
+  .study-pane > .detail-panel {
+    top: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: clamp(17rem, 24vw, 23rem);
+    border-width: 0 0 0 1px;
+    border-color: var(--border-strong);
+    border-radius: 0;
+  }
+  .study-pane > .detail-panel h2 { font-size: 1.1875rem; margin-top: .5rem; }
+  .study-pane .detail-panel dl > div { padding-block: .85rem; }
+  .study-pane .week-grid { --border-subtle: var(--border-strong); }
+  .study-pane .week-grid button[aria-expanded="true"] {
+    background-color: color-mix(in srgb, var(--brand) 16%, var(--bg-surface));
+    color: var(--brand-ink);
+  }
+  .study-pane .week-grid button { padding: .5rem; }
+  .study-pane .week-grid button > div:last-child span:first-child { white-space: normal; }
+  .study-pane fieldset {
+    border: 1px solid var(--border-subtle);
+    border-radius: .625rem;
+    padding: 3px;
+    background: var(--bg-subtle);
+  }
+  .study-pane fieldset input { border: 0; border-radius: .45rem; }
+  .study-pane fieldset input:checked { background: var(--bg-surface); }
+  .study-pane fieldset label > span { min-height: 2rem; }
 }

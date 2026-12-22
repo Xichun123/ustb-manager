@@ -39,12 +39,14 @@ function todayISOString(): string {
 
 export function ScheduleGrid({
   items,
+  active,
   periods,
   dates,
   mobileView = "grid",
   onSelect,
 }: {
   items: DisplayCourse[];
+  active?: DisplayCourse[] | null;
   periods: ScheduleResult["periods"];
   dates: ScheduleResult["dates"];
   mobileView?: "grid" | "day";
@@ -243,6 +245,7 @@ export function ScheduleGrid({
                   return (
                     <button
                       key={start}
+                      aria-expanded={active?.includes(first) ?? false}
                       aria-label={[
                         ...courses.map((c) =>
                           [c.courseName, c.location, c.teacher, c.origin].filter(Boolean).join(" ")
@@ -286,12 +289,12 @@ export function ScheduleGrid({
                               {first.courseName}
                             </span>
                             {span >= 2 && first.location && (
-                              <span className="mt-0.5 block truncate text-[11px] leading-[1.35] opacity-85">
+                              <span className="mt-0.5 block truncate text-[11px] leading-[1.35] opacity-85 lg:hidden">
                                 {first.location}
                               </span>
                             )}
                             {span >= 2 && first.teacher && (
-                              <span className="mt-0.5 hidden truncate text-[11px] leading-[1.35] opacity-75 sm:block">
+                              <span className="mt-0.5 hidden truncate text-[11px] leading-[1.35] opacity-75 sm:block lg:hidden">
                                 {first.teacher}
                               </span>
                             )}
@@ -300,7 +303,7 @@ export function ScheduleGrid({
                             <span className="hidden min-w-0 truncate text-[11px] leading-[1.35] opacity-75 sm:block">
                               {span === 1
                                 ? first.location || first.teacher || first.weekText
-                                : first.weekText}
+                                : <><span className="lg:hidden">{first.weekText}</span><span className="hidden lg:inline">{first.location || first.weekText}</span></>}
                             </span>
                             {first.origin && (
                               <span

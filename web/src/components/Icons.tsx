@@ -22,6 +22,13 @@ function Svg({ size = 20, children, className = "", ...rest }: IconProps) {
   );
 }
 
+export const IconCampus = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m2 9 10-5 10 5-10 5L2 9Z" />
+    <path d="M6 11v6l6 3 6-3v-6M22 9v6" />
+  </Svg>
+);
+
 export const IconToday = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 4v2.5M5.64 8.64l1.77 1.77M18.36 8.64l-1.77 1.77" />

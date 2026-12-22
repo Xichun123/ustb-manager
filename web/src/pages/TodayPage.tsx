@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ScheduleCourse, TodaySnapshot } from "../lib/transport";
 import { activeTermFor, currentSchedule, refreshToday } from "../lib/today";
-import { Badge, Card, EmptyState, ErrorBanner, MetricStrip, SectionTitle } from "../components/UI";
+import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
 import {
+  IconCampus,
   IconChevronRight,
   IconClock,
   IconNotice,
@@ -34,12 +35,6 @@ function clockMinutes(clock?: string) {
   return parts ? Number(parts[1]) * 60 + Number(parts[2]) : undefined;
 }
 
-function formatShortDateTime(raw?: string): string {
-  if (!raw) return "";
-  const match = /^\d{4}-(\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(raw.trim());
-  if (!match) return raw;
-  return match[2] ? `${match[1]} ${match[2]}` : match[1];
-}
 export function TodayPage({
   studentName,
   onNavigate,
@@ -109,25 +104,33 @@ export function TodayPage({
   }
   const next = courses.find((c) => !timing(c).finished);
   const time = next && timing(next);
+  const clock = now.toTimeString().slice(0, 5);
+  const greeting = now.getHours() < 6 ? "早安" : now.getHours() < 12 ? "上午好" : now.getHours() < 18 ? "下午好" : "晚上好";
+  const startsAfterNow = todayCourses.findIndex((course) => timing(course).remaining > 0);
+  const marker = (
+    <li className="flex items-center gap-3 py-1 text-xs font-semibold tabular-nums text-[var(--brand-ink)] md:text-[var(--warn-text)]">
+      <time className="w-12 shrink-0" aria-label={`当前时间 ${clock}`}>{clock}</time>
+      <span className="relative h-px flex-1 bg-current before:absolute before:-top-0.5 before:size-[5px] before:rounded-full before:bg-current" />
+    </li>
+  );
   const quickEntries: {
     key: RouteKey;
     label: string;
-    desc: string;
     icon: typeof IconServiceExam;
   }[] = [
-    { key: "exams", label: "考试安排", desc: "时间与座次", icon: IconServiceExam },
-    { key: "selection", label: "选课中心", desc: "选退与预检", icon: IconServiceSelection },
-    { key: "calendar", label: "月度校历", desc: "教学周历", icon: IconServiceCalendar },
-    { key: "progress", label: "培养方案", desc: "学分进度", icon: IconServiceProgress },
-    { key: "notices", label: "通知公告", desc: "教务动态", icon: IconServiceNotice },
+    { key: "exams", label: "考试安排", icon: IconServiceExam },
+    { key: "selection", label: "选课中心", icon: IconServiceSelection },
+    { key: "calendar", label: "月度校历", icon: IconServiceCalendar },
+    { key: "progress", label: "培养方案", icon: IconServiceProgress },
+    { key: "notices", label: "通知公告", icon: IconServiceNotice },
   ];
 
   return (
     <div className="space-y-5">
-      <header>
+      <header className="md:border-b md:border-[var(--border-strong)] md:pb-5">
         <div className="mb-4 flex items-center justify-between md:hidden">
           <div className="flex items-center gap-2 text-base font-semibold">
-            <img alt="" src="/icon-192.png" className="size-6 rounded-md" />
+            <IconCampus size={22} className="text-[var(--brand-ink)]" />
             北科教务
           </div>
           <button
@@ -141,22 +144,23 @@ export function TodayPage({
         </div>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-[22px] font-semibold leading-snug tracking-tight">
-              <span className="hidden md:inline">{studentName ? `你好，${studentName}` : "今日概览"}</span>
+            <h1 className="text-[22px] md:text-2xl font-semibold leading-snug tracking-tight">
+              <span className="hidden md:inline">{studentName ? `${greeting}，${studentName}` : "今日概览"}</span>
               <span className="md:hidden">
                 {now.getFullYear()}年{date}
               </span>
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--text-secondary)]">
-              <span className="hidden md:inline">{date}</span>
+              <span className="hidden md:inline">{date} ·</span>
               {!!ctx?.week && <span>第 {ctx.week} 周</span>}
-              <span>{activeTerm?.label || (loading ? "正在同步学期" : "暂时无法获取学期")}</span>
+              <time className="hidden tabular-nums md:inline">· {clock}</time>
+              <span className="md:hidden">{activeTerm?.label || (loading ? "正在同步学期" : "暂时无法获取学期")}</span>
               {ctx?.isSummerSemester && <Badge tone="amber">夏季学期</Badge>}
               {ctx && !ctx.isInTeachingWeek && <Badge>非教学周</Badge>}
             </div>
           </div>
           <img alt="" src="/campus-mark.svg" className="w-16 dark:brightness-150 md:hidden" />
-          <img alt="" src="/campus-hall.svg" className="ml-auto hidden w-36 opacity-60 md:block" />
+          <img alt="" src="/campus-hall.svg" className="ml-auto hidden w-44 opacity-90 md:block dark:brightness-150" />
         </div>
       </header>
 
@@ -189,16 +193,17 @@ export function TodayPage({
         />
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
-        <div className="min-w-0 space-y-4">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.43fr)_minmax(19rem,1fr)]">
+        <div className="min-w-0 space-y-5">
           {next && time && (
             <button
               type="button"
               onClick={() => onNavigate("schedule")}
-              className="block w-full space-y-2 rounded-xl bg-[var(--brand-soft)] px-4 py-4 text-left md:bg-[var(--bg-surface)] md:p-6"
+              className="block w-full space-y-2 rounded-xl bg-[var(--brand-soft)] px-4 py-4 text-left md:space-y-3 md:border md:border-[var(--border-strong)] md:bg-[var(--bg-surface)] md:p-6 md:hover:border-[var(--brand-soft-border)]"
             >
               <div className="flex flex-wrap items-center justify-between gap-1 text-[13px]">
-                <span className="font-semibold text-[var(--brand-ink)]">
+                <span className="font-semibold text-[var(--brand-ink)] md:rounded-full md:bg-[var(--warn-soft)] md:px-2.5 md:py-1 md:text-xs md:text-[var(--warn-text)]">
+                  <span className="hidden md:inline">● {clock} · </span>
                   {time.ongoing ? "上课中" : "下一节"}
                   {next.weekday !== weekday
                     ? ` · ${WEEKDAY_NAMES[next.weekday]}`
@@ -206,7 +211,8 @@ export function TodayPage({
                       ? ` · ${time.remaining} 分钟后`
                       : ""}
                 </span>
-                <span>
+                <span className="hidden font-semibold text-[var(--brand-ink)] md:inline">查看周课表 →</span>
+                <span className="md:hidden">
                   第{" "}
                   {next.startPeriod === next.endPeriod
                     ? next.startPeriod
@@ -216,7 +222,7 @@ export function TodayPage({
               </div>
               <div className="text-lg font-semibold md:text-xl">{next.courseName}</div>
               <div className="flex items-start gap-1.5 text-[13px] text-[var(--text-secondary)]">
-                <IconClock size={15} className="mt-0.5 shrink-0" />
+                <IconClock size={15} className="mt-0.5 shrink-0 md:hidden" />
                 {[
                   time.start && time.end ? `${time.start}–${time.end}` : "",
                   next.location || "地点待定",
@@ -245,17 +251,16 @@ export function TodayPage({
             ))}
           </nav>
 
-          <Card className="max-md:border-0! max-md:p-0!">
+          <Card className="max-md:border-0! max-md:bg-transparent! max-md:p-0! md:border-[var(--border-strong)]! md:p-6!">
             <SectionTitle
-              title={`今日课程${todayCourses.length ? ` · ${todayCourses.length} 门` : ""}`}
+              title={`今日课程${todayCourses.length ? `（${todayCourses.length} 门）` : ""}`}
               action={
-                <button
-                  type="button"
-                  onClick={() => onNavigate("schedule")}
-                  className="min-h-9 text-[13px] font-medium text-[var(--brand-ink)]"
-                >
-                  完整课表
-                </button>
+                <>
+                  <span className="hidden text-[13px] text-[var(--text-secondary)] md:block">{date.split(" ")[0]}</span>
+                  <button type="button" onClick={() => onNavigate("schedule")} className="min-h-9 text-sm font-medium text-[var(--brand-ink)] md:hidden">
+                    周课表
+                  </button>
+                </>
               }
             />
             {ctx && !ctx.isInTeachingWeek ? (
@@ -273,56 +278,61 @@ export function TodayPage({
                 {schedule.offline ? "上次保存的课表中，今天没有排课" : "今天没有排课"}
               </p>
             ) : (
-              <ul className="divide-y divide-[var(--border-subtle)]">
+              <ul className="space-y-2.5 md:space-y-3.5">
                 {todayCourses.map((course, index) => {
                   const slot = timing(course);
-                  const status = slot.finished
-                    ? "已上"
-                    : slot.ongoing
-                      ? "上课中"
-                      : course === next
-                        ? "待上"
-                        : "";
+                  const highlighted = course === next || slot.ongoing;
                   return (
-                    <li
-                      key={`${course.courseId}-${index}`}
-                      className="flex items-start gap-3 py-4 first:pt-1"
-                    >
-                      <div className="w-13 shrink-0 text-[13px] tabular-nums">
-                        <div>{slot.start || `第${course.startPeriod}节`}</div>
-                        <div className="text-[var(--text-muted)]">{slot.end}</div>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold">{course.courseName}</div>
-                        <div className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                          {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
+                    <Fragment key={`${course.courseId}-${index}`}>
+                      {index === startsAfterNow && marker}
+                      <li className="flex items-start gap-3 text-sm">
+                        <time className="w-12 shrink-0 pt-2 tabular-nums md:pt-4">
+                          {slot.start || `第${course.startPeriod}节`}
+                          <span className="block text-[var(--text-muted)] md:hidden">{slot.end}</span>
+                        </time>
+                        <div className={`min-w-0 flex-1 py-2 md:rounded-lg md:border md:border-[var(--border-strong)] md:p-4 ${highlighted ? "md:bg-[var(--brand-soft)]/50" : ""}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <strong className="break-words text-[15px] font-semibold">{course.courseName}</strong>
+                            <span className={`shrink-0 text-[13px] tabular-nums ${highlighted ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-secondary)]"}`}>
+                              <span className="md:hidden">{slot.finished ? "已上" : slot.ongoing ? "上课中" : highlighted ? "待上" : ""}</span>
+                              <span className="hidden md:inline">{slot.start && slot.end ? `${slot.start}–${slot.end}` : `第${course.startPeriod}节`}</span>
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                            {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
+                          </div>
                         </div>
-                      </div>
-                      <span
-                        className={`shrink-0 text-xs ${slot.finished ? "text-[var(--text-muted)]" : "text-[var(--brand-ink)]"}`}
-                      >
-                        {status}
-                      </span>
-                    </li>
+                      </li>
+                    </Fragment>
                   );
                 })}
+                {startsAfterNow === -1 && marker}
               </ul>
             )}
           </Card>
-          {summary && (
-            <MetricStrip
-              items={[
-                { label: "已获学分", value: summary.earnedCredits.toFixed(1), tone: "brand" },
-                { label: "已通过课程", value: `${summary.passedCourses} 门` },
-              ]}
-            />
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2 text-[13px] text-[var(--text-secondary)]">
+            {summary && (
+              <button type="button" onClick={() => onNavigate("grades")} className="flex min-h-10 items-center gap-3 tabular-nums hover:text-[var(--brand-ink)]">
+                <span>已获学分</span><strong>{summary.earnedCredits.toFixed(1)}</strong>
+                <span>已通过课程</span><strong>{summary.passedCourses} 门</strong>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={load}
+              disabled={loading}
+              className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-[var(--brand-ink)]"
+            >
+              <IconRefresh size={15} className={loading ? "motion-safe:animate-spin" : ""} />
+              {loading ? "更新中" : "刷新"}
+            </button>
+          </div>
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <Card className="hidden lg:block">
+        <div className="min-w-0 space-y-5">
+          <Card className="hidden lg:block lg:border-[var(--border-strong)]! lg:p-6!">
             <SectionTitle title="教务服务" />
-            <div className="divide-y divide-[var(--border-subtle)]">
+            <div>
               {quickEntries.map((entry) => {
                 const Icon = entry.icon;
                 return (
@@ -330,17 +340,14 @@ export function TodayPage({
                     key={entry.key}
                     type="button"
                     onClick={() => onNavigate(entry.key)}
-                    className="group flex w-full items-center gap-3 py-2.5 text-left"
+                    className="group flex w-full items-center gap-3 rounded-lg py-2 text-left hover:bg-[var(--bg-hover)]"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand-ink)]">
                       <Icon size={20} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13.5px] font-medium text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+                      <span className="block text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
                         {entry.label}
-                      </span>
-                      <span className="mt-0.5 block text-xs leading-snug text-[var(--text-muted)]">
-                        {entry.desc}
                       </span>
                     </span>
                     <IconChevronRight
@@ -354,7 +361,7 @@ export function TodayPage({
           </Card>
           {/* Latest Notices */}
           {notices && notices.items?.length > 0 && (
-            <Card className="max-md:border-0! max-md:p-0!">
+            <Card className="max-md:border-0! max-md:bg-transparent! max-md:p-0! md:border-[var(--border-strong)]! md:p-6!">
               <SectionTitle
                 title="最新教务通知"
                 action={
@@ -380,17 +387,10 @@ export function TodayPage({
                         <div className="line-clamp-2 text-sm font-medium leading-snug text-[var(--text-primary)] transition-[color] duration-150 group-hover:text-[var(--brand-ink)]">
                           {n.title}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
-                          {n.isPinned && <Badge tone="brand">置顶</Badge>}
-                          <span>{n.sender}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatShortDateTime(n.sentAt)}</span>
-                        </div>
                       </div>
-                      <IconChevronRight
-                        size={15}
-                        className="mt-1 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
-                      />
+                      <time className="shrink-0 text-[13px] tabular-nums text-[var(--text-secondary)]">
+                        {n.sentAt?.match(/^\d{4}-(\d{2}-\d{2})/)?.[1] ?? n.sentAt}
+                      </time>
                     </button>
                   </li>
                 ))}
@@ -398,17 +398,6 @@ export function TodayPage({
             </Card>
           )}
         </div>
-      </div>
-      <div className="flex justify-center">
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-[var(--brand-ink)]"
-        >
-          <IconRefresh size={15} className={loading ? "motion-safe:animate-spin" : ""} />
-          {loading ? "更新中" : "刷新"}
-        </button>
       </div>
     </div>
   );

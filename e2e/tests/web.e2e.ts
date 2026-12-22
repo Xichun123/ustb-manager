@@ -42,7 +42,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "继续使用网页版").click();
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await app.open("/");
-    await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText(/^(早安|上午好|下午好|晚上好)，林知行$/)).toBeVisible({ timeout: 10_000 });
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
 
     // 2. Today shows credits and course counts, even if the upstream includes ranks.
@@ -81,8 +81,8 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
 
     // Dedicated schedule sources share the current term, week and detail controls.
     await screen.getByRole("radio", "推荐课表").click();
-    await expect(screen.getByText("材料力学")).toBeVisible();
-    await expect(screen.getByText("专业英语")).toBeVisible();
+    await expect(screen.getByRole("button", /材料力学/)).toBeVisible();
+    await expect(screen.getByRole("button", /专业英语/)).toBeVisible();
     await expect(screen.getByText("体育选修")).toHaveCount(0);
     await screen.getByRole("button", "整学期").click();
     await expect(screen.getByText("6 条排课")).toBeVisible();
@@ -105,18 +105,18 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "下一周").click();
     await expect(screen.getByText("教务系统未返回本周的购物车排课")).toBeVisible();
     await screen.getByRole("button", "查看整学期").click();
-    await expect(screen.getByText("大学摄影")).toBeVisible();
+    await expect(screen.getByRole("button", /大学摄影/)).toBeVisible();
     await screen.getByRole("combobox", "选择学期").selectOption("2025-2026 学年春季");
     await expect(screen.getByText("教务系统未返回本学期的购物车排课")).toBeVisible();
     await screen.getByRole("radio", "个人课表").click();
-    await expect(screen.getByText("操作系统原理")).toBeVisible();
+    await expect(screen.getByRole("button", /操作系统原理/)).toBeVisible();
 
     // 4. Grades + component breakdown modal
     await screen.getByRole("button", "成绩").click();
     await expect(screen.getByText("成绩查询")).toBeVisible();
-    await expect(screen.getByText("数据结构与算法")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", /数据结构与算法/)).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("118.5")).toBeVisible();
-    await expect(screen.getByText("52 / 0")).toBeVisible();
+    await expect(screen.getByText("52 / 0 门")).toBeVisible();
     await expect(screen.getByText("单科排名 8 / 142")).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|专业排名|教务暂未公布/)).toHaveCount(0);
     await screen.getByRole("button", /数据结构与算法/).click();

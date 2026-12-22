@@ -21,21 +21,22 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await box.fill("SESSION=mock-mac-e2e");
     await screen.getByRole("button", "验证并登录").tap();
 
-    await expect(screen.getByText("你好，林知行")).toBeVisible({ timeout: 12_000 });
+    await expect(screen.getByText(/^(早安|上午好|下午好|晚上好)，林知行$/)).toBeVisible({ timeout: 12_000 });
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
     await expect(screen.getByText("最新教务通知")).toBeVisible({ timeout: 8_000 });
-    await expect(screen.getByText("已获学分")).toBeVisible();
-    await expect(screen.getByText("已通过课程")).toBeVisible();
+    const credits = screen.getByRole("button", /已获学分.*118\.5.*已通过课程.*52 门/);
+    await credits.scrollIntoView({ timeout: 5_000 });
+    await expect(credits).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
-    await screen.getByRole("button", "成绩").tap();
+    await credits.tap();
     await expect(screen.getByText("通过 / 未通过")).toBeVisible();
     // WKWebView exposes table cells in both row and column accessibility trees.
     const grade = screen.getByRole("button", /数据结构与算法.*单科排名 8 \/ 142/).first();
     await expect(grade).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|专业排名|教务暂未公布/)).toHaveCount(0);
     await grade.tap();
-    await expect(screen.getByText("平时成绩")).toBeVisible();
+    await expect(screen.getByText("平时成绩（30%）")).toBeVisible();
     await expect(screen.getByText("单科排名 8 / 142").first()).toBeVisible();
     await screen.getByRole("button", "关闭").tap();
     await expect(screen.getByRole("button", "课表")).toBeVisible();
@@ -60,7 +61,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "第 1 周").tap();
     await screen.getByRole("button", "回到本周").tap();
     await expect(screen.getByRole("button", "第 14 周")).toBeVisible();
-    await screen.getByText(/夜间观测/).scrollIntoView({ timeout: 5_000 });
+    await screen.getByText(/夜间观测/).first().scrollIntoView({ timeout: 5_000 });
     await lateCourse.tap();
     await expect(screen.getByText("21:10–21:55")).toBeVisible();
     await screen.getByRole("button", "关闭").tap();

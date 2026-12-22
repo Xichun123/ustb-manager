@@ -11,6 +11,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { CalendarPage, ExamsPage, NoticesPage, ProgressPage } from "./pages/AcademicPages";
 import { SelectionPage } from "./pages/SelectionPage";
 import {
+  IconCampus,
   IconCalendar,
   IconExam,
   IconGrades,
@@ -129,34 +130,16 @@ export default function App() {
     <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] md:h-dvh md:flex-row md:overflow-hidden">
       {/* Desktop Sidebar (lg: 224px full sidebar) + Split-Screen Icon Rail (md: 68px) */}
       <aside className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none md:flex md:w-[68px] lg:w-[204px] xl:w-[224px]">
-        {/* Brand Masthead */}
-        <div className="flex items-center justify-center gap-2.5 border-b border-[var(--border-subtle)] px-2.5 py-4 lg:justify-start lg:px-4">
-          <img
-            src="/icon-192.png"
-            alt=""
-            className="h-8 w-8 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
-          />
-          <div className="hidden min-w-0 lg:block">
-            <div className="truncate text-[14px] font-semibold leading-tight text-[var(--text-primary)]">
-              北科教务
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 dark:bg-emerald-400"
-              />
-              <span className="truncate">
-                {auth?.mode === "client-direct" ? "本地直连" : "网页服务"}
-              </span>
-            </div>
-          </div>
+        <div
+          title={auth?.mode === "client-direct" ? "本地直连" : "网页服务"}
+          className="flex shrink-0 items-center justify-center gap-2.5 py-5 lg:justify-start lg:px-5"
+        >
+          <span className="grid size-8 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)]">
+            <IconCampus size={22} />
+          </span>
+          <span className="hidden text-lg font-semibold tracking-tight lg:block">北科教务</span>
         </div>
-
-        {/* Navigation Groups */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 lg:px-3">
-          <div className="mb-1.5 hidden px-3 text-xs font-medium text-[var(--text-muted)] lg:block">
-            核心主导航
-          </div>
+        <div className="sidebar-links min-h-0 flex-1 overflow-y-auto px-2 lg:px-3">
           <nav aria-label="主导航" className="space-y-0.5">
             {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
@@ -168,20 +151,20 @@ export default function App() {
                   title={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setRoute(item.key)}
-                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
+                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
                     active
                       ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                       : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  <Icon size={17} className="shrink-0" />
+                  <Icon size={19} className="shrink-0" />
                   <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="my-3.5 border-t border-[var(--border-subtle)] lg:mx-2" />
+          <div className="h-6" />
           <div className="mb-1.5 hidden px-3 text-xs font-medium text-[var(--text-muted)] lg:block">
             教务服务
           </div>
@@ -197,13 +180,13 @@ export default function App() {
                   title={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setRoute(item.key)}
-                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
+                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
                     active
                       ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                       : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  <Icon size={16} className="shrink-0" />
+                  <Icon size={18} className="shrink-0 text-[var(--brand-ink)]" />
                   <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
                 </button>
               );
@@ -213,15 +196,15 @@ export default function App() {
 
         {/* Pinned Sidebar Footer: Account + Quick Theme Toggle */}
         <div className="border-t border-[var(--border-subtle)] p-2 lg:p-3">
-          <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col items-center gap-1.5 lg:items-stretch">
             <button
               type="button"
               onClick={() => setRoute("profile")}
               title={auth?.studentName || "个人中心"}
               className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-hover)] lg:flex-1"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-ink)]">
-                {auth?.studentName ? auth.studentName.slice(-1) : "U"}
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-ink)]">
+                {auth?.studentName ? auth.studentName.slice(0, 1) : "U"}
               </span>
               <span className="hidden min-w-0 lg:block">
                 <span className="block truncate text-xs font-semibold text-[var(--text-primary)] tabular-nums">
@@ -237,9 +220,11 @@ export default function App() {
               onClick={() => handleThemeChange(nextTheme)}
               title={`切换外观（当前：${themeLabel}）`}
               aria-label={`切换外观（当前：${themeLabel}）`}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-[color,background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-lg lg:w-full lg:justify-start lg:px-3 border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-[color,background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
-              <ThemeIcon size={15} />
+              <ThemeIcon size={16} />
+              <span className="hidden text-[13px] lg:inline">{themeLabel}</span>
+              <span className="ml-auto hidden text-xs text-[var(--text-muted)] lg:inline">切换</span>
             </button>
           </div>
         </div>
