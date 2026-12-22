@@ -61,6 +61,9 @@ export default function App() {
       setTheme(t);
       applyThemeClass(t);
     });
+  }, []);
+
+  useEffect(() => {
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
     const listener = () => {
       if (theme === "system") applyThemeClass("system");
@@ -68,6 +71,10 @@ export default function App() {
     mq?.addEventListener?.("change", listener);
     return () => mq?.removeEventListener?.("change", listener);
   }, [theme]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route]);
 
   const handleThemeChange = (next: ThemeMode) => {
     setTheme(next);
@@ -121,7 +128,7 @@ export default function App() {
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] md:h-dvh md:flex-row md:overflow-hidden">
       {/* Desktop Sidebar (lg: 224px full sidebar) + Split-Screen Icon Rail (md: 68px) */}
-      <aside className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none md:flex md:w-[68px] lg:w-[224px]">
+      <aside className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none md:flex md:w-[68px] lg:w-[204px] xl:w-[224px]">
         {/* Brand Masthead */}
         <div className="flex items-center justify-center gap-2.5 border-b border-[var(--border-subtle)] px-2.5 py-4 lg:justify-start lg:px-4">
           <img
@@ -147,6 +154,9 @@ export default function App() {
 
         {/* Navigation Groups */}
         <div className="flex-1 overflow-y-auto px-2 py-3 lg:px-3">
+          <div className="mb-1.5 hidden px-3 text-xs font-medium text-[var(--text-muted)] lg:block">
+            核心主导航
+          </div>
           <nav aria-label="主导航" className="space-y-0.5">
             {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
@@ -158,18 +168,12 @@ export default function App() {
                   title={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setRoute(item.key)}
-                  className={`group relative flex h-10 w-full items-center justify-center gap-2.5 rounded-xl px-2.5 text-[13.5px] font-medium transition-[color,background-color] duration-150 lg:h-9 lg:justify-start lg:px-3 ${
+                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
                     active
                       ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                      : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[var(--brand)] dark:bg-[#63A2FF]"
-                    />
-                  )}
                   <Icon size={17} className="shrink-0" />
                   <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
                 </button>
@@ -193,18 +197,12 @@ export default function App() {
                   title={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setRoute(item.key)}
-                  className={`group relative flex h-10 w-full items-center justify-center gap-2.5 rounded-xl px-2.5 text-[13px] font-medium transition-[color,background-color] duration-150 lg:h-9 lg:justify-start lg:px-3 ${
+                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
                     active
                       ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                      : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[var(--brand)] dark:bg-[#63A2FF]"
-                    />
-                  )}
                   <Icon size={16} className="shrink-0" />
                   <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
                 </button>
@@ -213,7 +211,7 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Pinned Sidebar Footer: Account Pill + Quick Theme Toggle */}
+        {/* Pinned Sidebar Footer: Account + Quick Theme Toggle */}
         <div className="border-t border-[var(--border-subtle)] p-2 lg:p-3">
           <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:items-center lg:justify-between">
             <button
@@ -222,15 +220,15 @@ export default function App() {
               title={auth?.studentName || "个人中心"}
               className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-hover)] lg:flex-1"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0C2C5E] text-xs font-semibold text-[#F3C252] ring-1 ring-black/10 dark:bg-[#193A70] dark:ring-white/10">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-ink)]">
                 {auth?.studentName ? auth.studentName.slice(-1) : "U"}
               </span>
               <span className="hidden min-w-0 lg:block">
                 <span className="block truncate text-xs font-semibold text-[var(--text-primary)] tabular-nums">
-                  {auth?.studentId || "已登录学生"}
+                  {auth?.studentName || auth?.studentId || "已登录学生"}
                 </span>
-                <span className="block truncate text-xs text-[var(--text-muted)]">
-                  账号与设置
+                <span className="block truncate text-xs text-[var(--text-muted)] tabular-nums">
+                  {auth?.studentId || "账号与设置"}
                 </span>
               </span>
             </button>
@@ -250,9 +248,11 @@ export default function App() {
       {/* Main Content */}
       <main
         data-scroll-container
-        className="safe-top flex-1 pb-24 md:overflow-y-auto md:pb-8"
+        key={route}
+        data-page={route}
+        className="safe-top min-w-0 flex-1 pb-24 md:overflow-y-auto md:pb-8"
       >
-        <div className="mx-auto w-full max-w-[1120px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
+        <div className="mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
           <PageErrorBoundary resetKey={route}>
             {route === "today" && (
               <TodayPage
@@ -306,7 +306,7 @@ export default function App() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="底部导航"
-        className="safe-bottom fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md select-none md:hidden"
+        className="safe-bottom fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none md:hidden"
       >
         {PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
@@ -317,18 +317,14 @@ export default function App() {
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => setRoute(item.key)}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center pt-1.5 pb-1 text-xs font-medium transition-[color] duration-150 ${
-                active ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
+              className={`flex min-h-[58px] flex-col items-center justify-center pt-1.5 pb-1 text-xs transition-[color] duration-150 ${
+                active
+                  ? "font-semibold text-[var(--brand-ink)]"
+                  : "font-medium text-[var(--text-muted)]"
               }`}
             >
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-[var(--brand)] dark:bg-[#63A2FF]"
-                />
-              )}
-              <Icon size={19} />
-              <span className="mt-0.5 leading-none">{item.label}</span>
+              <Icon size={23} strokeWidth={active ? 2 : 1.7} />
+              <span className="mt-1 leading-none">{item.label}</span>
             </button>
           );
         })}

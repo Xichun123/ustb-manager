@@ -133,7 +133,7 @@ export function SelectionResults({
         return (
           <section
             key={kind}
-            className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
+            className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
           >
             <h2>
               <button
@@ -448,7 +448,7 @@ function CourseActions({
     <fieldset
       disabled={busy}
       aria-busy={busy}
-      className="flex shrink-0 items-center gap-1.5 disabled:opacity-55 max-lg:w-full max-lg:[&>button]:flex-1"
+      className="course-actions flex shrink-0 items-center gap-1.5 disabled:opacity-55 max-lg:w-full max-lg:[&>button]:flex-1"
     >
       <legend className="sr-only">{c.courseName}选课操作</legend>
       <button
@@ -461,6 +461,7 @@ function CourseActions({
       </button>
       <button
         type="button"
+        disabled={isBlocked || isConflict}
         onClick={() => onRun("cart")}
         className={`${actionBtn} border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]`}
       >
@@ -468,7 +469,7 @@ function CourseActions({
       </button>
       <button
         type="button"
-        disabled={isBlocked}
+        disabled={isBlocked || isConflict}
         onClick={() => onRun("select")}
         className={`${actionBtn} border ${
           isBlocked

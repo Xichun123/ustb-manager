@@ -1,15 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  api,
-  type ScheduleKind,
-  type ScheduleResult,
-  type TermOption,
-} from "../lib/transport";
+import { api, type ScheduleKind, type ScheduleResult, type TermOption } from "../lib/transport";
 import { Card, ErrorBanner } from "../components/UI";
 import { compareCourses, type DisplayCourse } from "../lib/schedule";
 import { ScheduleGrid, WEEKDAYS } from "./ScheduleGrid";
 import { ScheduleDetails } from "./ScheduleDetails";
-import { IconChevronDown, IconChevronLeft, IconChevronRight } from "../components/Icons";
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconWifiOff } from "../components/Icons";
 
 const MAX_WEEK = 25;
 const WEEK_NUMBERS = Array.from({ length: MAX_WEEK }, (_, idx) => idx + 1);
@@ -98,7 +93,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const [kind, setKind] = useState<ScheduleKind>("personal");
   const [selected, setSelected] = useState<DisplayCourse[] | null>(null);
   const [compare, setCompare] = useState(false);
-  const [mobileView, setMobileView] = useState<"grid" | "day">("grid");
+  const [mobileView, setMobileView] = useState<"grid" | "day">("day");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -178,6 +173,8 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
   const isCurrentTerm = Boolean(currentTermKey && `${year}-${semester}` === currentTermKey);
 
+  useEffect(() => setSelected(null), [kind, compare, week, allWeeks, year, semester, schedule]);
+
   const selectWeek = (targetWeek: number) => {
     setAllWeeks(false);
     setWeek(targetWeek);
@@ -219,28 +216,30 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
           </div>
 
           {/* Mobile quick switch moved into Row 1 to save vertical height */}
-          <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs sm:hidden">
+          <div className="inline-flex shrink-0 gap-1 text-[13px] sm:hidden">
             <button
               type="button"
+              aria-pressed={mobileView === "grid"}
               onClick={() => setMobileView("grid")}
-              className={`rounded-md px-2 py-1 font-medium ${
+              className={`min-h-10 rounded-md px-2 py-1 font-medium ${
                 mobileView === "grid"
                   ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
                   : "text-[var(--text-secondary)]"
               }`}
             >
-              整周网格
+              周视图
             </button>
             <button
               type="button"
+              aria-pressed={mobileView === "day"}
               onClick={() => setMobileView("day")}
-              className={`rounded-md px-2 py-1 font-medium ${
+              className={`min-h-10 rounded-md px-2 py-1 font-medium ${
                 mobileView === "day"
                   ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
                   : "text-[var(--text-secondary)]"
               }`}
             >
-              按日查看
+              日视图
             </button>
           </div>
         </div>
@@ -267,7 +266,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
             ))}
           </select>
 
-          <div className="flex w-full items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-0.5 text-xs sm:w-auto dark:bg-[var(--bg-subtle)]">
+          <div className="flex w-full items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs sm:w-auto dark:bg-[var(--bg-subtle)]">
             <div className="flex flex-1 items-center sm:flex-none">
               <button
                 type="button"
@@ -309,7 +308,6 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                 <IconChevronRight size={15} />
               </button>
             </div>
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
             <button
               type="button"
               onClick={() => setAllWeeks(true)}
@@ -333,16 +331,12 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
               const ev = e.nativeEvent as Event & { newState?: string };
               setWeekPickerOpen(ev.newState === "open");
             }}
-            className="ui-popover w-64"
+            className="ui-popover week-picker w-80"
           >
             <div className="p-3">
               <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
-                  选择教学周
-                </span>
-                <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                  1 – {MAX_WEEK} 周
-                </span>
+                <span className="text-xs font-semibold text-[var(--text-primary)]">选择教学周</span>
+                <span className="text-[11px] text-[var(--text-muted)] tabular-nums">1 – {MAX_WEEK} 周</span>
               </div>
 
               <div className="grid grid-cols-5 gap-1.5">
@@ -357,20 +351,15 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                       onClick={() => selectWeek(n)}
                       className={`relative flex h-9 flex-col items-center justify-center rounded-lg border text-xs tabular-nums transition-[background-color,color,border-color] duration-150 ${
                         isSelected
-                          ? "border-[var(--brand)] bg-[var(--brand)] font-semibold text-white shadow-xs"
+                          ? "border-transparent bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                           : isTodayWeek
-                            ? "border-[var(--gold-border)] bg-[var(--gold-soft)] font-semibold text-[var(--gold)] hover:brightness-95"
-                            : "border-transparent bg-[var(--bg-subtle)]/80 font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-hover)]/65 dark:hover:bg-[var(--bg-segment-active)]"
+                            ? "border-transparent font-semibold text-[var(--brand-ink)] hover:brightness-95"
+                            : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                       }`}
                     >
                       <span>{n}</span>
                       {isTodayWeek && (
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 h-1 w-1 rounded-full ${
-                            isSelected ? "bg-white/90" : "bg-[#D99B16] dark:bg-[#F3C252]"
-                          }`}
-                        />
+                        <span aria-hidden="true" className="mt-0.5 h-1 w-1 rounded-full bg-[var(--brand)]" />
                       )}
                     </button>
                   );
@@ -380,10 +369,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
               {isCurrentTerm && currentWeek != null && (
                 <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px]">
                   <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] tabular-nums">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full bg-[#D99B16] dark:bg-[#F3C252]"
-                    />
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--brand)]" />
                     本周 · 第 {currentWeek} 周
                   </span>
                   {(allWeeks || week !== currentWeek) && (
@@ -405,7 +391,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
       {/* Second Compact Row: Source Segmented Radios + Cart Overlay & Legend + Mobile Day/Week Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <fieldset className="grid w-full min-w-0 grid-cols-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 sm:w-auto">
+          <fieldset className="grid w-full min-w-0 grid-cols-3 border-b border-[var(--border-subtle)] sm:w-auto">
             <legend className="sr-only">课表类型</legend>
             {(Object.keys(SOURCES) as ScheduleKind[]).map((key) => (
               <label key={key} className="relative">
@@ -418,9 +404,9 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                     setCompare(false);
                     setKind(key);
                   }}
-                  className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[9px] checked:bg-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-focus)]"
+                  className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none border-b-2 border-transparent checked:border-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-focus)]"
                 />
-                <span className="pointer-events-none relative flex min-h-8.5 items-center justify-center px-2 text-xs font-medium text-[var(--text-secondary)] transition-[color] duration-150 peer-checked:font-semibold peer-checked:text-white sm:px-3.5">
+                <span className="pointer-events-none relative flex min-h-10 items-center justify-center px-2 text-sm font-medium text-[var(--text-secondary)] transition-[color] duration-150 peer-checked:font-semibold peer-checked:text-[var(--brand-ink)] sm:px-3.5">
                   {SOURCES[key]}
                 </span>
               </label>
@@ -446,7 +432,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                 已选
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-[var(--gold)] bg-[var(--gold-soft)]" />
+                <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-[var(--text-muted)] bg-[var(--bg-subtle)]" />
                 购物车
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -478,20 +464,20 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
       {overlay.error && <ErrorBanner message={overlay.error} onRetry={overlay.retry} />}
       {error && (
-        <ErrorBanner
-          message={error}
-          onRetry={() => (year ? setRetry : setInitRetry)((n) => n + 1)}
-        />
+        <ErrorBanner message={error} onRetry={() => (year ? setRetry : setInitRetry)((n) => n + 1)} />
       )}
       {schedule?.offline && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3.5 py-2 text-xs text-[var(--warn-text)]"
+          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3.5 py-2.5 text-xs text-[var(--warn-text)]"
         >
-          <span>正在显示上次保存的{SOURCES[kind]}，排课可能已变化。</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <IconWifiOff size={15} className="shrink-0" />
+            <span>正在显示离线缓存的{SOURCES[kind]}，排课可能已变化。</span>
+          </div>
           <button
             type="button"
-            className="shrink-0 font-semibold underline underline-offset-2"
+            className="min-h-8 shrink-0 rounded-lg border border-[var(--warn-border)] bg-[var(--bg-surface)]/80 px-2.5 font-medium text-[var(--warn-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface)]"
             onClick={() => setRetry((n) => n + 1)}
           >
             重新加载
@@ -499,69 +485,72 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
         </div>
       )}
 
-      {!error && (
-        <Card className="@container overflow-hidden p-0!">
-          {loading ? (
-            <div className="py-14 text-center text-sm text-[var(--text-muted)]">正在加载课表…</div>
-          ) : !schedule || schedule.items.length === 0 ? (
-            <div role="status" className="p-6 py-12 text-center text-sm text-[var(--text-secondary)]">
-              <p>{emptyTitle(kind, allWeeks)}</p>
-              {!allWeeks && (
-                <button
-                  type="button"
-                  onClick={() => setAllWeeks(true)}
-                  className="mt-2.5 inline-flex min-h-9 items-center rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand-ink)]"
-                >
-                  查看整学期
-                </button>
+      <div className={selected ? "schedule-workspace" : ""}>
+        <div className="min-w-0 space-y-3">
+          {!error && (
+            <Card className="@container overflow-hidden p-0!">
+              {loading ? (
+                <div className="py-14 text-center text-sm text-[var(--text-muted)]">正在加载课表…</div>
+              ) : !schedule || schedule.items.length === 0 ? (
+                <div role="status" className="p-6 py-12 text-center text-sm text-[var(--text-secondary)]">
+                  <p>{emptyTitle(kind, allWeeks)}</p>
+                  {!allWeeks && (
+                    <button
+                      type="button"
+                      onClick={() => setAllWeeks(true)}
+                      className="mt-2.5 inline-flex min-h-9 items-center rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand-ink)]"
+                    >
+                      查看整学期
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ScheduleGrid
+                  items={displayedItems}
+                  periods={periods}
+                  dates={schedule.dates}
+                  mobileView={mobileView}
+                  onSelect={setSelected}
+                />
               )}
-            </div>
-          ) : (
-            <ScheduleGrid
-              items={displayedItems}
-              periods={periods}
-              dates={schedule.dates}
-              mobileView={mobileView}
-              onSelect={setSelected}
-            />
+            </Card>
           )}
-        </Card>
-      )}
 
-      {!loading && unscheduled.length > 0 && (
-        <Card>
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-            本学期未排时间地点的课程
-          </h2>
-          <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
-            {unscheduled.map((course) => (
-              <li key={course.courseId + course.weekText}>
-                <button
-                  type="button"
-                  onClick={() => setSelected([course])}
-                  className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm transition-[color] duration-150 hover:text-[var(--brand-ink)]"
-                >
-                  <span className="min-w-0 break-words font-medium">{course.courseName}</span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)] tabular-nums">
-                    <span>{course.weekText || "周次待定"}</span>
-                    <IconChevronRight size={14} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {selected && (
-        <ScheduleDetails
-          courses={selected}
-          source={selected[0].origin ? "课程对照" : SOURCES[kind]}
-          periods={periods}
-          day={WEEKDAYS[selected[0].weekday - 1]}
-          onClose={() => setSelected(null)}
-        />
-      )}
+          {!loading && unscheduled.length > 0 && (
+            <Card>
+              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                本学期未排时间地点的课程
+              </h2>
+              <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
+                {unscheduled.map((course) => (
+                  <li key={course.courseId + course.weekText}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected([course])}
+                      className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm transition-[color] duration-150 hover:text-[var(--brand-ink)]"
+                    >
+                      <span className="min-w-0 break-words font-medium">{course.courseName}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)] tabular-nums">
+                        <span>{course.weekText || "周次待定"}</span>
+                        <IconChevronRight size={14} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+        {selected && (
+          <ScheduleDetails
+            courses={selected}
+            source={selected[0].origin ? "课程对照" : SOURCES[kind]}
+            periods={periods}
+            day={WEEKDAYS[selected[0].weekday - 1]}
+            onClose={() => setSelected(null)}
+          />
+        )}
+      </div>
     </div>
   );
 }

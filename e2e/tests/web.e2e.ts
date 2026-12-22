@@ -2,8 +2,28 @@ import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
 test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () => {
+  test("SMS failure survives automatic puzzle refresh until a manual retry", async ({ app, browser, screen }) => {
+    await browser.setViewport({ width: 390, height: 844 });
+    await browser.route(/\/api\/auth\/sms\/send$/, route =>
+      route.fulfill({ status: 400, json: { detail: "拼图位置有误，请重试" } })
+    );
+    await app.open("/");
+    await screen.getByRole("button", /短信/).click();
+    await screen.getByRole("textbox", /手机号/).fill("10000000000");
+    const send = screen.getByRole("button", /发送验证码|获取验证码/);
+    await expect(send).toBeVisible();
+    const refreshed = browser.waitForResponse(/\/api\/auth\/sms\/start$/);
+    await send.click();
+    await refreshed;
+    const failure = screen.getByText("拼图位置有误，请重试");
+    await expect(failure).toBeVisible();
+    await screen.getByRole("button", "换一张").click();
+    await expect(failure).toHaveCount(0);
+  });
+
   test("login via cookie, navigate all core academic & selection flows, verify modals and dark mode", async ({
     app,
+    browser,
     screen,
   }) => {
     await app.open("/");
@@ -35,6 +55,9 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "课表").click();
     await expect(screen.getByText("课程表")).toBeVisible();
     await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible({ timeout: 8_000 });
+    await browser.setViewport({ width: 390, height: 844 });
+    await screen.getByRole("button", /按日查看|^日$|日视图/).click();
+    await browser.setViewport({ width: 1120, height: 680 });
     await screen.getByRole("button", /操作系统原理/).click();
     await expect(screen.getByText("授课教师")).toBeVisible();
     await expect(screen.getByText("张明远").last()).toBeVisible();
@@ -185,6 +208,37 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "清除时间").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
 
+    // Cart submission must stop on a conflict and must not repeat a failed write.
+    const cart = ["选修课甲", "选修课乙"].map((courseName, i) => ({
+      actionId: `mock-action-${i}`, courseName, courseCode: `mock-${i}`, credits: 2,
+    }));
+    let checks = 0;
+    let writes = 0;
+    await browser.route(/\/api\/selection\/cart\?/, route =>
+      route.fulfill({ json: { total: 2, totalCredits: 4, items: cart } })
+    );
+    await browser.route(/\/api\/selection\/preflight$/, route => {
+      const blocked = ++checks === 2;
+      return route.fulfill({ json: {
+        allowed: !blocked, code: blocked ? "-9" : "1", message: blocked ? "模拟时间冲突" : "通过",
+      } });
+    });
+    await browser.route(/\/api\/selection\/cart\/submit$/, route => {
+      writes++;
+      return route.fulfill({ status: 503, json: { detail: "模拟提交失败" } });
+    });
+    await screen.getByRole("button", "购物车").click();
+    await screen.getByRole("button", "提交购物车").click();
+    await screen.getByRole("button", "确认并预检").click();
+    await expect(screen.getByText(/模拟时间冲突，购物车未提交/)).toBeVisible();
+    expect(checks).toBe(2);
+    expect(writes).toBe(0);
+    await screen.getByRole("button", "提交购物车").click();
+    await screen.getByRole("button", "确认并预检").click();
+    await expect(screen.getByText("模拟提交失败")).toBeVisible();
+    expect(checks).toBe(4);
+    expect(writes).toBe(1);
+
     // 9. Campus WiFi: passwordless on-campus portal status + remember password + 1-click re-login + forget
     await screen.getByRole("button", "校园网").click();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
@@ -196,7 +250,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("MacBook Pro")).toBeVisible();
     await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
-    await expect(screen.getByText("微信充值")).toBeVisible();
+    await expect(screen.getByRole("cell", "微信充值")).toBeVisible();
     await expect(screen.getByRole("button", "忘记密码")).toBeVisible();
     await app.screenshot("web-wifi");
 
@@ -212,7 +266,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
 
     // 10. Profile + dark mode toggle
     await screen.getByRole("button", "我的").click();
-    await expect(screen.getByText("林知行")).toBeVisible();
+    await expect(screen.getByText("林知行").last()).toBeVisible();
     await screen.getByRole("button", "深色").click();
   });
 });

@@ -1,4 +1,12 @@
-import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from "react";
+import {
+  Component,
+  useCallback,
+  useSyncExternalStore,
+  useEffect,
+  useRef,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { IconAlert, IconClose } from "./Icons";
 
 export class PageErrorBoundary extends Component<
@@ -34,16 +42,68 @@ export class PageErrorBoundary extends Component<
   }
 }
 
-export function Card({
+// A hidden native dialog can still make the page inert. Mount only the active layout.
+function subscribeToWidth(query: string, notify: () => void) {
+  const media = window.matchMedia(query);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+
+export function useMedia(query: string) {
+  return useSyncExternalStore(
+    useCallback((notify: () => void) => subscribeToWidth(query, notify), [query]),
+    () => window.matchMedia(query).matches,
+    () => false
+  );
+}
+
+export function DetailPanel({
   children,
+  label,
+  onClose,
   className = "",
 }: {
   children: ReactNode;
+  label: string;
+  onClose: () => void;
   className?: string;
 }) {
+  const wide = useMedia("(min-width: 64rem)");
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!wide) return;
+    const el = panel.current;
+    if (!el) return;
+    const bounds = el.getBoundingClientRect();
+    if (bounds.top > window.innerHeight / 3 || bounds.bottom > window.innerHeight) {
+      el.scrollIntoView({ block: "start" });
+    }
+  }, [wide, label]);
+  if (wide) {
+    return (
+      <section
+        ref={panel}
+        aria-label={label}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+        className={`detail-panel flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${className}`}
+      >
+        {children}
+      </section>
+    );
+  }
+  return (
+    <Modal label={label} onClose={onClose} className="flex w-full max-w-xl flex-col p-0!">
+      {children}
+    </Modal>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--shadow-card)] ${className}`}
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 ${className}`}
     >
       {children}
     </div>
@@ -62,25 +122,15 @@ export function SectionTitle({
   return (
     <div className="mb-3.5 flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold leading-snug text-[var(--text-primary)]">
-          {title}
-        </h2>
-        {subtitle && (
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>
-        )}
+        <h2 className="text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>}
       </div>
       {action}
     </div>
   );
 }
 
-export function ErrorBanner({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry?: () => void;
-}) {
+export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div
       role="alert"
@@ -94,7 +144,7 @@ export function ErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-8 shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--bg-surface)]/70 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface)]"
+          className="min-h-8 shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]"
         >
           重试
         </button>
@@ -116,14 +166,12 @@ export function EmptyState({
 }) {
   return (
     <div
-      className={`rounded-xl bg-[var(--bg-subtle)]/75 px-4 text-center ${
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 px-4 text-center ${
         compact ? "py-6" : "py-9"
       }`}
     >
       <p className="text-sm font-medium text-[var(--text-secondary)]">{title}</p>
-      {detail && (
-        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{detail}</p>
-      )}
+      {detail && <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{detail}</p>}
       {action && <div className="mt-3.5 flex justify-center">{action}</div>}
     </div>
   );
@@ -151,16 +199,14 @@ export function MetricTile({
     rose: "text-[var(--danger-text)]",
   };
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-card)]">
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
       <div className="text-xs font-medium text-[var(--text-muted)]">{label}</div>
       <div
         className={`mt-1 text-lg font-semibold leading-tight tabular-nums min-[360px]:text-[21px] ${valueClass[effectiveTone]}`}
       >
         {value}
       </div>
-      {hint && (
-        <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">{hint}</div>
-      )}
+      {hint && <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">{hint}</div>}
     </div>
   );
 }
@@ -192,7 +238,7 @@ export function MetricStrip({
         : "grid-cols-2 sm:grid-cols-4";
   return (
     <div
-      className={`grid ${cols} overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] ${className}`}
+      className={`grid ${cols} overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${className}`}
     >
       {items.map((item, idx) => (
         <div
@@ -212,9 +258,7 @@ export function MetricStrip({
             {item.value}
           </div>
           {item.hint && (
-            <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">
-              {item.hint}
-            </div>
+            <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">{item.hint}</div>
           )}
         </div>
       ))}
@@ -270,12 +314,9 @@ export function Badge({
   className?: string;
 }) {
   const styles: Record<string, string> = {
-    neutral:
-      "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
-    indigo:
-      "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
-    brand:
-      "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
+    neutral: "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
+    indigo: "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
+    brand: "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
     gold: "border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--gold)]",
     emerald: "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]",
     amber: "border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)]",
@@ -297,12 +338,14 @@ export function Badge({
 export function Modal({
   label,
   labelledBy,
+  busy = false,
   onClose,
   children,
   className = "w-full max-w-md",
 }: {
   label?: string;
   labelledBy?: string;
+  busy?: boolean;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -321,7 +364,7 @@ export function Modal({
     }
 
     const handleClose = () => {
-      onCloseRef.current();
+      if (!dialog.open) onCloseRef.current();
     };
     dialog.addEventListener("close", handleClose);
 
@@ -331,18 +374,13 @@ export function Modal({
     const isOutsidePanel = (e: PointerEvent) => {
       const box = panelRef.current?.getBoundingClientRect();
       if (!box) return false;
-      return (
-        e.clientX < box.left ||
-        e.clientX > box.right ||
-        e.clientY < box.top ||
-        e.clientY > box.bottom
-      );
+      return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
     };
     const onPointerDown = (e: PointerEvent) => {
       pressedOutside = isOutsidePanel(e);
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutsidePanel(e) && dialog.open) {
+      if (pressedOutside && isOutsidePanel(e) && dialog.open && !dialog.hasAttribute("aria-busy")) {
         dialog.close();
       }
       pressedOutside = false;
@@ -372,12 +410,16 @@ export function Modal({
       ref={dialogRef}
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
-      {...({ closedby: "any" } as Record<string, string>)}
+      aria-busy={busy || undefined}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
+      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
       className={`ui-dialog w-[calc(100vw-2rem)] ${dialogMaxWidth}`}
     >
       <div
         ref={panelRef}
-        className={`max-h-[86dvh] w-full overflow-hidden overscroll-contain rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-overlay)] p-5 text-[var(--text-primary)] shadow-[var(--shadow-modal)] ${className}`}
+        className={`max-h-[86dvh] w-full overflow-y-auto overscroll-contain rounded-xl bg-[var(--bg-overlay)] p-5 text-[var(--text-primary)] shadow-[var(--shadow-modal)] ${className}`}
       >
         {children}
       </div>

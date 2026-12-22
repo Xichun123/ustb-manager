@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Badge, Modal, ModalCloseButton } from "../components/UI";
+import { Badge, DetailPanel, ModalCloseButton } from "../components/UI";
 import type { DisplayCourse } from "../lib/schedule";
 
 export function ScheduleDetails({
@@ -21,10 +21,9 @@ export function ScheduleDetails({
   const metaLine = [source, day, !single && `共 ${courses.length} 条排课`].filter(Boolean).join(" · ");
 
   return (
-    <Modal
+    <DetailPanel
       label={heading}
       onClose={onClose}
-      className="flex w-full max-w-md flex-col p-0!"
     >
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
         <div className="min-w-0">
@@ -56,8 +55,9 @@ export function ScheduleDetails({
                   <span className="text-xs font-medium text-[var(--text-secondary)]">排课信息</span>
                 )}
                 <div className="flex items-center gap-1.5">
+                  {!single && index === 0 && <Badge tone="rose">同格多课</Badge>}
                   {course.origin && (
-                    <Badge tone={course.origin === "已选" ? "brand" : "gold"}>
+                    <Badge tone={course.origin === "已选" ? "brand" : "amber"}>
                       {course.origin}
                     </Badge>
                   )}
@@ -117,6 +117,6 @@ export function ScheduleDetails({
           );
         })}
       </div>
-    </Modal>
+    </DetailPanel>
   );
 }

@@ -50,15 +50,18 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     }
   }, []);
 
-  const loadSMSPuzzle = useCallback(async () => {
-    setError(null);
+  const loadSMSPuzzle = useCallback(async (opts?: { preserveError?: boolean }) => {
+    if (!opts?.preserveError) {
+      setError(null);
+    }
     setSliderX(0);
     setSmsBusy(true);
     try {
       const ch = await api.startSMSLogin();
       setSms(ch);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setError((prev) => (opts?.preserveError && prev ? `${prev}，换图失败，请重试` : message));
     } finally {
       setSmsBusy(false);
     }
@@ -121,15 +124,13 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     try {
       const img = bgImgRef.current;
       const scale =
-        img && img.clientWidth > 0 && img.naturalWidth > 0
-          ? img.naturalWidth / img.clientWidth
-          : 1;
+        img && img.clientWidth > 0 && img.naturalWidth > 0 ? img.naturalWidth / img.clientWidth : 1;
       const xCoord = Math.round(sliderX * scale);
       await api.sendSMSCode(sms.challengeId, phone.trim(), xCoord, 5);
       setSmsSent(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      await loadSMSPuzzle();
+      await loadSMSPuzzle({ preserveError: true });
     } finally {
       setSmsBusy(false);
     }
@@ -169,56 +170,38 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const directClient = api.isDirectClient();
 
   return (
-    <div className="safe-top safe-bottom flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-4 py-6 sm:px-6 sm:py-10">
-      <div className="grid w-full max-w-[860px] overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)] md:grid-cols-[1fr_1.15fr]">
-        {/* Single Semantic USTB Steel Cobalt Brand Panel (compact masthead on mobile, architectural side panel on desktop) */}
+    <div className="safe-top safe-bottom min-h-dvh bg-[var(--bg-surface)]">
+      <div className="mx-auto grid w-full md:min-h-dvh md:grid-cols-2">
         <section
           aria-label="应用介绍"
-          className="relative flex flex-col justify-between overflow-hidden bg-[#0C2C5E] p-5 text-white sm:p-6 md:p-8"
+          className="flex flex-col items-center px-6 pt-12 pb-2 md:justify-center md:bg-[var(--brand-soft)] md:px-[7vw] md:py-10"
         >
-          {/* Subtle architectural blueprint lines */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-[0.11]"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, rgba(255,255,255,0.4) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.4) 1px, transparent 1px)",
-              backgroundSize: "36px 36px",
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-20 -bottom-24 h-64 w-64 rounded-full bg-[#D99B16]/20 blur-3xl"
-          />
-
-          <div className="relative">
-            <div className="flex items-center gap-3.5">
-              <img
-                src="/icon-192.png"
-                alt=""
-                className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-md ring-1 ring-white/20 md:h-12 md:w-12"
-              />
+          <div className="w-full max-w-md">
+            <div className="flex flex-col items-center gap-4 text-center md:flex-row md:text-left">
+              <img src="/campus-gate.svg" alt="" className="h-16 w-34 dark:brightness-150 md:hidden" />
+              <img src="/icon-192.png" alt="" className="hidden size-11 rounded-xl md:block" />
               <div>
-                <h1 className="text-lg font-semibold tracking-tight text-white md:text-xl">
-                  北科教务
-                </h1>
-                <p className="mt-0.5 text-xs text-blue-100/85">北京科技大学教务与校园网助手</p>
+                <h1 className="text-2xl font-semibold tracking-tight">北科教务</h1>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">北京科技大学教务与校园网助手</p>
               </div>
             </div>
 
             <div className="hidden md:block">
-              <div className="mt-8 h-px w-12 bg-[#F3C252]/80" />
-
-              <p className="mt-5 text-[15px] leading-relaxed font-medium text-white/95">
+              <img
+                src="/campus-hall.svg"
+                alt=""
+                className="mx-auto mt-10 w-full max-w-md dark:brightness-150"
+              />
+              <p className="mt-7 text-[14.5px] leading-relaxed font-medium text-[var(--text-primary)]">
                 {directClient
                   ? "由本机直接连接学校系统，所有登录凭据仅加密留存在当前设备。"
                   : "轻量网页端入口，一站管理课表、成绩、选课、培养方案与校园网。"}
               </p>
 
-              <ul className="mt-6 space-y-3 text-[13px] leading-relaxed text-blue-100/85">
+              <ul className="mt-6 space-y-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                 {HIGHLIGHTS.map((text) => (
                   <li key={text} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#F3C252]/20 text-[#F3C252]">
+                    <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand-ink)]">
                       <IconCheck size={12} />
                     </span>
                     <span>{text}</span>
@@ -228,29 +211,22 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             </div>
           </div>
 
-          <div className="relative mt-8 hidden items-center gap-2 border-t border-white/15 pt-4 text-xs text-blue-100/75 md:flex">
-            <IconShield size={15} className="shrink-0 text-[#F3C252]" />
+          <div className="mt-8 hidden w-full max-w-md items-center gap-2 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--text-muted)] md:flex">
+            <IconShield size={15} className="shrink-0 text-[var(--brand-ink)]" />
             <span>{directClient ? "本机直连 · 离线课表自动缓存" : "加密会话保护 · 支持离线缓存"}</span>
           </div>
         </section>
 
         {/* Right Interactive Auth Panel */}
-        <section className="flex flex-col justify-between p-5 sm:p-8">
-          <div>
-            <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)] md:text-lg">
-                登录统一身份认证
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                推荐使用微信扫码，免输密码快速完成认证
-              </p>
-            </div>
+        <section className="flex items-center justify-center px-6 pb-8 md:py-10">
+          <div className="w-full max-w-sm">
+            <h2 className="hidden text-2xl font-semibold md:block">登录北科教务</h2>
 
-            {/* Segmented Auth Mode Switch */}
+            {/* Flat Underline Auth Mode Switch */}
             <div
               role="group"
               aria-label="选择登录方式"
-              className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs font-medium"
+              className="mt-5 grid grid-cols-3 border-b border-[var(--border-subtle)] text-[13px]"
             >
               {(
                 [
@@ -266,13 +242,19 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                     setError(null);
                     setTab(k);
                   }}
-                  className={`min-h-9 whitespace-nowrap rounded-lg px-2 transition-[color,background-color,box-shadow] duration-150 ${
+                  className={`relative min-h-10 whitespace-nowrap px-2 pb-2.5 pt-1 transition-colors duration-150 ${
                     tab === k
-                      ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)] shadow-xs ring-1 ring-[var(--border-subtle)] dark:ring-[var(--border-strong)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      ? "font-semibold text-[var(--brand-ink)]"
+                      : "font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {label}
+                  {tab === k && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[var(--brand)]"
+                    />
+                  )}
                 </button>
               ))}
             </div>
@@ -287,12 +269,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             <div className="mt-5 min-h-[300px]">
               {tab === "qr" && (
                 <div className="flex flex-col items-center py-2">
-                  <div className="relative flex h-52 w-52 items-center justify-center rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-slate-900/10">
-                    {/* Subtle cobalt viewfinder corners */}
-                    <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-3.5 w-3.5 rounded-tl-md border-t-2 border-l-2 border-[#0C2C5E]/55" />
-                    <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 h-3.5 w-3.5 rounded-tr-md border-t-2 border-r-2 border-[#0C2C5E]/55" />
-                    <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-[#0C2C5E]/55" />
-                    <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 h-3.5 w-3.5 rounded-br-md border-r-2 border-b-2 border-[#0C2C5E]/55" />
+                  <div className="flex h-52 w-52 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-white p-3.5">
                     {qr?.qrImageBase64 ? (
                       <img
                         src={qr.qrImageBase64}
@@ -300,9 +277,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                         className="h-full w-full object-contain"
                       />
                     ) : (
-                      <span className="text-xs text-slate-500">
-                        {qrLoading ? "加载中…" : "暂无二维码"}
-                      </span>
+                      <span className="text-xs text-slate-500">{qrLoading ? "加载中…" : "暂无二维码"}</span>
                     )}
                   </div>
 
@@ -313,7 +288,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                     type="button"
                     onClick={loadQR}
                     disabled={qrLoading}
-                    className="mt-3.5 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                    className="mt-3.5 inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
                   >
                     <IconRefresh size={14} className={qrLoading ? "motion-safe:animate-spin" : ""} />
                     刷新二维码
@@ -341,13 +316,22 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                     />
                   </div>
 
+                  {!sms && !smsBusy && (
+                    <button
+                      type="button"
+                      className="min-h-10 text-sm text-[var(--brand-ink)]"
+                      onClick={() => void loadSMSPuzzle()}
+                    >
+                      重新加载拼图
+                    </button>
+                  )}
                   {sms && (
                     <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-3">
                       <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                         <span>拖动滑块对齐缺口后发送短信</span>
                         <button
                           type="button"
-                          onClick={loadSMSPuzzle}
+                          onClick={() => void loadSMSPuzzle()}
                           className="font-medium text-[var(--brand-ink)] hover:underline"
                         >
                           换一张
@@ -421,9 +405,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                 <div className="space-y-3.5">
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                     适用于高级场景：从已登录的{" "}
-                    <code className="font-mono font-medium text-[var(--text-primary)]">
-                      byyt.ustb.edu.cn
-                    </code>{" "}
+                    <code className="font-mono font-medium text-[var(--text-primary)]">byyt.ustb.edu.cn</code>{" "}
                     浏览器会话复制 Cookie 字符串并验证登录。
                   </div>
                   <div>

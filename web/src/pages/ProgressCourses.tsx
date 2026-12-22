@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type ProgressCoursePage } from "../lib/transport";
-import { Badge, EmptyState, ErrorBanner, Modal, ModalCloseButton } from "../components/UI";
+import { Badge, EmptyState, ErrorBanner, DetailPanel, ModalCloseButton } from "../components/UI";
 
 export type CourseGroup = { kind: "category" | "module"; id: string; name: string };
 type EarnedFilter = "all" | "unearned" | "earned";
@@ -183,10 +183,9 @@ export function ProgressCourses({
   })();
 
   return (
-    <Modal
+    <DetailPanel
       label={`${group.name}课程明细`}
       onClose={onClose}
-      className="flex w-full max-w-xl flex-col p-0!"
     >
       {/* Header */}
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
@@ -221,9 +220,9 @@ export function ProgressCourses({
                   key={opt.id}
                   type="button"
                   onClick={() => handleFilterChange(opt.id)}
-                  className={`min-h-8 rounded-[9px] px-3 whitespace-nowrap ${
+                  className={`min-h-8 rounded-lg px-3 whitespace-nowrap transition-colors duration-150 ${
                     active
-                      ? "bg-[var(--brand)] text-white shadow-xs"
+                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -352,6 +351,6 @@ export function ProgressCourses({
           </button>
         </nav>
       )}
-    </Modal>
+    </DetailPanel>
   );
 }

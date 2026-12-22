@@ -2,25 +2,25 @@ import { useEffect, useState } from "react";
 import { api, type RuntimeInfo, type ThemeMode, type UserProfile } from "../lib/transport";
 import { Badge, Card, SectionTitle } from "../components/UI";
 import {
-  IconCalendar,
   IconChevronRight,
-  IconExam,
   IconMonitor,
   IconMoon,
-  IconNotice,
-  IconProgress,
-  IconSelection,
+  IconServiceCalendar,
+  IconServiceExam,
+  IconServiceNotice,
+  IconServiceProgress,
+  IconServiceSelection,
   IconShield,
   IconSun,
 } from "../components/Icons";
 import type { RouteKey } from "./TodayPage";
 
-const MOBILE_SERVICES: { key: RouteKey; label: string; icon: typeof IconExam }[] = [
-  { key: "exams", label: "考试安排", icon: IconExam },
-  { key: "notices", label: "通知公告", icon: IconNotice },
-  { key: "calendar", label: "月度校历", icon: IconCalendar },
-  { key: "progress", label: "培养方案", icon: IconProgress },
-  { key: "selection", label: "选课中心", icon: IconSelection },
+const MOBILE_SERVICES: { key: RouteKey; label: string; icon: typeof IconServiceExam }[] = [
+  { key: "exams", label: "考试安排", icon: IconServiceExam },
+  { key: "notices", label: "通知公告", icon: IconServiceNotice },
+  { key: "calendar", label: "月度校历", icon: IconServiceCalendar },
+  { key: "progress", label: "培养方案", icon: IconServiceProgress },
+  { key: "selection", label: "选课中心", icon: IconServiceSelection },
 ];
 
 export function ProfilePage({
@@ -49,15 +49,15 @@ export function ProfilePage({
   };
 
   return (
-    <div className="space-y-3.5 lg:max-w-4xl lg:space-y-5">
-      <header>
+    <div className="profile-grid grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+      <header className="lg:col-span-2">
         <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">我的</h1>
       </header>
 
       {/* Student Identity Card */}
       <Card>
         <div className="flex items-start gap-3.5 sm:gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0C2C5E] text-base font-semibold text-[#F3C252] shadow-xs ring-1 ring-black/10 dark:bg-[#193A70] dark:ring-white/12 sm:h-13 sm:w-13">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--brand-soft)] text-base font-semibold text-[var(--brand-ink)] sm:h-13 sm:w-13">
             {profile?.name ? profile.name.slice(-2) : "U"}
           </div>
           <div className="min-w-0 flex-1">
@@ -65,7 +65,7 @@ export function ProfilePage({
               <span className="text-base font-semibold text-[var(--text-primary)]">
                 {profile?.name || "已登录学生"}
               </span>
-              {profile?.grade && <Badge tone="gold">{profile.grade} 级</Badge>}
+              {profile?.grade && <Badge tone="brand">{profile.grade} 级</Badge>}
             </div>
             <div className="mt-0.5 font-mono text-xs text-[var(--text-secondary)] tabular-nums">
               {profile?.studentId || "—"}
@@ -74,7 +74,7 @@ export function ProfilePage({
               {[profile?.college, profile?.major, profile?.className]
                 .filter(Boolean)
                 .map((part, idx) => (
-                  <span key={part} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span key={part} className="inline-flex items-center gap-1.5 break-words">
                     {idx > 0 && <span aria-hidden="true">·</span>}
                     <span>{part}</span>
                   </span>
@@ -84,13 +84,13 @@ export function ProfilePage({
         </div>
       </Card>
 
-      {/* Appearance Theme Segmented Control */}
+      {/* Appearance Theme Selector (Stitch 04.05 / 07.02 flat 3-card selector) */}
       <Card>
-        <SectionTitle title="外观主题" subtitle="切换浅色、深色或自动跟随系统设置" />
+        <SectionTitle title="外观设置" />
         <div
           role="group"
           aria-label="选择外观主题"
-          className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1"
+          className="theme-options grid divide-y divide-[var(--border-subtle)] md:grid-cols-3 md:gap-2 md:divide-none"
         >
           {(
             [
@@ -104,15 +104,17 @@ export function ProfilePage({
               <button
                 key={mode}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onThemeChange(mode)}
-                className={`flex min-h-9.5 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
+                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-xs transition-[background-color,color,border-color] duration-150 sm:flex-row sm:gap-1.5 ${
                   active
-                    ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)] shadow-xs ring-1 ring-[var(--border-subtle)] dark:ring-[var(--border-strong)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "border-[var(--brand)] bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={16} />
                 <span>{label}</span>
+                {active && <span aria-hidden="true" className="ml-auto md:hidden">✓</span>}
               </button>
             );
           })}
@@ -120,7 +122,7 @@ export function ProfilePage({
       </Card>
 
       {/* Mobile-only Grouped Services List */}
-      <Card className="overflow-hidden p-0! md:hidden">
+      <Card className="overflow-hidden p-0! lg:col-start-2 lg:row-span-2 lg:row-start-2">
         <div className="border-b border-[var(--border-subtle)] px-4 py-2.5">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">教务服务</h2>
         </div>
@@ -132,12 +134,10 @@ export function ProfilePage({
                 key={item.key}
                 type="button"
                 onClick={() => onNavigate(item.key)}
-                className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-sm font-medium text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
+                className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left text-sm font-medium text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
               >
                 <span className="flex items-center gap-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)]">
-                    <Icon size={15} />
-                  </span>
+                  <Icon size={20} className="shrink-0" />
                   <span>{item.label}</span>
                 </span>
                 <IconChevronRight size={16} className="text-[var(--text-muted)]" />

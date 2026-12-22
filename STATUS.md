@@ -14,7 +14,8 @@
 - **学业警示**区分未发布、暂无数据、已发布有警示及明确正常。缺少发布状态、警示标记或正常结论所需的统计依据时不显示“学业正常”。
 - **选课中心**支持空闲时间筛课，每页最多 100 条，按待选、本次已选、已修通过分组。已选优先，未通过和未知成绩留在待选。官网抽查 `queryKxrw.xscj` 与成绩单相符，按课程代码查历次记录。已修课程默认折叠，搜索时展开匹配项，再次选课需确认并预检，成功后刷新列表，写操作不自动重试。截图见 `build/acceptance/selection-history/`。
 - **培养方案**按模块分页与学分类别展示课程及归属，并由 `cj`/`xscj` 推导已获得/未获得/未通过状态（不回传原始成绩）用于弹窗分组与三态筛选。官网核对 2024 级方案确认 `queryBxkqk` 返回全零且 `queryXflbyq1` 含嵌套类别，故零值总览回退展示 `getgpa` 已获学分/门数与类别达标进度（不对类别学分求和）。见 `core/byyt/progress_courses.go`。
-- **全界面体验与响应壳层**采用「北科钢蓝 + 银杏金」浅/深双色体系、三段式响应式导航（桌面侧栏、768px 分屏图标轨、移动端 5 项底栏）与原生 `<dialog>` 弹窗，逐屏重做全部 11 个主界面与 4 类弹窗。已完成四视口（宽矮/桌面/分屏/手机）双主题巡检、`test:web`、`test:mac` 及真实 Chrome（1440×643）后台实机核验；验收截图见 `build/acceptance/ui-redesign/`。
+- **共享前端**按 37 张定稿实施 11 个主界面。Loop 任务 `CV6H9MoC6yE` 基于 `84c5584` 生成 7 份补丁，本地复核后调整首页、课表、桌面详情与手机抽屉。冷白画布、白色内容区、钴蓝选中态，深浅主题均不用装饰性单侧色条。手机底栏固定为今日、课表、成绩、校园网、我的。模拟数据实测见 `build/acceptance/loop-ui/`。
+- **交互回归**见 `e2e/tests/web.e2e.ts` 和 `mac.e2e.ts`。短信拼图错误保留到手动换图，日课表拉宽可继续查看，购物车从共享前端提交时逐门预检、冲突拦截、失败不重试。Go 接口未改。
 - Chrome 和 macOS 真窗口模拟断网，切回“今日”约 0.1 秒显示缓存课表，约 6 秒后能重试。截图见 `build/acceptance/today/`，课表叠加和切换见 `build/acceptance/schedules/`。
 
 ## 模块与验证入口
@@ -26,7 +27,7 @@
 | `core/wifi` | 校园网直连 + HTTPS WebVPN（AES-128-CFB 链接转换）登录、加密记住密码摘要与免验证码自动续期、设备/账单/缴费查询与 CSRF 安全解绑 | `go test -race` 通过（含与 OpenSSL 对齐校验） |
 | `core/storage` | 统一纯 Go SQLite（`modernc.org/sqlite`）+ AES-256-GCM 加密会话存储 + 离线快照与偏好设置 | `go test -race` 通过 |
 | `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
-| `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 15 项测试、类型检查与生产构建通过 |
+| `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 19 项测试、类型检查与生产构建通过 |
 | `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 42 条路径 |
 | 四端直连客户端 | MyGo 本地直连应用（「北科教务」，`slug: ustb-manager`） | 四端构建通过；CI 发版启用 Android 正式签名（别名 `ustbmanager`，SHA-256 见 `.github/workflows/release.yml`）与自动验签 |
 | `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
@@ -37,7 +38,7 @@
 - 学校真实环境曾只读核对微信扫码、会话恢复和 16 项教务查询，覆盖学期、课表、考试、成绩、通知、培养方案、选课等。通知正文仅从允许的校内来源加载。
 - 界面巡检覆盖横滑、弹窗、宽矮与窄屏、桌面导航及浅深主题。
 - 校内 Dr.COM 网关的余额与流量曾与官网只读对照。校园网自助服务已验证免验证码分支、设备、账单、充值记录及解绑前令牌读取，未执行真实解绑。
-- 五端产物已更新，核对了内嵌的前端资源。macOS 为本地签名，Android 已核验调试签名，均未正式发布。
+- 当前网页服务和 macOS 应用在 `build/web/ustb-web-darwin`、`build/darwin-arm64/`，本地 Chrome 1440 × 699、macOS 真窗口均以脱敏上游验收。Windows、Linux、Android 新测试包在 `build/acceptance/loop-ui/platforms/`。已核对五端内嵌同一份前端脚本，macOS 本地签名和 Android 调试签名验签通过，未发布。
 
 ## 待完成项
 
