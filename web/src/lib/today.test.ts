@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, type AcademicContext, type TodaySnapshot } from "./transport";
-import { currentSchedule, refreshToday } from "./today";
+import { api, ApiError, type AcademicContext, type ScheduleCourse, type TodaySnapshot } from "./transport";
+import { currentSchedule, refreshToday, timelineMarkerPosition } from "./today";
 
 const term = { year: "2026-2027", semester: "1", code: "2026-2027-1", label: "秋季" };
 const academic: AcademicContext = {
@@ -58,22 +58,34 @@ describe("today refresh", () => {
     vi.mocked(api.getTodaySnapshot).mockImplementation(() => new Promise((r) => setTimeout(() => r(preview), 100)));
     const view = start();
     await vi.advanceTimersByTimeAsync(101);
-    expect(api.getSchedule).toHaveBeenCalledWith(term.year, term.semester, 14);
+    expect(api.getSchedule).toHaveBeenCalledWith(
+      term.year,
+      term.semester,
+      14,
+      "personal",
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(currentSchedule(view.last())).toBe(schedule);
     expect(view.last().notices).toBeDefined();
     expect(api.getGradeSummary).not.toHaveBeenCalled();
     expect(view.done).toHaveBeenCalledWith(false);
   });
 
-  it("publishes classes before notices arrive and cancels pending updates on leaving", async () => {
-    vi.mocked(api.getNotices).mockImplementation(() => new Promise((resolve) => {
-      setTimeout(() => resolve({ items: [], total: 0, page: 1, pageSize: 3 }), 100);
-    }));
+  it("publishes classes before notices arrive and aborts pending requests on leaving", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    vi.mocked(api.getNotices).mockImplementation((_p, _ps, opts) => {
+      capturedSignal = opts?.signal;
+      return new Promise((resolve) => {
+        setTimeout(() => resolve({ items: [], total: 0, page: 1, pageSize: 3 }), 100);
+      });
+    });
     const view = start();
     await vi.advanceTimersByTimeAsync(0);
     expect(currentSchedule(view.last())).toBe(schedule);
     expect(view.done).not.toHaveBeenCalled();
+    expect(capturedSignal?.aborted).toBe(false);
     view.stop();
+    expect(capturedSignal?.aborted).toBe(true);
     await vi.advanceTimersByTimeAsync(12_000);
     expect(view.last().notices).toBeUndefined();
     expect(view.done).not.toHaveBeenCalled();
@@ -130,5 +142,65 @@ describe("today refresh", () => {
     await vi.advanceTimersByTimeAsync(12_000);
     expect(view.expired).toHaveBeenCalledTimes(1);
     expect(view.done).not.toHaveBeenCalled();
+  });
+});
+
+describe("timelineMarkerPosition", () => {
+  const periods = [
+    { number: 1, start: "08:00", end: "08:45" },
+    { number: 2, start: "08:50", end: "09:35" },
+    { number: 3, start: "09:55", end: "10:40" },
+    { number: 4, start: "10:50", end: "11:30" },
+  ];
+  const makeLesson = (start: number, end: number): ScheduleCourse => ({
+    courseId: `c-${start}`,
+    courseCode: `CS${start}`,
+    courseName: `课程${start}`,
+    teacher: "张明远",
+    weekday: 2,
+    startPeriod: start,
+    endPeriod: end,
+    weeks: [14],
+    weekText: "14周",
+    location: "机电楼 304",
+  });
+  const lessons = [makeLesson(1, 2), makeLesson(3, 4)];
+  const tuesday = (hour: number, minute: number) => new Date(2026, 11, 22, hour, minute);
+
+  it("suppresses the gap divider while any class is ongoing instead of placing it below the active class", () => {
+    expect(timelineMarkerPosition(lessons, periods, tuesday(8, 30), true)).toEqual({
+      showMarker: false,
+      beforeIndex: -1,
+      hasOngoing: true,
+    });
+    expect(timelineMarkerPosition(lessons, periods, tuesday(10, 15), true)).toEqual({
+      showMarker: false,
+      beforeIndex: -1,
+      hasOngoing: true,
+    });
+  });
+
+  it("places the divider before the first class, between classes, and after the last finished class", () => {
+    expect(timelineMarkerPosition(lessons, periods, tuesday(7, 45), true)).toEqual({
+      showMarker: true,
+      beforeIndex: 0,
+      hasOngoing: false,
+    });
+    expect(timelineMarkerPosition(lessons, periods, tuesday(9, 45), true)).toEqual({
+      showMarker: true,
+      beforeIndex: 1,
+      hasOngoing: false,
+    });
+    expect(timelineMarkerPosition(lessons, periods, tuesday(12, 0), true)).toEqual({
+      showMarker: true,
+      beforeIndex: 2,
+      hasOngoing: false,
+    });
+  });
+
+  it("hides the divider on other weekdays, empty days, or unknown period schedules", () => {
+    expect(timelineMarkerPosition(lessons, periods, tuesday(9, 45), false).showMarker).toBe(false);
+    expect(timelineMarkerPosition([], periods, tuesday(9, 45), true).showMarker).toBe(false);
+    expect(timelineMarkerPosition(lessons, [], tuesday(9, 45), true).showMarker).toBe(false);
   });
 });

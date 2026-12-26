@@ -9,15 +9,34 @@ import {
   MapPin,
   Megaphone,
   RefreshCw,
-  WifiOff,
 } from "lucide-react";
 import type { NoticePage, ScheduleCourse, TodaySnapshot } from "../lib/transport";
-import { activeTermFor, currentSchedule, refreshToday } from "../lib/today";
+import {
+  activeTermFor,
+  currentSchedule,
+  refreshToday,
+  timelineMarkerPosition,
+} from "../lib/today";
 import { services, type RouteKey } from "../lib/navigation";
 import { useClock } from "../lib/useClock";
-import { courseTiming, courseTone, currentWeekDates, periodLabel, WEEKDAYS } from "../lib/schedule";
+import {
+  WEEKDAYS,
+  courseTiming,
+  courseTone,
+  currentWeekDates,
+  filterScheduledCourses,
+  periodLabel,
+} from "../lib/schedule";
 import { cn } from "../lib/utils";
-import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  SectionTitle,
+  SkeletonList,
+} from "../components/UI";
+import { OfflineBanner } from "../components/OfflineBanner";
 import { Button } from "../components/ui/button";
 import { WeekStrip } from "../components/WeekStrip";
 import { NoticeDetails } from "./NoticeDetails";
@@ -39,13 +58,15 @@ export function TodayPage({
   const [selectedDay, setSelectedDay] = useState<number>();
   const [courseDetail, setCourseDetail] = useState<ScheduleCourse>();
   const [noticeDetail, setNoticeDetail] = useState<NoticePage["items"][number]>();
-  const now = useClock();
+  const [syncedAt, setSyncedAt] = useState<string>();
+  const now = useClock(true);
   const today = now.toDateString();
 
   useEffect(() => {
     setData({});
     setSelectedDay(undefined);
     setCourseDetail(undefined);
+    setSyncedAt(undefined);
   }, [today]);
 
   useEffect(() => {
@@ -56,6 +77,9 @@ export function TodayPage({
       done: (partial) => {
         setIncomplete(partial);
         setLoading(false);
+        if (!partial) {
+          setSyncedAt(new Date().toTimeString().slice(0, 5));
+        }
       },
       expired: onSessionExpired,
     });
@@ -66,22 +90,30 @@ export function TodayPage({
   const notice = notices?.items?.[0];
   const activeTerm = activeTermFor(ctx);
   const schedule = currentSchedule(data);
-  const cached = ctx?.offline || schedule?.offline || notices?.offline;
+  const cached = Boolean(ctx?.offline || schedule?.offline || notices?.offline);
   const weekday = now.getDay() || 7;
   const date = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[weekday - 1]}`;
-  const courses = (schedule?.items ?? [])
-    .filter((c) => c.weekday >= 1 && c.weekday <= 7 && c.startPeriod > 0)
-    .sort((a, b) => a.weekday - b.weekday || a.startPeriod - b.startPeriod);
+  const courses = filterScheduledCourses(schedule?.items ?? []).sort(
+    (a, b) => a.weekday - b.weekday || a.startPeriod - b.startPeriod
+  );
   const day = selectedDay ?? weekday;
   const dayCourses = courses.filter((course) => course.weekday === day);
-  const timing = (course: ScheduleCourse) => courseTiming(course, schedule?.periods ?? [], now);
+  const periods = schedule?.periods ?? [];
+  const timing = (course: ScheduleCourse) => courseTiming(course, periods, now);
   const next = courses.find((course) => course.weekday >= weekday && !timing(course).finished);
   const time = next && timing(next);
   const clock = now.toTimeString().slice(0, 5);
   const greeting =
-    now.getHours() < 6 ? "早安" : now.getHours() < 12 ? "上午好" : now.getHours() < 18 ? "下午好" : "晚上好";
-  const currentGap = dayCourses.findIndex((course) => timing(course).remaining > 0);
-  const marker = day === weekday && (
+    now.getHours() < 6
+      ? "早安"
+      : now.getHours() < 12
+        ? "上午好"
+        : now.getHours() < 18
+          ? "下午好"
+          : "晚上好";
+
+  const timeline = timelineMarkerPosition(dayCourses, periods, now, day === weekday);
+  const marker = timeline.showMarker && (
     <li className="flex items-center gap-3 py-1 text-xs font-semibold text-[var(--warn-text)]">
       <time className="w-12 shrink-0" aria-label={`当前时间 ${clock}`}>
         {clock}
@@ -129,7 +161,7 @@ export function TodayPage({
             size="icon"
             variant="outline"
             aria-label="刷新"
-            title="刷新"
+            title={syncedAt ? `刷新（上次同步 ${syncedAt}）` : "刷新"}
             disabled={loading}
             onClick={load}
           >
@@ -148,20 +180,15 @@ export function TodayPage({
       </header>
 
       {cached && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-2.5 text-xs text-[var(--warn-text)]"
-        >
-          <WifiOff size={16} className="shrink-0" />
-          <span className="flex-1">
-            {loading ? "已显示离线缓存数据，正在更新…" : "当前显示离线缓存内容，部分数据未能更新。"}
-          </span>
-          {!loading && (
-            <Button variant="outline" size="sm" onClick={load}>
-              重试
-            </Button>
-          )}
-        </div>
+        <OfflineBanner
+          loading={loading}
+          message={
+            loading
+              ? "已显示离线缓存数据，正在更新…"
+              : "当前显示离线缓存内容，部分数据未能更新。"
+          }
+          onRetry={load}
+        />
       )}
       {!loading && incomplete && !cached && (
         <ErrorBanner
@@ -179,6 +206,10 @@ export function TodayPage({
           <img
             src="/campus-autumn.webp"
             alt=""
+            width={1200}
+            height={462}
+            decoding="async"
+            fetchPriority="high"
             className="absolute inset-y-0 right-0 h-full object-cover transition-transform duration-200 group-hover:scale-[1.025]"
           />
           {next && time ? (
@@ -204,6 +235,17 @@ export function TodayPage({
                   {next.teacher && <span className="truncate">{next.teacher}</span>}
                 </span>
               </span>
+              {time.ongoing && time.duration > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="mt-1 block h-1 w-full max-w-[14rem] overflow-hidden rounded-full bg-[var(--brand-soft-border)]/70"
+                >
+                  <span
+                    className="block h-full rounded-full bg-[var(--brand)] motion-safe:transition-[width] motion-safe:duration-200"
+                    style={{ width: `${time.progress}%` }}
+                  />
+                </span>
+              )}
             </span>
           ) : (
             <span className="campus-copy relative space-y-3">
@@ -228,7 +270,12 @@ export function TodayPage({
                   </Button>
                 )}
                 {next && (
-                  <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("schedule")}>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="px-0"
+                    onClick={() => onNavigate("schedule")}
+                  >
                     周课表 <ArrowRight size={15} />
                   </Button>
                 )}
@@ -237,9 +284,17 @@ export function TodayPage({
           />
           {schedule ? (
             <>
-              <WeekStrip day={day} onChange={setSelectedDay} dates={currentWeekDates(now)} items={courses} />
+              <WeekStrip
+                day={day}
+                onChange={setSelectedDay}
+                dates={currentWeekDates(now)}
+                items={courses}
+              />
               {!dayCourses.length ? (
-                <div className="mt-4 border-t pt-5 text-center text-sm text-muted-foreground" role="status">
+                <div
+                  className="mt-4 border-t pt-5 text-center text-sm text-muted-foreground"
+                  role="status"
+                >
                   {day === weekday && !next
                     ? `本周共 ${courses.length} 条排课`
                     : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
@@ -251,13 +306,17 @@ export function TodayPage({
                     const highlighted = course === next || slot.ongoing;
                     return (
                       <Fragment key={`${course.courseId}-${index}`}>
-                        {currentGap === index && marker}
+                        {timeline.showMarker && timeline.beforeIndex === index && marker}
                         <li>
                           <button
                             type="button"
                             data-course={courseTone(course)}
+                            data-ongoing={slot.ongoing || undefined}
                             onClick={() => setCourseDetail(course)}
-                            className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-xl px-1.5 py-2 text-left hover:bg-muted sm:gap-3 sm:pr-2"
+                            className={cn(
+                              "-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-xl px-1.5 py-2 text-left hover:bg-muted sm:gap-3 sm:pr-2",
+                              slot.ongoing && "bg-[var(--brand-soft)]/55 hover:bg-[var(--brand-soft)]/80"
+                            )}
                           >
                             <span className="w-12 shrink-0 text-xs text-muted-foreground">
                               <strong className="block text-sm font-semibold text-foreground">
@@ -268,18 +327,38 @@ export function TodayPage({
                             <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--course-bg)] text-[var(--course-ink)] sm:grid">
                               {slot.finished ? <Check size={18} /> : <BookOpen size={18} />}
                             </span>
-                            <span className="min-w-0 flex-1 md:grid md:grid-cols-2 md:items-center md:gap-4">
-                              <strong
-                                className={cn(
-                                  "block text-sm font-semibold sm:text-base",
-                                  highlighted && "text-secondary-foreground"
-                                )}
-                              >
-                                {course.courseName}
-                              </strong>
-                              <span className="mt-1 block text-xs text-muted-foreground md:mt-0 md:text-sm">
-                                {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
+                            <span className="min-w-0 flex-1">
+                              <span className="block md:grid md:grid-cols-2 md:items-center md:gap-4">
+                                <strong
+                                  className={cn(
+                                    "block text-sm font-semibold sm:text-base",
+                                    highlighted && "text-secondary-foreground"
+                                  )}
+                                >
+                                  {course.courseName}
+                                </strong>
+                                <span className="mt-1 block text-xs text-muted-foreground md:mt-0 md:text-sm">
+                                  {[course.location || "地点待定", course.teacher]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
                               </span>
+                              {slot.ongoing && slot.duration > 0 && (
+                                <span className="mt-1.5 flex items-center gap-2">
+                                  <span
+                                    aria-hidden="true"
+                                    className="block h-1 flex-1 max-w-[12rem] overflow-hidden rounded-full bg-[var(--bg-track)]"
+                                  >
+                                    <span
+                                      className="block h-full rounded-full bg-[var(--brand)] motion-safe:transition-[width] motion-safe:duration-200"
+                                      style={{ width: `${slot.progress}%` }}
+                                    />
+                                  </span>
+                                  <span className="shrink-0 text-xs font-medium text-secondary-foreground tabular-nums">
+                                    剩 {slot.untilEnd} 分钟
+                                  </span>
+                                </span>
+                              )}
                             </span>
                             <span
                               className={cn(
@@ -304,12 +383,14 @@ export function TodayPage({
                       </Fragment>
                     );
                   })}
-                  {currentGap === -1 && marker}
+                  {timeline.showMarker && timeline.beforeIndex === dayCourses.length && marker}
                 </ul>
               )}
             </>
+          ) : loading ? (
+            <SkeletonList rows={3} label="正在读取本周安排…" className="px-0 py-2" />
           ) : (
-            <EmptyState compact title={loading ? "正在读取本周安排…" : "可在周课表中切换学期或教学周"} />
+            <EmptyState compact title="可在周课表中切换学期或教学周" />
           )}
         </Card>
 
@@ -363,7 +444,9 @@ export function TodayPage({
           onClose={() => setCourseDetail(undefined)}
         />
       )}
-      {noticeDetail && <NoticeDetails modal active={noticeDetail} onClose={() => setNoticeDetail(undefined)} />}
+      {noticeDetail && (
+        <NoticeDetails modal active={noticeDetail} onClose={() => setNoticeDetail(undefined)} />
+      )}
     </div>
   );
 }
