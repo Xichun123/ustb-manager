@@ -17,7 +17,7 @@ export function WorkspaceSubNav({
   return (
     <nav
       aria-label={`${workspace.label}子视图`}
-      className="mb-5 flex items-center justify-start overflow-x-auto pb-0.5 sm:mb-6"
+      className="mb-3.5 flex items-center justify-start overflow-x-auto pb-0.5 sm:mb-5"
     >
       <div className="apple-pills max-w-full">
         {workspace.routes.map((item) => (

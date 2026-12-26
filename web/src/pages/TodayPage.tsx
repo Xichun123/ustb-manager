@@ -200,17 +200,19 @@ export function TodayPage({
         />
       )}
 
-      {/* Luminous pure-white Apple focus card (zero clutter, crisp left indicator & Mantine Progress) */}
+      {/* Luminous pure-white Apple focus card (inset left capsule bar & Mantine Progress) */}
       <button
         type="button"
         onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
-        className="apple-surface group relative flex w-full min-w-0 flex-col items-start overflow-hidden px-6 py-5 text-left transition-all duration-150 hover:border-[var(--brand-soft-border)] sm:px-7 sm:py-6"
+        className="apple-surface group relative flex w-full min-w-0 flex-col items-start overflow-hidden py-5 pr-5 pl-7 text-left transition-all duration-150 hover:border-[var(--brand-soft-border)] sm:py-6 sm:pr-7 sm:pl-9"
       >
         <span
           aria-hidden="true"
           className={cn(
-            "absolute inset-y-4 left-0 w-[3.5px] rounded-r-full transition-colors",
-            time?.ongoing ? "bg-[var(--brand)]" : "bg-[var(--border-strong)] group-hover:bg-[var(--brand)]"
+            "absolute inset-y-4 left-3 w-[3.5px] rounded-full transition-colors sm:inset-y-5 sm:left-4",
+            time?.ongoing
+              ? "bg-[var(--brand)]"
+              : "bg-[var(--border-strong)] group-hover:bg-[var(--brand)]"
           )}
         />
         {time?.ongoing && (
@@ -257,7 +259,7 @@ export function TodayPage({
                 </strong>
                 {next.teacher && (
                   <>
-                    <span aria-hidden="true" className="text-[var(--border-strong)]">
+                    <span aria-hidden="true" className="text-[var(--text-muted)]">
                       ·
                     </span>
                     <span>{next.teacher}</span>

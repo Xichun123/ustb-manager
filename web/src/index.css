@@ -173,7 +173,7 @@
   .app-content {
     width: 100%;
     margin-inline: auto;
-    padding: 1.25rem 1rem 2rem;
+    padding: 0.875rem 1rem 1.75rem;
   }
   .app-content-narrow {
     max-width: 53.75rem; /* 860px */

@@ -25,9 +25,9 @@ export function WeekStrip({
             aria-pressed={active}
             title={date}
             className={cn(
-              "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-xs transition-all duration-150",
+              "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-xs transition-colors duration-150",
               active
-                ? "bg-[var(--brand)] text-white shadow-[0_2px_10px_rgba(0,113,227,0.28)]"
+                ? "bg-[var(--brand)] text-white"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
             )}
           >

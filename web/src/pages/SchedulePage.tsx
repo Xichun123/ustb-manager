@@ -121,7 +121,7 @@ export function SchedulePage({
 
   return (
     <>
-      <div className="@container min-w-0 space-y-4">
+      <div className="@container min-w-0 space-y-3 sm:space-y-4">
         <ScheduleHeader
           kind={kind}
           onKindChange={(key) => {

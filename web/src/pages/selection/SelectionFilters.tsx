@@ -7,7 +7,7 @@ import {
   type SelectionSortMode,
 } from "../../lib/selection";
 import { WEEKDAYS } from "../../lib/schedule";
-import { Badge, Card, useMedia } from "../../components/UI";
+import { Badge, useMedia } from "../../components/UI";
 import { Button } from "../../components/ui/button";
 import { IconFilter, IconSearch } from "../../components/Icons";
 
@@ -249,7 +249,7 @@ export function SelectionFilters({
   );
 
   return (
-    <Card className="space-y-3 p-3.5 sm:px-5 sm:py-4">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
         <div className="min-w-0 flex-1 basis-48">
           <TextInput
@@ -331,7 +331,7 @@ export function SelectionFilters({
       </div>
 
       {totalConditionCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-[var(--text-muted)]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span>已选 {totalConditionCount} 项筛选条件</span>
             {time.freeWeekday > 0 && (
@@ -353,6 +353,6 @@ export function SelectionFilters({
           </Button>
         </div>
       )}
-    </Card>
+    </div>
   );
 }

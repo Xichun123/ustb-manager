@@ -314,12 +314,16 @@ export function ScheduleGrid({
                         .join(" ")}
                       type="button"
                       onClick={() => onSelect(courses)}
-                      style={{ gridArea: `${start} / 1 / ${clampedEnd + 1} / 2` }}
+                      style={{
+                        gridArea: `${start} / 1 / ${clampedEnd + 1} / 2`,
+                        boxShadow: isOngoing
+                          ? "inset 0 0 0 1px color-mix(in srgb, var(--course-accent) 44%, transparent)"
+                          : undefined,
+                      }}
                       className={cn(
                         "course-slot relative z-10 m-[3px] flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-[11px] border py-1.5 pr-2 text-left text-xs leading-snug transition-[filter,transform] duration-150 hover:brightness-96 dark:hover:brightness-112 @min-[52rem]:py-2 @min-[52rem]:pr-2.5",
                         style.barColor ? "pl-2.5 @min-[52rem]:pl-3.5" : "pl-2 @min-[52rem]:pl-2.5",
-                        style.box,
-                        isOngoing && "shadow-[0_2px_10px_rgba(0,113,227,0.16)] ring-1 ring-[var(--brand)]/55 ring-inset"
+                        style.box
                       )}
                     >
                       {style.barColor && (
@@ -370,8 +374,13 @@ export function ScheduleGrid({
                             </span>
                           )}
                           {isOngoing && span > 1 && (
-                            <span className="mt-0.5 hidden truncate font-semibold text-[var(--brand-ink)] @min-[44rem]:block">
-                              上课中
+                            <span className="mt-1 hidden items-center gap-1 truncate font-semibold text-current @min-[44rem]:inline-flex">
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: "var(--course-accent)" }}
+                              />
+                              <span>上课中</span>
                             </span>
                           )}
                         </span>
