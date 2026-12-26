@@ -35,8 +35,9 @@ func scheduleKey(year, semester string, week *int) string {
 // GetTodaySnapshot never contacts BYYT. Missing or unreadable sections do not
 // prevent another section from rendering while fresh data is being fetched.
 func (s *Service) GetTodaySnapshot(ctx context.Context, sessionKey string) (*domain.TodaySnapshot, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	unlock := s.sessionGate.rlock(sessionKey)
+	defer unlock()
+
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil {
 		return nil, err
@@ -44,14 +45,23 @@ func (s *Service) GetTodaySnapshot(ctx context.Context, sessionKey string) (*dom
 	if sess == nil || len(sess.ByytCookies) == 0 {
 		return nil, domain.ErrSessionExpired
 	}
+
 	result := &domain.TodaySnapshot{}
-	load := func(key string, dst any) bool {
-		found, _, err := s.store.LoadSnapshot(ctx, sessionKey, key, dst)
-		return found && err == nil
+	var latestCachedAt int64
+	noteCachedAt := func(ts time.Time) int64 {
+		u := ts.Unix()
+		if u > latestCachedAt {
+			latestCachedAt = u
+		}
+		return u
 	}
+
+	todayDate := domain.InBeijing(s.now()).Format(time.DateOnly)
+
 	var ac domain.AcademicContext
-	if load("academic_context", &ac) && ac.Date == time.Now().Format(time.DateOnly) {
+	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, "academic_context", &ac); found && lErr == nil && ac.Date == todayDate {
 		ac.Offline = true
+		ac.CachedAt = noteCachedAt(updatedAt)
 		result.Academic = &ac
 		term := ac.TeachingTerm
 		if term.Year == "" {
@@ -60,25 +70,51 @@ func (s *Service) GetTodaySnapshot(ctx context.Context, sessionKey string) (*dom
 		// A whole-term timetable must never masquerade as today's classes.
 		if ac.IsInTeachingWeek && ac.Week != nil && *ac.Week > 0 {
 			var sched domain.ScheduleResult
-			if load(scheduleKey(term.Year, term.Semester, ac.Week), &sched) &&
+			if sFound, sUpdated, sErr := s.store.LoadSnapshot(ctx, sessionKey, scheduleKey(term.Year, term.Semester, ac.Week), &sched); sFound && sErr == nil &&
 				sched.Term == term.Year+"-"+term.Semester && sched.Week != nil && *sched.Week == *ac.Week {
 				sched.Offline = true
+				sched.CachedAt = noteCachedAt(sUpdated)
 				result.Schedule = &sched
 			}
 		}
 	}
+
 	var summary domain.GradeSummary
-	if load("grade_summary", &summary) {
+	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, "grade_summary", &summary); found && lErr == nil {
 		summary.Offline = true
+		summary.CachedAt = noteCachedAt(updatedAt)
 		result.Summary = &summary
 	}
-	var notices domain.NoticePage
-	if load("notices:page1", &notices) {
+
+	if notices, updatedAt, ok := s.loadLatestTodayNotices(ctx, sessionKey); ok {
 		if len(notices.Items) > 3 {
 			notices.Items = notices.Items[:3]
 		}
 		notices.Offline = true
-		result.Notices = &notices
+		notices.CachedAt = noteCachedAt(updatedAt)
+		result.Notices = notices
 	}
+
+	result.CachedAt = latestCachedAt
 	return result, ctx.Err()
+}
+
+func (s *Service) loadLatestTodayNotices(ctx context.Context, sessionKey string) (*domain.NoticePage, time.Time, bool) {
+	var (
+		best   *domain.NoticePage
+		bestAt time.Time
+	)
+	for _, key := range []string{noticesLegacyPage1Key, noticesPreviewCacheKey} {
+		var page domain.NoticePage
+		found, updatedAt, err := s.store.LoadSnapshot(ctx, sessionKey, key, &page)
+		if !found || err != nil {
+			continue
+		}
+		if best == nil || updatedAt.After(bestAt) {
+			cp := page
+			best = &cp
+			bestAt = updatedAt
+		}
+	}
+	return best, bestAt, best != nil
 }

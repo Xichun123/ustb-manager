@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -211,14 +212,38 @@ func (a *AppService) SetTheme(ctx context.Context, theme string) error {
 	return nil
 }
 
+type secretStore interface {
+	Get(account string) ([]byte, error)
+	Set(account string, value []byte) error
+}
+
+type mygoSecretStore struct{}
+
+func (mygoSecretStore) Get(account string) ([]byte, error) {
+	return mygo.Secrets.Get(account)
+}
+
+func (mygoSecretStore) Set(account string, value []byte) error {
+	return mygo.Secrets.Set(account, value)
+}
+
 func loadOrCreateLocalMasterKey(dataDir string, isolated bool) ([]byte, error) {
+	return loadOrCreateLocalMasterKeyWithStore(dataDir, isolated, mygoSecretStore{})
+}
+
+func loadOrCreateLocalMasterKeyWithStore(dataDir string, isolated bool, secrets secretStore) ([]byte, error) {
 	const secretAccount = "master-encryption-key"
-	if !isolated {
-		if raw, err := mygo.Secrets.Get(secretAccount); err == nil {
-			if key, kErr := storage.ParseKey(string(raw)); kErr == nil {
+	var keychainErr error
+	if !isolated && secrets != nil {
+		raw, err := secrets.Get(secretAccount)
+		if err == nil {
+			key, kErr := storage.ParseKey(string(raw))
+			if kErr == nil {
 				return key, nil
 			}
+			keychainErr = fmt.Errorf("系统钥匙串中的加密密钥格式无效: %w", kErr)
 		} else if !errors.Is(err, mygo.ErrSecretNotFound) && !errors.Is(err, errors.ErrUnsupported) {
+			keychainErr = err
 			log.Printf("system credential store read fallback: %v", err)
 		}
 	}
@@ -226,9 +251,23 @@ func loadOrCreateLocalMasterKey(dataDir string, isolated bool) ([]byte, error) {
 	// Fallback (or isolated E2E test) key file inside app-private directory (0600).
 	keyFile := filepath.Join(dataDir, ".master.key")
 	if b, err := os.ReadFile(keyFile); err == nil {
-		if key, kErr := storage.ParseKey(strings.TrimSpace(string(b))); kErr == nil {
+		key, kErr := storage.ParseKey(strings.TrimSpace(string(b)))
+		if kErr == nil {
 			return key, nil
 		}
+		return nil, fmt.Errorf("本地加密密钥文件已损坏（%s），为避免覆盖已有数据已中止启动: %w", keyFile, kErr)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("读取本地加密密钥文件失败（%s）: %w", keyFile, err)
+	}
+
+	// Never silently generate a replacement master key when a local database already exists,
+	// because rotating the key permanently breaks decryption of persisted sessions and snapshots.
+	dbPath := filepath.Join(dataDir, "ustb.db")
+	if info, statErr := os.Stat(dbPath); statErr == nil && !info.IsDir() {
+		if keychainErr != nil {
+			return nil, fmt.Errorf("无法读取系统钥匙串中的加密密钥（可能已锁定或缺少授权），为保护已有本地数据已中止启动: %w", keychainErr)
+		}
+		return nil, fmt.Errorf("检测到已有本地数据库（%s）但未找到对应加密密钥，为保护已有数据已中止启动；请检查系统钥匙串授权或数据目录", dbPath)
 	}
 
 	encoded, err := storage.GenerateKey()
@@ -240,18 +279,54 @@ func loadOrCreateLocalMasterKey(dataDir string, isolated bool) ([]byte, error) {
 		return nil, err
 	}
 
-	if !isolated {
-		if err := mygo.Secrets.Set(secretAccount, []byte(encoded)); err == nil {
+	if !isolated && secrets != nil {
+		if err := secrets.Set(secretAccount, []byte(encoded)); err == nil {
 			return key, nil
 		}
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(keyFile, []byte(encoded), 0o600); err != nil {
+	if err := writeFileAtomic(keyFile, []byte(encoded), 0o600); err != nil {
 		return nil, err
 	}
 	return key, nil
+}
+
+func writeFileAtomic(targetPath string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(targetPath)
+	tmp, err := os.CreateTemp(dir, ".master.key.tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 type launchOverrides struct {
@@ -260,6 +335,7 @@ type launchOverrides struct {
 	ssoURL        string
 	sisURL        string
 	wifiDirectURL string
+	wifiWebVPNURL string
 	wifiPortalURL string
 }
 
@@ -270,6 +346,7 @@ func parseLaunchOverrides(args []string) launchOverrides {
 		ssoURL:        strings.TrimSpace(os.Getenv("USTB_SSO_BASE_URL")),
 		sisURL:        strings.TrimSpace(os.Getenv("USTB_SIS_BASE_URL")),
 		wifiDirectURL: strings.TrimSpace(os.Getenv("USTB_WIFI_DIRECT_URL")),
+		wifiWebVPNURL: strings.TrimSpace(os.Getenv("USTB_WIFI_WEBVPN_URL")),
 		wifiPortalURL: strings.TrimSpace(os.Getenv("USTB_WIFI_PORTAL_URL")),
 	}
 	for _, arg := range args {
@@ -284,6 +361,8 @@ func parseLaunchOverrides(args []string) launchOverrides {
 			out.sisURL = strings.TrimSpace(strings.TrimPrefix(arg, "--sis-url="))
 		case strings.HasPrefix(arg, "--wifi-direct-url="):
 			out.wifiDirectURL = strings.TrimSpace(strings.TrimPrefix(arg, "--wifi-direct-url="))
+		case strings.HasPrefix(arg, "--wifi-webvpn-url="):
+			out.wifiWebVPNURL = strings.TrimSpace(strings.TrimPrefix(arg, "--wifi-webvpn-url="))
 		case strings.HasPrefix(arg, "--wifi-portal-url="):
 			out.wifiPortalURL = strings.TrimSpace(strings.TrimPrefix(arg, "--wifi-portal-url="))
 		}
@@ -291,19 +370,25 @@ func parseLaunchOverrides(args []string) launchOverrides {
 	return out
 }
 
-func resolveDataDir(custom string) (string, bool) {
+func resolveDataDir(custom string) (string, bool, error) {
 	if custom != "" {
-		return custom, true
+		return custom, true, nil
 	}
-	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
-		return filepath.Join(dir, "ustb-manager"), false
+	if dir, err := os.UserConfigDir(); err == nil && strings.TrimSpace(dir) != "" {
+		return filepath.Join(dir, "ustb-manager"), false, nil
 	}
-	return filepath.Join(os.TempDir(), "ustb-manager"), false
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		return filepath.Join(home, ".ustb-manager"), false, nil
+	}
+	return "", false, errors.New("无法确定用户专属数据目录，请通过 --data-dir 或 USTB_DATA_DIR 指定私密目录")
 }
 
 func main() {
 	ov := parseLaunchOverrides(os.Args[1:])
-	dataDir, isolated := resolveDataDir(ov.dataDir)
+	dataDir, isolated, err := resolveDataDir(ov.dataDir)
+	if err != nil {
+		log.Fatalf("init data directory: %v", err)
+	}
 	key, err := loadOrCreateLocalMasterKey(dataDir, isolated)
 	if err != nil {
 		log.Fatalf("init encryption key: %v", err)
@@ -324,8 +409,14 @@ func main() {
 		SSOBaseURL:        ov.ssoURL,
 		SISBaseURL:        ov.sisURL,
 		WifiDirectBaseURL: ov.wifiDirectURL,
+		WifiWebVPNBaseURL: ov.wifiWebVPNURL,
 		WifiPortalURL:     ov.wifiPortalURL,
 	})
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	defer stopCleanup()
+	svc.StartCleanup(cleanupCtx)
+	defer svc.Close()
+
 	if theme, err := svc.GetTheme(context.Background()); err == nil {
 		switch theme {
 		case "light":

@@ -69,7 +69,7 @@ func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
 	}
 	week := 14
 	ac := domain.AcademicContext{
-		Date: time.Now().Format(time.DateOnly), IsInTeachingWeek: true, Week: &week,
+		Date: domain.BeijingNow().Format(time.DateOnly), IsInTeachingWeek: true, Week: &week,
 		TeachingTerm: domain.Term{Year: "2026-2027", Semester: "1"},
 	}
 	save("academic_context", ac)
@@ -89,14 +89,18 @@ func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
 	}
 	save("schedule:2026-2027-1:14", sched)
 	v := read()
-	if v.Academic == nil || !v.Academic.Offline || v.Schedule == nil || !v.Schedule.Offline || v.Summary == nil || !v.Summary.Offline || v.Notices == nil || !v.Notices.Offline || len(v.Notices.Items) != 3 {
-		t.Fatal("missing or unlabelled offline panels")
+	if v.Academic == nil || !v.Academic.Offline || v.Academic.CachedAt <= 0 ||
+		v.Schedule == nil || !v.Schedule.Offline || v.Schedule.CachedAt <= 0 ||
+		v.Summary == nil || !v.Summary.Offline || v.Summary.CachedAt <= 0 ||
+		v.Notices == nil || !v.Notices.Offline || v.Notices.CachedAt <= 0 ||
+		v.CachedAt <= 0 || len(v.Notices.Items) != 3 {
+		t.Fatalf("missing or unlabelled offline panels: %+v", v)
 	}
-	wantSummary := domain.GradeSummary{Offline: true, EarnedCredits: 42.5, PassedCourses: 18, FailedCourses: 1}
+	wantSummary := domain.GradeSummary{Offline: true, CachedAt: v.Summary.CachedAt, EarnedCredits: 42.5, PassedCourses: 18, FailedCourses: 1}
 	if *v.Summary != wantSummary {
 		t.Fatal("cached preview should retain only credits and course counts")
 	}
-	ac.Date = time.Now().AddDate(0, 0, -1).Format(time.DateOnly)
+	ac.Date = domain.BeijingNow().AddDate(0, 0, -1).Format(time.DateOnly)
 	save("academic_context", ac)
 	if stale := read(); stale.Academic != nil || stale.Schedule != nil || stale.Summary == nil {
 		t.Fatal("yesterday's timetable leaked into today or independent panel was lost")
