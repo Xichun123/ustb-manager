@@ -1,0 +1,184 @@
+import { test } from "@e2e-dev/web";
+import { expect } from "e2e";
+import { loginFast } from "./helpers/auth";
+
+test.describe("Web Campus WiFi & Mobile Layout", () => {
+  test("P0-3: switching to WebVPN works immediately while direct probe hangs", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    let directHits = 0;
+    let webvpnHits = 0;
+    let releaseDirect: (() => void) | null = null;
+    const directHold = new Promise<void>((resolve) => {
+      releaseDirect = resolve;
+    });
+
+    await browser.route(/\/api\/wifi\/login\/start$/, async (route) => {
+      const payload = route.request.postData
+        ? (JSON.parse(route.request.postData) as { preferMode?: string })
+        : {};
+      if (payload.preferMode === "webvpn") {
+        webvpnHits++;
+        await route.fulfill({
+          json: {
+            token: "mock-webvpn-token",
+            mode: "webvpn",
+            captchaRequired: false,
+          },
+        });
+        return;
+      }
+      directHits++;
+      // Let initial mount render WifiLoginCard quickly, then hang the next direct probe
+      // so we deterministically verify mid-flight channel switching to WebVPN.
+      if (directHits === 1) {
+        await route.fulfill({
+          status: 503,
+          json: { detail: "校内直连暂不可达" },
+        });
+        return;
+      }
+      await Promise.race([directHold, new Promise((r) => setTimeout(r, 8_000))]);
+      try {
+        await route.abort();
+      } catch {
+        // Request may already be cancelled by client AbortController
+      }
+    });
+
+    try {
+      await app.open("/#wifi");
+      await expect(screen.getByRole("heading", "登录校园网自助服务")).toBeVisible({
+        timeout: 8_000,
+      });
+      await screen.getByRole("button", "校内直连").click();
+      await expect(
+        screen.getByText(/正在连接校内直连通道… 若在校外可直接切换至「校外 WebVPN」/)
+      ).toBeVisible({ timeout: 4_000 });
+
+      const webvpnBtn = screen.getByRole("button", "校外 WebVPN");
+      await expect(webvpnBtn).toBeEnabled();
+      const switchStart = Date.now();
+      await webvpnBtn.click();
+
+      await expect(screen.getByText("在校外通过学校的加密通道访问自助服务。")).toBeVisible({
+        timeout: 3_000,
+      });
+      expect(Date.now() - switchStart).toBeLessThan(3_000);
+      expect(directHits).toBe(2);
+      expect(webvpnHits).toBe(1);
+
+      await screen.getByRole("textbox", "上网账号").fill("U202400001");
+      await screen.getByPlaceholder("校园网密码").fill("mock-pass");
+      await expect(screen.getByRole("button", "登录校园网自助服务")).toBeEnabled();
+    } finally {
+      releaseDirect?.();
+    }
+  });
+
+  test("WiFi portal, remember-password flow, 3-year bill switch, MAC unbind confirm (no retry), mobile 390px layout & dark mode", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await loginFast(app, browser, "/#wifi");
+
+    // 1. Campus WiFi portal + login with remembered password
+    await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByText("校内网关已认证")).toBeVisible();
+    await expect(screen.getByText("¥ 12.50")).toBeVisible();
+    await screen.getByPlaceholder("校园网密码").fill("mock-wifi-pass");
+    await screen.getByRole("checkbox", /记住密码/).click();
+    await screen.getByRole("button", "登录校园网自助服务").click();
+
+    await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText("MacBook Pro")).toBeVisible();
+    await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
+    await expect(screen.getByRole("cell", "微信充值")).toBeVisible();
+    await expect(screen.getByRole("button", "忘记密码")).toBeVisible();
+
+    // 2. Monthly bill year switcher covers recent 3 years and refreshes bill rows
+    const thisYear = new Date().getFullYear();
+    const prevYear = thisYear - 1;
+    const yearSelect = screen.getByRole("combobox", "选择账单年份");
+    const yearValues = await browser.evaluate(() => {
+      const sel = document.querySelector<HTMLSelectElement>('select[name="wifiBillYear"]');
+      return sel ? Array.from(sel.options).map((o) => Number(o.value)) : [];
+    });
+    expect(yearValues).toEqual([thisYear, thisYear - 1, thisYear - 2]);
+
+    await expect(screen.getByRole("cell", `${thisYear}-11`)).toBeVisible();
+    await yearSelect.selectOption(`${prevYear} 年`);
+    await expect(screen.getByRole("cell", `${prevYear}-11`)).toBeVisible({ timeout: 8_000 });
+    await yearSelect.selectOption(`${thisYear} 年`);
+    await expect(screen.getByRole("cell", `${thisYear}-11`)).toBeVisible({ timeout: 8_000 });
+
+    // 3. MAC unbind requires confirmation dialog and strictly never auto-retries on write failure
+    const unbindPayloads: Array<{ mac?: string }> = [];
+    await browser.route(/\/api\/wifi\/unbind$/, (route) => {
+      const payload = route.request.postData
+        ? (JSON.parse(route.request.postData) as { mac?: string })
+        : {};
+      unbindPayloads.push(payload);
+      if (unbindPayloads.length === 1) {
+        return route.fulfill({ status: 503, json: { detail: "模拟解绑超时" } });
+      }
+      return route.continue();
+    });
+
+    await screen.getByRole("button", "解绑").first().click();
+    await expect(screen.getByText("确认解绑设备")).toBeVisible();
+    await expect(screen.getByText("AA-11-BB-22-CC-33").last()).toBeVisible();
+    await screen.getByRole("button", "确认解绑").click();
+    await expect(screen.getByText("模拟解绑超时")).toBeVisible();
+    expect(unbindPayloads.length).toBe(1);
+    expect(unbindPayloads[0]).toEqual({ mac: "AA-11-BB-22-CC-33" });
+
+    // Second manual attempt hits real Go core CSRF + mock unbindmac and succeeds
+    await screen.getByRole("button", "解绑").first().click();
+    await screen.getByRole("button", "确认解绑").click();
+    await expect(screen.getByText("已解绑设备 AA-11-BB-22-CC-33")).toBeVisible({ timeout: 8_000 });
+    expect(unbindPayloads.length).toBe(2);
+    await browser.unrouteAll();
+
+    // 4. Logout preserves remembered password for 1-click re-login; forgetting removes it
+    await screen.getByRole("button", "退出校园网").click();
+    await expect(screen.getByText("已加密记住")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "使用已记住密码登录").click();
+    await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "忘记密码").click();
+    await expect(screen.getByText("已清除记住的校园网密码")).toBeVisible();
+    await screen.getByRole("button", "退出校园网").click();
+    await expect(screen.getByRole("button", "登录校园网自助服务")).toBeVisible({ timeout: 8_000 });
+
+    // 5. Mobile 390x844 bottom navigation never overlaps scrollable main content; Profile has download entry & dark mode
+    await browser.setViewport({ width: 390, height: 844 });
+    const mobileNav = screen.getByRole("navigation", "底部导航");
+    await expect(mobileNav).toBeVisible();
+    const layoutMetrics = await browser.evaluate(() => {
+      const main = document.querySelector("main[data-scroll-container]");
+      const nav = document.querySelector('nav[aria-label="底部导航"]');
+      if (!main || !nav) return { ok: false, mainBottom: 0, navTop: 0, navHeight: 0 };
+      const mr = main.getBoundingClientRect();
+      const nr = nav.getBoundingClientRect();
+      return {
+        ok: mr.bottom <= nr.top + 1 && nr.height >= 56 && nr.bottom <= window.innerHeight + 1,
+        mainBottom: mr.bottom,
+        navTop: nr.top,
+        navHeight: nr.height,
+      };
+    });
+    expect(layoutMetrics.ok).toBe(true);
+
+    await screen.getByRole("button", "我的").click();
+    await expect(screen.getByText("林知行").last()).toBeVisible();
+    await expect(screen.getByRole("button", "下载多端客户端")).toBeVisible();
+    await screen.getByRole("button", "深色").click();
+    const isDark = await browser.evaluate(() =>
+      document.documentElement.classList.contains("dark")
+    );
+    expect(isDark).toBe(true);
+  });
+});

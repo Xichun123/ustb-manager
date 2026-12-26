@@ -9,12 +9,16 @@ const appVersion = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../mygo.json"), "utf8")
 ).version as string;
 
+const configuredWorkers = Number(process.env.E2E_WORKERS);
+const workers = Number.isInteger(configuredWorkers) && configuredWorkers > 0 ? configuredWorkers : 2;
+
 export default {
   tests: "tests/**/*.e2e.ts",
-  workers: 1,
+  workers,
   targets: [
     {
       name: "web",
+      fullyParallel: true,
       engine: web({
         viewport: { width: 1120, height: 760 },
       }),

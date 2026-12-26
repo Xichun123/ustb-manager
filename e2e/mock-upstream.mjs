@@ -7,7 +7,7 @@ const PNG_1X1 = Buffer.from(
 
 /**
  * Starts a local sanitized mock server implementing the USTB SSO, BYYT academic/selection,
- * and public notice article endpoints so E2E tests never touch real school systems.
+ * Campus WiFi, and public notice article endpoints so E2E tests never touch real school systems.
  */
 export function startMockUpstream(port = 0) {
   return new Promise((resolve, reject) => {
@@ -20,6 +20,12 @@ export function startMockUpstream(port = 0) {
       const sendJSON = (obj, status = 200) => {
         res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify(obj));
+      };
+
+      const readBody = async () => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        return body;
       };
 
       // --- SSO endpoints (sanitized) ---
@@ -135,13 +141,21 @@ export function startMockUpstream(port = 0) {
         });
       }
       if (p === "/Xiaoli/queryMonthList") {
-        const xlList = Array.from({ length: 31 }, (_, i) => {
+        const body = await readBody();
+        const form = new URLSearchParams(body);
+        const requestedMonth = Number(form.get("yf")) || 12;
+        const mm = Math.max(1, Math.min(12, requestedMonth));
+        const yy = 2026;
+        const dayInMonth = new Date(yy, mm, 0).getDate();
+        const baseWeek = Math.max(1, mm - 8) * 4;
+        const mmStr = String(mm).padStart(2, "0");
+        const xlList = Array.from({ length: dayInMonth }, (_, i) => {
           const day = String(i + 1).padStart(2, "0");
-          const week = 12 + Math.floor((i + 2) / 7);
-          return { RQ: `2026-12-${day}`, ZC: week, DJZ: week };
+          const week = baseWeek + Math.floor(i / 7);
+          return { RQ: `${yy}-${mmStr}-${day}`, ZC: week, DJZ: week };
         });
         return sendJSON({
-          monlist: [{ yy: 2026, mm: 12, dayInMonth: 31, label: "2026年12月" }],
+          monlist: [{ yy, mm, dayInMonth, label: `${yy}年${mmStr}月` }],
           xlList,
         });
       }
@@ -167,8 +181,7 @@ export function startMockUpstream(port = 0) {
         ]);
       }
       if (p === "/Xskbcx/queryGwckbcxList") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const body = await readBody();
         const form = new URLSearchParams(body);
         if (form.get("xq") !== "1") return sendJSON([]);
         return sendJSON([
@@ -273,6 +286,40 @@ export function startMockUpstream(port = 0) {
         return sendJSON({
           list: [
             {
+              ROW_ID: "ex-past",
+              XN: "2026-2027",
+              XQ: "1",
+              KCDM: "CS210",
+              KCMC: "计算机网络",
+              KSSJDMC: "期中",
+              KSRQ: "2026-11-10",
+              KSRQ2: "11月10日",
+              KSJTSJ: "09:00-11:00",
+              DJZ: 9,
+              XQJ: 2,
+              XQJMC: "星期二",
+              JXLMC: "逸夫楼",
+              CDMC: "逸夫楼102",
+              ZWH: "12",
+            },
+            {
+              ROW_ID: "ex2",
+              XN: "2026-2027",
+              XQ: "1",
+              KCDM: "CS301",
+              KCMC: "操作系统原理",
+              KSSJDMC: "期末",
+              KSRQ: "2027-01-08",
+              KSRQ2: "1月08日",
+              KSJTSJ: "08:30-10:30",
+              DJZ: 17,
+              XQJ: 5,
+              XQJMC: "星期五",
+              JXLMC: "教学楼",
+              CDMC: "教学楼401",
+              ZWH: "08",
+            },
+            {
               ROW_ID: "ex1",
               XN: "2026-2027",
               XQ: "1",
@@ -336,33 +383,49 @@ export function startMockUpstream(port = 0) {
         });
       }
       if (p === "/cjgl/cjzhtjcx/cjcx/queryXflbyq1") {
-        return sendJSON({ xflbyq: [
-          { kclbdm: "practical", kclbmc: "实践教学", kcxzmc: "必修", yqwcxf: 12, ywcxf: 8 },
-          { kclbdm: "art", kclbmc: "美育课程", kcxzmc: "选修", yqwcxf: 2, ywcxf: 0 },
-        ] });
+        return sendJSON({
+          xflbyq: [
+            { kclbdm: "practical", kclbmc: "实践教学", kcxzmc: "必修", yqwcxf: 12, ywcxf: 8 },
+            { kclbdm: "art", kclbmc: "美育课程", kcxzmc: "选修", yqwcxf: 2, ywcxf: 0 },
+          ],
+        });
       }
       if (p === "/cjgl/cjzhtjcx/cjcx/queryFaKzkc") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const body = await readBody();
         const { current, kzid } = JSON.parse(body);
-        const list = kzid !== "m2" ? [] : Array.from({ length: current === 1 ? 20 : 1 }, (_, i) => {
-          const earned = current === 2 || i >= 3;
-          return {
-            kcdm: `T${current}-${i}`, kcmc: current === 2 ? "工程设计专题" : i === 0 ? "算法分析" : `工程训练专题 ${i}`,
-            xf: 2.5, xnxq: earned ? "2025-20262" : "", kkxnxq: "2026-2027-1", xscj: earned ? "88" : "",
-          };
-        });
+        const list =
+          kzid !== "m2"
+            ? []
+            : Array.from({ length: current === 1 ? 20 : 1 }, (_, i) => {
+                const earned = current === 2 || i >= 3;
+                return {
+                  kcdm: `T${current}-${i}`,
+                  kcmc:
+                    current === 2
+                      ? "工程设计专题"
+                      : i === 0
+                        ? "算法分析"
+                        : `工程训练专题 ${i}`,
+                  xf: 2.5,
+                  xnxq: earned ? "2025-20262" : "",
+                  kkxnxq: "2026-2027-1",
+                  xscj: earned ? "88" : "",
+                };
+              });
         return sendJSON({ content: { total: kzid === "m2" ? 21 : 0, list } });
       }
       if (p === "/cjgl/cjzhtjcx/cjcx/querykcxqlist") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const body = await readBody();
         const { kclbdm } = JSON.parse(body);
-        return sendJSON(kclbdm === "practical" ? [
-          { kcdm: "T1", kcmc: "工程实践与创新", xf: 2, sfjhnkc: "是", cj: "91", xnxq: "2025-2026-1" },
-          { kcdm: "T2", kcmc: "跨学科实践", xf: 1, sfjhnkc: "否", cj: "通过", xnxq: "2025-2026-2" },
-          { kcdm: "T3", kcmc: "综合实训", xf: 3, cj: "", kkxnxq: "2026-2027-2" },
-        ] : []);
+        return sendJSON(
+          kclbdm === "practical"
+            ? [
+                { kcdm: "T1", kcmc: "工程实践与创新", xf: 2, sfjhnkc: "是", cj: "91", xnxq: "2025-2026-1" },
+                { kcdm: "T2", kcmc: "跨学科实践", xf: 1, sfjhnkc: "否", cj: "通过", xnxq: "2025-2026-2" },
+                { kcdm: "T3", kcmc: "综合实训", xf: 3, cj: "", kkxnxq: "2026-2027-2" },
+              ]
+            : []
+        );
       }
       if (p === "/xjgl/xyyj/queryXnxq") {
         return sendJSON({ XN: "2025-2026", XQ: "2" });
@@ -400,6 +463,17 @@ export function startMockUpstream(port = 0) {
               skdd: "教学楼 312",
               zqztxs: "已中签",
             },
+            {
+              id: "act-selected-xx",
+              kcdm: "CS420",
+              kcmc: "人工智能导论",
+              dgjsmc: "周明",
+              xf: 2.0,
+              xkfsdm: "xx-b-b",
+              sksj: "周四 7-8节",
+              skdd: "逸夫楼 208",
+              zqztxs: "已中签",
+            },
           ],
         });
       }
@@ -413,17 +487,33 @@ export function startMockUpstream(port = 0) {
         return sendJSON({ content: [{ XQDM: "1", XQMC: "学院路校区" }] });
       }
       if (p === "/Xsxk/queryXkggZx") {
-        return sendJSON([]);
+        return sendJSON([
+          {
+            ggbt: "2026-2027学年第一学期选课须知",
+            ggnr: "请在规定选课时段内完成选课，退课与提交均需二次确认。",
+            fbsj: "2026-09-01 09:00",
+          },
+        ]);
       }
       if (p === "/Xsxk/queryKxrw") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const body = await readBody();
         const form = new URLSearchParams(body);
         if (form.get("p_kxsj_xqj")) {
-          const matches = ["p_kxsj_xqj", "p_kxsj_ksjc", "p_kxsj_jsjc"].map(k => form.get(k)).join() === "1,1,2";
-          const list = matches ? [{
-            id: "time-1", kcdm: "CS510", kcmc: "周一算法研讨", xf: 2, sksj: "周一 1-2节", sfyx: "0",
-          }] : [];
+          const matches = ["p_kxsj_xqj", "p_kxsj_ksjc", "p_kxsj_jsjc"]
+            .map((k) => form.get(k))
+            .join() === "1,1,2";
+          const list = matches
+            ? [
+                {
+                  id: "time-1",
+                  kcdm: "CS510",
+                  kcmc: "周一算法研讨",
+                  xf: 2,
+                  sksj: "周一 1-2节",
+                  sfyx: "0",
+                },
+              ]
+            : [];
           return sendJSON({ kxrwList: { total: list.length, list } });
         }
         const entries = [
@@ -442,6 +532,20 @@ export function startMockUpstream(port = 0) {
             sfyx: "0",
           },
           {
+            id: "act-full",
+            kcdm: "CS412",
+            kcmc: "计算机图形学",
+            dgjsmc: "陈致",
+            xf: 2.0,
+            kclbmc: "专业选修课",
+            xqmc: "学院路校区",
+            sksj: "周二 7-8节",
+            skdd: "逸夫楼 305",
+            rl: 40,
+            yxrs: 40,
+            sfyx: "0",
+          },
+          {
             id: "act-2",
             kcdm: "CS408",
             kcmc: "编译原理",
@@ -456,7 +560,16 @@ export function startMockUpstream(port = 0) {
             sfyx: "1",
             xscj: "合格",
           },
-          { id: "act-3", kcdm: "CS201", kcmc: "数据结构与算法", xf: 4, kclbmc: "专业核心课", xscj: "94", dgjsmc: "李老师", sksj: "周二 3-4节" },
+          {
+            id: "act-3",
+            kcdm: "CS201",
+            kcmc: "数据结构与算法",
+            xf: 4,
+            kclbmc: "专业核心课",
+            xscj: "94",
+            dgjsmc: "李老师",
+            sksj: "周二 3-4节",
+          },
           { id: "act-4", kcdm: "ME102", kcmc: "工程制图基础", xf: 2, kclbmc: "学科基础课", xscj: 0 },
           { id: "act-5", kcdm: "LAB2", kcmc: "创新实践Ⅱ", xf: 1, kclbmc: "实践", xscj: "待定" },
           { id: "act-6", kcdm: "LAB1", kcmc: "创新实践Ⅰ", xf: 0, kclbmc: "实践", xscj: "合格" },
@@ -472,8 +585,23 @@ export function startMockUpstream(port = 0) {
         return sendJSON([{ kcdm: "CS408", kcmc: "编译原理", czlx: "选课成功", czsj: "2026-09-02 10:15:08" }]);
       }
       if (p === "/Xsxk/cxmtctPd") {
+        const body = await readBody();
+        const form = new URLSearchParams(body);
+        const actionId = form.get("p_id") || "";
+        if (actionId === "blocked-id") {
+          return sendJSON({ code: "-1", message: "当前课程不满足选课条件，禁止操作" });
+        }
+        if (actionId === "clear-id") {
+          return sendJSON({ code: "1", message: "无时间冲突" });
+        }
         // Return -9 conflict warning for safe preflight verification
         return sendJSON({ code: "-9", message: "与已选课程时间存在重叠，请确认" });
+      }
+      if (p === "/Xsxk/tuike") {
+        return sendJSON({ jg: "1", message: "退课成功" });
+      }
+      if (p === "/Xsxk/delGouwuche") {
+        return sendJSON({ jg: "1", message: "已从购物车移除" });
       }
 
       // --- Campus WiFi Portal (Dr.COM) & Self-Service endpoints ---
@@ -525,9 +653,22 @@ export function startMockUpstream(port = 0) {
           ],
         });
       }
+      if (p === "/Self/service/myMac") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(`<script>var ajaxCsrfToken = "mock-wifi-csrf-token-2026";</script>`);
+      }
+      if (p === "/Self/service/unbindmac") {
+        return sendJSON({ success: true, msg: "解绑成功" });
+      }
       if (p === "/Self/bill/getMonthPay") {
+        const yearParam = Number(url.searchParams.get("year"));
+        const year = Number.isInteger(yearParam) && yearParam >= 2000 ? yearParam : 2026;
+        const startMs = Date.UTC(year, 10, 1, 0, 0, 0);
+        const endMs = Date.UTC(year, 10, 30, 23, 59, 59);
+        const flowMB = year === 2026 ? 36682.9 : 24576.0;
+        const fee = year === 2026 ? 0.0 : 10.0;
         return sendJSON({
-          rows: [[1793462400000, 1796054399000, "校园网", 0.0, 0.0, 49026, 36682.9, 1796054400000]],
+          rows: [[startMs, endMs, "校园网", fee, 0.0, 49026, flowMB, endMs]],
         });
       }
       if (p === "/Self/bill/getPayMent") {
