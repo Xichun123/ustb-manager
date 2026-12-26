@@ -3,13 +3,18 @@ package sso_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"ustb-manager/core/domain"
 	"ustb-manager/core/sso"
 )
 
@@ -219,5 +224,249 @@ func TestSMSAuthWithPuzzleFlow(t *testing.T) {
 	cookies := client.CookiesFor(byytSrv.URL)
 	if cookies["SESSION"] != "mock-sms-session" {
 		t.Fatalf("expected BYYT SESSION cookie after SMS login, got %+v", cookies)
+	}
+}
+
+func TestSSOHTTPErrorsOversizedJSONAndCancellation(t *testing.T) {
+	var mode atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch mode.Load() {
+		case 1:
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("<html>502 Bad Gateway</html>"))
+		case 2:
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte("rate limited"))
+		case 3:
+			// Oversized JSON payload > 512 KiB
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":4,"message":"` + strings.Repeat("a", 600*1024) + `"}`))
+		default:
+			<-r.Context().Done()
+		}
+	}))
+	defer srv.Close()
+
+	client, err := sso.NewClient(srv.URL, srv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	// 1. 502 Bad Gateway -> ErrUnavailable (not JSON decode error)
+	mode.Store(1)
+	if _, err := client.PollQR(context.Background(), "sid-1"); !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected ErrUnavailable on 502, got %v", err)
+	}
+
+	// 2. 429 Too Many Requests -> ErrRateLimited
+	mode.Store(2)
+	if _, err := client.PollQR(context.Background(), "sid-1"); !errors.Is(err, domain.ErrRateLimited) {
+		t.Fatalf("expected ErrRateLimited on 429, got %v", err)
+	}
+
+	// 3. Oversized JSON > 512 KiB rejected cleanly
+	mode.Store(3)
+	if _, err := client.PollQR(context.Background(), "sid-1"); err == nil || !strings.Contains(err.Error(), "上限") {
+		t.Fatalf("expected size-limit error on oversized JSON, got %v", err)
+	}
+
+	// 4. Context cancellation preserved (never masked as ErrUnavailable)
+	mode.Store(0)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := client.PollQR(ctx, "sid-1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestSSORedirectAllowlistBlocksSSRFAndUserinfo(t *testing.T) {
+	var evilHits atomic.Int32
+	evilSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		evilHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer evilSrv.Close()
+
+	var (
+		qrPageTarget atomic.Value
+		handoffURL   atomic.Value
+		smsNextURL   atomic.Value
+		httpRedirect atomic.Bool
+	)
+	qrPageTarget.Store(evilSrv.URL + "/steal")
+	handoffURL.Store(evilSrv.URL + "/handoff")
+	smsNextURL.Store(evilSrv.URL + "/sms-next")
+
+	ssoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/idp/authCenter/authenticate":
+			http.Redirect(w, r, "/ac/#/index?lck=mocklck", http.StatusFound)
+		case "/idp/authn/queryAuthMethods":
+			_, _ = w.Write([]byte(`{"code":200,"data":{}}`))
+		case "/idp/authn/getMicroQr":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "200",
+				"data": map[string]string{
+					"appId":       "app",
+					"returnUrl":   "/idp/authCenter/thirdPartyAuthEngine",
+					"url":         qrPageTarget.Load().(string),
+					"randomToken": "tok",
+				},
+			})
+		case "/idp/authCenter/thirdPartyAuthEngine":
+			if httpRedirect.Load() {
+				http.Redirect(w, r, evilSrv.URL+"/redirected", http.StatusFound)
+				return
+			}
+			dest := url.QueryEscape(handoffURL.Load().(string))
+			_, _ = fmt.Fprintf(w, `<script>var actionType = "GET"; var locationValue = "%s";</script>`, dest)
+		case "/idp/authn/authExecute":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 200,
+				"data": map[string]string{"redirectUrl": smsNextURL.Load().(string)},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ssoSrv.Close()
+
+	client, err := sso.NewClient(ssoSrv.URL, ssoSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	ctx := context.Background()
+
+	// 1. StartQR blocks unconfigured loopback/external/metadata/userinfo/non-standard-port URLs
+	badTargets := []string{
+		evilSrv.URL + "/steal",
+		"https://evil.example.com/qrpage",
+		"http://169.254.169.254/latest/meta-data/",
+		"https://user:pass@portal.ustb.edu.cn/qrpage",
+		"https://portal.ustb.edu.cn:6379/qrpage",
+		"//evil.example.com/protocol-relative",
+	}
+	for _, target := range badTargets {
+		qrPageTarget.Store(target)
+		if _, err := client.StartQR(ctx, sso.BYYTClientID, ssoSrv.URL+"/oauth/login/code"); err == nil || errors.Is(err, domain.ErrUnavailable) {
+			t.Fatalf("expected allowlist rejection for %q, got %v", target, err)
+		}
+	}
+
+	// 2. CompleteQR blocks malicious ReturnURL
+	if err := client.CompleteQR(ctx, &domain.QRChallenge{ReturnURL: evilSrv.URL + "/callback"}, "code-1"); err == nil || errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected CompleteQR to reject untrusted ReturnURL, got %v", err)
+	}
+
+	// 3. finishAuthDestination blocks malicious JS locationValue
+	handoffURL.Store(evilSrv.URL + "/handoff")
+	if err := client.CompleteQR(ctx, &domain.QRChallenge{ReturnURL: "/idp/authCenter/thirdPartyAuthEngine"}, "code-1"); err == nil || errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected finishAuthDestination to reject untrusted target, got %v", err)
+	}
+
+	// 4. HTTP 302 redirect to untrusted host blocked by CheckRedirect (and NOT masked as ErrUnavailable)
+	httpRedirect.Store(true)
+	if err := client.CompleteQR(ctx, &domain.QRChallenge{ReturnURL: "/idp/authCenter/thirdPartyAuthEngine"}, "code-1"); err == nil || errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected CheckRedirect to reject untrusted 302 hop, got %v", err)
+	}
+	httpRedirect.Store(false)
+
+	// 5. VerifySMS blocks untrusted redirectUrl
+	if err := client.VerifySMS(ctx, &domain.SMSChallenge{LCK: "mocklck"}, sso.BYYTClientID, "13800138000", "123456"); err == nil || errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected VerifySMS to reject untrusted redirectUrl, got %v", err)
+	}
+
+	if evilHits.Load() != 0 {
+		t.Fatalf("untrusted target must never be contacted, got %d hits", evilHits.Load())
+	}
+}
+
+type countingTransport struct {
+	base  http.RoundTripper
+	calls atomic.Int32
+}
+
+func (ct *countingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	ct.calls.Add(1)
+	return ct.base.RoundTrip(req)
+}
+
+func TestSSOClonesTransportAndIsolatesCookieJar(t *testing.T) {
+	var leakedCookie atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.Header.Get("Cookie"), "PREEXISTING=secret") {
+			leakedCookie.Store(true)
+		}
+		if r.URL.Path == "/connect/state" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 4})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	callerJar, _ := cookiejar.New(nil)
+	u, _ := url.Parse(srv.URL)
+	callerJar.SetCookies(u, []*http.Cookie{{Name: "PREEXISTING", Value: "secret", Path: "/"}})
+
+	ct := &countingTransport{base: srv.Client().Transport}
+	callerClient := &http.Client{
+		Transport: ct,
+		Jar:       callerJar,
+	}
+
+	client, err := sso.NewClient(srv.URL, srv.URL, callerClient)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if _, err := client.PollQR(context.Background(), "sid-123"); err != nil {
+		t.Fatalf("PollQR: %v", err)
+	}
+	if ct.calls.Load() != 1 {
+		t.Fatalf("expected caller Transport to be reused, got %d calls", ct.calls.Load())
+	}
+	if leakedCookie.Load() {
+		t.Fatalf("SSO client leaked caller CookieJar into isolated login challenge")
+	}
+	if callerClient.Jar != callerJar || callerClient.CheckRedirect != nil {
+		t.Fatalf("NewClient must not mutate caller http.Client")
+	}
+
+	// Verify bootstrapLCK drains its 302 response body so HTTP/1.1 keep-alive connections are reused.
+	keepAliveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/idp/authCenter/authenticate":
+			w.Header().Set("Location", "/ac/#/index?lck=reuse-lck")
+			w.WriteHeader(http.StatusFound)
+			_, _ = w.Write([]byte("redirect body that must be drained for keep-alive reuse"))
+		case "/idp/authn/queryAuthMethods":
+			_, _ = w.Write([]byte(`{"code":200,"data":{}}`))
+		case "/idp/captcha/checkOpen":
+			_, _ = w.Write([]byte(`{"code":200}`))
+		case "/idp/captcha/getBlockPuzzle":
+			_, _ = w.Write([]byte(`{"code":200,"data":{"token":"tok","originalImageBase64":"AA==","jigsawImageBase64":"AA=="}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer keepAliveSrv.Close()
+
+	kaClient, err := sso.NewClient(keepAliveSrv.URL, keepAliveSrv.URL, keepAliveSrv.Client())
+	if err != nil {
+		t.Fatalf("NewClient keepAlive: %v", err)
+	}
+	var reusedConns atomic.Int32
+	traceCtx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reusedConns.Add(1)
+			}
+		},
+	})
+	if _, err := kaClient.StartSMS(traceCtx, sso.BYYTClientID, keepAliveSrv.URL+"/oauth/login/code"); err != nil {
+		t.Fatalf("StartSMS keep-alive check: %v", err)
+	}
+	if reusedConns.Load() == 0 {
+		t.Fatalf("expected HTTP/1.1 keep-alive connection reuse after bootstrapLCK drain")
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/hex"
+	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +22,9 @@ var (
 
 // EncryptHost encrypts a target hostname using USTB's AES-128-CFB WebVPN scheme.
 func EncryptHost(host string) string {
+	if host == "" {
+		return ""
+	}
 	padded := padRightZeroASCII(host, 16)
 	block, err := aes.NewCipher(webVPNKey)
 	if err != nil {
@@ -32,38 +37,65 @@ func EncryptHost(host string) string {
 }
 
 // ConvertToWebVPN converts a campus URL into its off-campus HTTPS WebVPN equivalent.
+// Returns an empty string when rawURL has an unsupported scheme, userinfo, invalid port, or missing host.
 func ConvertToWebVPN(rawURL string) string {
 	trimmed := strings.TrimSpace(rawURL)
-	proto := "http"
-	for _, candidate := range []string{"https", "http", "ftp"} {
-		prefix := candidate + "://"
-		if strings.HasPrefix(strings.ToLower(trimmed), prefix) {
-			proto = candidate
-			trimmed = trimmed[len(prefix):]
-			break
+	if trimmed == "" {
+		return ""
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	proto := strings.ToLower(u.Scheme)
+	switch proto {
+	case "http", "https", "ftp":
+	default:
+		return ""
+	}
+	if u.User != nil || u.Host == "" {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "" {
+		return ""
+	}
+	port := u.Port()
+	if port != "" {
+		p, err := strconv.Atoi(port)
+		if err != nil || p < 1 || p > 65535 {
+			return ""
 		}
 	}
 
-	var hostPort, path string
-	if idx := strings.Index(trimmed, "/"); idx >= 0 {
-		hostPort = trimmed[:idx]
-		path = trimmed[idx:]
-	} else {
-		hostPort = trimmed
-	}
-
-	host := hostPort
-	port := ""
-	if idx := strings.Index(hostPort, ":"); idx >= 0 {
-		host = hostPort[:idx]
-		port = hostPort[idx+1:]
-	}
-
 	encHost := EncryptHost(host)
-	if port != "" {
-		return "https://" + WebVPNHost + "/" + proto + "-" + port + "/" + encHost + path
+	if encHost == "" {
+		return ""
 	}
-	return "https://" + WebVPNHost + "/" + proto + "/" + encHost + path
+
+	var b strings.Builder
+	b.WriteString("https://")
+	b.WriteString(WebVPNHost)
+	b.WriteByte('/')
+	b.WriteString(proto)
+	if port != "" {
+		b.WriteByte('-')
+		b.WriteString(port)
+	}
+	b.WriteByte('/')
+	b.WriteString(encHost)
+	if escapedPath := u.EscapedPath(); escapedPath != "" {
+		b.WriteString(escapedPath)
+	}
+	if u.RawQuery != "" {
+		b.WriteByte('?')
+		b.WriteString(u.RawQuery)
+	}
+	if u.Fragment != "" {
+		b.WriteByte('#')
+		b.WriteString(u.Fragment)
+	}
+	return b.String()
 }
 
 func padRightZeroASCII(s string, block int) string {

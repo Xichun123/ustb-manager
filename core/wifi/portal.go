@@ -27,7 +27,7 @@ var (
 )
 
 // FetchPortalStatus probes the on-campus Dr.COM gateway (202.204.48.66) without requiring a password.
-// When off-campus or unreachable, it returns Reachable=false without treating it as a fatal error.
+// Redirects are explicitly blocked so third-party captive portals cannot spoof campus gateway reachability.
 func (c *Client) FetchPortalStatus(ctx context.Context) *domain.WifiPortalStatus {
 	portalURL := strings.TrimSpace(c.PortalURL)
 	if portalURL == "" {
@@ -40,6 +40,9 @@ func (c *Client) FetchPortalStatus(ctx context.Context) *domain.WifiPortalStatus
 	if hc.Timeout == 0 || hc.Timeout > 4*time.Second {
 		hc.Timeout = 3 * time.Second
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, portalURL, nil)
 	if err != nil {
 		return &domain.WifiPortalStatus{Reachable: false}
@@ -48,8 +51,8 @@ func (c *Client) FetchPortalStatus(ctx context.Context) *domain.WifiPortalStatus
 	if err != nil {
 		return &domain.WifiPortalStatus{Reachable: false}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	defer drainAndClose(resp.Body)
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return &domain.WifiPortalStatus{Reachable: false}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
@@ -60,7 +63,11 @@ func (c *Client) FetchPortalStatus(ctx context.Context) *domain.WifiPortalStatus
 }
 
 // ParsePortalStatus extracts real-time account, balance, IPv4/IPv6 flow, and IP addresses from the Dr.COM gateway HTML.
+// Non-Dr.COM HTML (e.g. hotel/cafe Wi-Fi splash pages) is rejected with Reachable=false.
 func ParsePortalStatus(htmlStr string) *domain.WifiPortalStatus {
+	if !isDrComPortalHTML(htmlStr) {
+		return &domain.WifiPortalStatus{Reachable: false}
+	}
 	st := &domain.WifiPortalStatus{Reachable: true}
 	uid := firstPortalMatch(portalUIDRe, htmlStr)
 	if uid == "" {
@@ -99,6 +106,25 @@ func ParsePortalStatus(htmlStr string) *domain.WifiPortalStatus {
 		st.IPv6 = v6
 	}
 	return st
+}
+
+func isDrComPortalHTML(htmlStr string) bool {
+	if portalUIDRe.MatchString(htmlStr) ||
+		portalFeeRe.MatchString(htmlStr) ||
+		portalFlowRe.MatchString(htmlStr) ||
+		portalTimeRe.MatchString(htmlStr) ||
+		portalV4IPRe.MatchString(htmlStr) ||
+		portalLIPRe.MatchString(htmlStr) ||
+		portalV6IPRe.MatchString(htmlStr) ||
+		portalV6DFRe.MatchString(htmlStr) {
+		return true
+	}
+	lower := strings.ToLower(htmlStr)
+	return strings.Contains(lower, "dr.com") ||
+		strings.Contains(lower, "drcom") ||
+		strings.Contains(lower, "eportal") ||
+		strings.Contains(lower, "v46ip") ||
+		strings.Contains(lower, "ddddd")
 }
 
 func firstPortalMatch(re *regexp.Regexp, text string) string {
