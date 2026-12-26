@@ -197,6 +197,12 @@ func (a *AppService) SetTheme(ctx context.Context, theme string) error {
 	if err := a.svc.SetTheme(ctx, theme); err != nil {
 		return err
 	}
+	applyNativeTheme(theme)
+	return nil
+}
+
+// applyNativeTheme keeps native window chrome in sync with the web UI theme preference.
+func applyNativeTheme(theme string) {
 	switch theme {
 	case "light":
 		mygo.Theme.SetSource(mygo.ThemeLight)
@@ -205,7 +211,6 @@ func (a *AppService) SetTheme(ctx context.Context, theme string) error {
 	default:
 		mygo.Theme.SetSource(mygo.ThemeSystem)
 	}
-	return nil
 }
 
 type secretStore interface {
@@ -414,14 +419,7 @@ func main() {
 	defer svc.Close()
 
 	if theme, err := svc.GetTheme(context.Background()); err == nil {
-		switch theme {
-		case "light":
-			mygo.Theme.SetSource(mygo.ThemeLight)
-		case "dark":
-			mygo.Theme.SetSource(mygo.ThemeDark)
-		default:
-			mygo.Theme.SetSource(mygo.ThemeSystem)
-		}
+		applyNativeTheme(theme)
 	}
 
 	mygo.Bind(&AppService{svc: svc})
