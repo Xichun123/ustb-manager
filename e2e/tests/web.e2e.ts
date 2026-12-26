@@ -17,6 +17,10 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await refreshed;
     const failure = screen.getByText("拼图位置有误，请重试");
     await expect(failure).toBeVisible();
+    await screen.getByRole("button", "导入凭证").click();
+    await expect(failure).toHaveCount(0);
+    await screen.getByRole("button", "短信登录").click();
+    await expect(failure).toBeVisible();
     await screen.getByRole("button", "换一张").click();
     await expect(failure).toHaveCount(0);
   });
@@ -50,6 +54,24 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("52 门")).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
+
+    // Today's drill-downs keep the chosen day and return to the same page.
+    await screen.getByRole("button", /周一.*有课/).click();
+    await screen.getByRole("button", /操作系统原理.*张明远/).last().click();
+    await expect(screen.getByText("授课教师")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("button", /关于开展2026年度本科教学评优的通知/).click();
+    await expect(screen.getByText("教通知【2026】204号")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await expect(screen.getByText("最新教务通知")).toBeVisible();
+    await expect(screen.getByRole("button", /操作系统原理.*张明远/).last()).toBeVisible();
+    await screen.getByRole("button", "学分明细").click();
+    await expect(screen.getByText("学分归属")).toBeVisible();
+    await browser.setViewport({ width: 390, height: 844 });
+    await screen.getByRole("button", "查看实践教学的学分归属").click();
+    await expect(screen.getByText("综合实训")).toBeVisible();
+    await screen.getByRole("button", "关闭").click();
+    await browser.setViewport({ width: 1120, height: 680 });
 
     // 3. Schedule grid + normalized term name (not "-1") + course detail modal
     await screen.getByRole("button", "课表").click();
@@ -104,6 +126,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "第 14 周").click();
     await screen.getByRole("button", "下一周").click();
     await expect(screen.getByText("教务系统未返回本周的购物车排课")).toBeVisible();
+    await expect(screen.getByText("正在加载已选课…")).toHaveCount(0);
     await screen.getByRole("button", "查看整学期").click();
     await expect(screen.getByRole("button", /大学摄影/)).toBeVisible();
     await screen.getByRole("combobox", "选择学期").selectOption("2025-2026 学年春季");
@@ -207,6 +230,18 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("周一算法研讨")).toBeVisible();
     await screen.getByRole("button", "清除时间").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+
+    // The compact filters share state with desktop and must be recoverable when collapsed.
+    await browser.setViewport({ width: 340, height: 740 });
+    await screen.getByRole("button", "筛选").click();
+    await screen.getByRole("combobox", "空闲星期").selectOption("周一");
+    await screen.getByRole("combobox", "起始节次").selectOption("第 1 节");
+    await screen.getByRole("combobox", "结束节次").selectOption("第 2 节");
+    await expect(screen.getByText("周一算法研讨")).toBeVisible();
+    await screen.getByRole("button", /^筛选/).click();
+    await screen.getByRole("button", "清除筛选").click();
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+    await browser.setViewport({ width: 1120, height: 680 });
 
     // Cart submission must stop on a conflict and must not repeat a failed write.
     const cart = ["选修课甲", "选修课乙"].map((courseName, i) => ({

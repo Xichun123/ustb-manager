@@ -25,6 +25,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
     await expect(screen.getByText("最新教务通知")).toBeVisible({ timeout: 8_000 });
+    await app.screenshot("mac-today");
     const credits = screen.getByRole("button", /已获学分.*118\.5.*已通过课程.*52 门/);
     await credits.scrollIntoView({ timeout: 5_000 });
     await expect(credits).toBeVisible();
@@ -54,6 +55,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("radio", "个人课表").tap();
     const lateCourse = screen.getByRole("button", /夜间观测/);
     await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible();
+    await app.screenshot("mac-schedule");
     await screen.getByRole("button", "第 14 周").tap();
     await expect(screen.getByText("选择教学周")).toBeVisible();
     await screen.getByRole("button", "跳至第 1 周").tap();

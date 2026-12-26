@@ -4,10 +4,15 @@ import {
   useSyncExternalStore,
   useEffect,
   useRef,
+  type ComponentProps,
   type ErrorInfo,
   type ReactNode,
 } from "react";
+import * as ProgressPrimitive from "@radix-ui/react-progress";
 import { IconAlert, IconClose } from "./Icons";
+import { cn } from "../lib/utils";
+import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export class PageErrorBoundary extends Component<
   { children: ReactNode; resetKey?: string },
@@ -42,7 +47,7 @@ export class PageErrorBoundary extends Component<
   }
 }
 
-// A hidden native dialog can still make the page inert. Mount only the active layout.
+// Mount only the active layout, so a hidden sheet cannot trap keyboard focus.
 function subscribeToWidth(query: string, notify: () => void) {
   const media = window.matchMedia(query);
   media.addEventListener("change", notify);
@@ -60,15 +65,17 @@ export function useMedia(query: string) {
 export function DetailPanel({
   children,
   label,
+  modal = false,
   onClose,
   className = "",
 }: {
   children: ReactNode;
   label: string;
+  modal?: boolean;
   onClose: () => void;
   className?: string;
 }) {
-  const wide = useMedia("(min-width: 64rem)");
+  const wide = useMedia("(min-width: 64rem)") && !modal;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!wide) return;
@@ -87,26 +94,28 @@ export function DetailPanel({
         onKeyDown={(e) => {
           if (e.key === "Escape") onClose();
         }}
-        className={`detail-panel flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${className}`}
+        className={cn("detail-panel flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-card", className)}
       >
         {children}
       </section>
     );
   }
   return (
-    <Modal label={label} onClose={onClose} className="flex w-full max-w-xl flex-col p-0!">
+    <Modal onClose={onClose} className={cn("flex max-w-xl flex-col p-0", className)}>
+      <DialogTitle className="sr-only">{label}</DialogTitle>
       {children}
     </Modal>
   );
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+// Adapted from shadcn/ui Card. The default padding suits a single section.
+export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 ${className}`}
-    >
-      {children}
-    </div>
+      data-slot="card"
+      className={cn("min-w-0 rounded-2xl border bg-card p-4 text-foreground shadow-card sm:p-5", className)}
+      {...props}
+    />
   );
 }
 
@@ -120,9 +129,9 @@ export function SectionTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-3.5 flex items-center justify-between gap-3">
+    <div className="flex items-center justify-between gap-3 not-last:mb-3.5">
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{title}</h2>
+        <h2 className="text-base font-semibold leading-snug">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>}
       </div>
       {action}
@@ -177,40 +186,6 @@ export function EmptyState({
   );
 }
 
-export function MetricTile({
-  label,
-  value,
-  hint,
-  accent = false,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  accent?: boolean;
-  tone?: "default" | "brand" | "gold" | "emerald" | "rose";
-}) {
-  const effectiveTone = tone ?? (accent ? "brand" : "default");
-  const valueClass: Record<string, string> = {
-    default: "text-[var(--text-primary)]",
-    brand: "text-[var(--brand-ink)]",
-    gold: "text-[var(--gold)]",
-    emerald: "text-[var(--ok-text)]",
-    rose: "text-[var(--danger-text)]",
-  };
-  return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-      <div className="text-xs font-medium text-[var(--text-muted)]">{label}</div>
-      <div
-        className={`mt-1 text-lg font-semibold leading-tight tabular-nums min-[360px]:text-[21px] ${valueClass[effectiveTone]}`}
-      >
-        {value}
-      </div>
-      {hint && <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">{hint}</div>}
-    </div>
-  );
-}
-
 export function MetricStrip({
   items,
   className = "",
@@ -238,7 +213,7 @@ export function MetricStrip({
         : "grid-cols-2 sm:grid-cols-4";
   return (
     <div
-      className={`grid ${cols} overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${className}`}
+      className={cn("grid overflow-hidden rounded-2xl border bg-card shadow-card", cols, className)}
     >
       {items.map((item, idx) => (
         <div
@@ -288,19 +263,18 @@ export function ProgressBar({
     rose: "bg-rose-600 dark:bg-rose-400",
   };
   return (
-    <div
-      role="progressbar"
+    <ProgressPrimitive.Root
+      data-slot="progress"
       aria-label={label}
-      aria-valuenow={Math.round(pct)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      className={`h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-track)] ${className}`}
+      value={Math.round(pct)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-track)]", className)}
     >
-      <div
-        className={`h-full rounded-full transition-[width] duration-300 ease-out ${fillClass[tone]}`}
-        style={{ width: `${pct}%` }}
+      <ProgressPrimitive.Indicator
+        data-slot="progress-indicator"
+        className={cn("h-full w-full rounded-full motion-safe:transition-transform motion-safe:duration-200", fillClass[tone])}
+        style={{ transform: `translateX(-${100 - pct}%)` }}
       />
-    </div>
+    </ProgressPrimitive.Root>
   );
 }
 
@@ -331,99 +305,25 @@ export function Badge({
   );
 }
 
-/**
- * Native <dialog>-backed modal with top-layer rendering, Esc & light-dismiss support
- * (closedby="any" + Safari fallback), pure CSS scroll containment, and automatic focus restoration.
- */
 export function Modal({
-  label,
-  labelledBy,
   busy = false,
   onClose,
   children,
-  className = "w-full max-w-md",
+  className,
 }: {
-  label?: string;
-  labelledBy?: string;
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
   className?: string;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (!dialog.open) {
-      dialog.showModal();
-    }
-
-    const handleClose = () => {
-      if (!dialog.open) onCloseRef.current();
-    };
-    dialog.addEventListener("close", handleClose);
-
-    // Light-dismiss fallback for WebKit/Safari where <dialog closedby="any"> is not yet supported.
-    const needsFallback = !("closedBy" in HTMLDialogElement.prototype);
-    let pressedOutside = false;
-    const isOutsidePanel = (e: PointerEvent) => {
-      const box = panelRef.current?.getBoundingClientRect();
-      if (!box) return false;
-      return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      pressedOutside = isOutsidePanel(e);
-    };
-    const onPointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutsidePanel(e) && dialog.open && !dialog.hasAttribute("aria-busy")) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    if (needsFallback) {
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-    }
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-      if (needsFallback) {
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      }
-      if (dialog.open) {
-        dialog.close();
-      }
-    };
-  }, []);
-
-  const dialogMaxWidth = className.match(/\bmax-w-[^\s]+/)?.[0] ?? "max-w-md";
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={labelledBy ? undefined : label}
-      aria-labelledby={labelledBy}
-      aria-busy={busy || undefined}
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
-      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
-      className={`ui-dialog w-[calc(100vw-2rem)] ${dialogMaxWidth}`}
-    >
-      <div
-        ref={panelRef}
-        className={`max-h-[86dvh] w-full overflow-y-auto overscroll-contain rounded-xl bg-[var(--bg-overlay)] p-5 text-[var(--text-primary)] shadow-[var(--shadow-modal)] ${className}`}
-      >
+    <Dialog open onOpenChange={(open) => {
+      if (!open && !busy) onClose();
+    }}>
+      <DialogContent className={className} aria-busy={busy || undefined}>
         {children}
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -435,14 +335,8 @@ export function ModalCloseButton({
   buttonRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      onClick={onClick}
-      aria-label="关闭"
-      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] transition-[color,background-color,border-color] duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-    >
-      <IconClose size={17} />
-    </button>
+    <Button ref={buttonRef} variant="ghost" size="icon" onClick={onClick} aria-label="关闭">
+      <IconClose size={19} />
+    </Button>
   );
 }

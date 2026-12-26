@@ -1,5 +1,7 @@
-import { useId, useRef, useState } from "react";
-import { IconCheck, IconExternal } from "./Icons";
+import { useRef, useState } from "react";
+import { DialogTitle } from "./ui/dialog";
+import { IconExternal } from "./Icons";
+import { Button } from "./ui/button";
 import { Modal, ModalCloseButton } from "./UI";
 
 export const CLIENT_RELEASES_URL =
@@ -13,21 +15,6 @@ export interface PlatformCopy {
   ctaLabel: string;
   tip: string;
 }
-
-const BENEFITS = [
-  {
-    title: "本机直连学校系统",
-    detail: "会话凭据仅加密保存在当前设备，长期使用更省心",
-  },
-  {
-    title: "课表离线随时可看",
-    detail: "无网络或教室信号较弱时，仍可快速查阅已同步课表",
-  },
-  {
-    title: "校园网内网直连",
-    detail: "实时读取本机网关流量余额，支持记住密码免重复输入",
-  },
-] as const;
 
 export function detectClientPlatform(
   userAgent: string,
@@ -122,7 +109,6 @@ export function WebDownloadPrompt({
   mode?: string;
   authenticated?: boolean;
 }) {
-  const titleId = useId();
   const [platform] = useState<ClientPlatform>(getBrowserPlatform);
   const [dismissed, setDismissed] = useState(false);
   const [dontRemind, setDontRemind] = useState(false);
@@ -153,7 +139,7 @@ export function WebDownloadPrompt({
   };
 
   return (
-    <Modal labelledBy={titleId} onClose={handleClose} className="w-full max-w-[440px]">
+    <Modal onClose={handleClose} className="w-full max-w-[440px]">
       <div className="-mx-3 -my-1 max-h-[calc(86dvh-2.25rem)] overflow-x-hidden overflow-y-auto px-3 py-1">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -163,12 +149,11 @@ export function WebDownloadPrompt({
               className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/12"
             />
             <div className="min-w-0">
-              <h1
-                id={titleId}
+              <DialogTitle
                 className="text-[17px] font-semibold leading-snug text-[var(--text-primary)]"
               >
                 体验北科教务客户端
-              </h1>
+              </DialogTitle>
               <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
                 支持 macOS、Windows、Linux 与 Android
               </p>
@@ -177,33 +162,16 @@ export function WebDownloadPrompt({
           <ModalCloseButton onClick={handleClose} />
         </div>
 
-        <ul className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
-          {BENEFITS.map((item) => (
-            <li key={item.title} className="flex items-start gap-2.5">
-              <span
-                aria-hidden="true"
-                className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand-ink)]"
-              >
-                <IconCheck size={12} />
-              </span>
-              <div className="min-w-0 text-[13px] leading-relaxed">
-                <span className="font-semibold text-[var(--text-primary)]">{item.title}</span>
-                <span className="text-[var(--text-secondary)]">：{item.detail}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <p className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)] dark:bg-[#111928]">
-          {copy.tip}
+        <p className="mt-5 text-sm leading-relaxed text-[var(--text-secondary)]">
+          客户端由本机直连学校，登录凭据加密保存在设备上。离线时也能查看已同步的课表。
         </p>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{copy.tip}</p>
 
         <div className="mt-5">
           <a
             href={CLIENT_RELEASES_URL}
             target="_blank"
             rel="noopener noreferrer"
-            autoFocus
             onClick={handleClose}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-medium text-white transition-[background-color] duration-150 hover:bg-[var(--brand-hover)]"
           >
@@ -211,7 +179,7 @@ export function WebDownloadPrompt({
             <IconExternal size={15} />
           </a>
 
-          <div className="mt-2.5 flex items-center justify-between gap-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-[13px] text-[var(--text-secondary)] select-none hover:text-[var(--text-primary)]">
               <input
                 type="checkbox"
@@ -225,13 +193,9 @@ export function WebDownloadPrompt({
               <span>不再提醒</span>
             </label>
 
-            <button
-              type="button"
-              onClick={handleClose}
-              className="-mr-2 min-h-10 rounded-lg px-2 text-[13px] font-medium text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
+            <Button variant="outline" onClick={handleClose}>
               继续使用网页版
-            </button>
+            </Button>
           </div>
         </div>
       </div>

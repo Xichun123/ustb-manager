@@ -3,29 +3,18 @@ import { api, type AuthStatus, type ThemeMode } from "./lib/transport";
 import { PageErrorBoundary } from "./components/UI";
 import { WebDownloadPrompt } from "./components/WebDownloadPrompt";
 import { LoginPage } from "./pages/LoginPage";
-import { TodayPage, type RouteKey } from "./pages/TodayPage";
+import { TodayPage } from "./pages/TodayPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { GradesPage } from "./pages/GradesPage";
 import { WifiPage } from "./pages/WifiPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { CalendarPage, ExamsPage, NoticesPage, ProgressPage } from "./pages/AcademicPages";
 import { SelectionPage } from "./pages/SelectionPage";
-import {
-  IconCampus,
-  IconCalendar,
-  IconExam,
-  IconGrades,
-  IconMonitor,
-  IconMoon,
-  IconNotice,
-  IconProgress,
-  IconSchedule,
-  IconSelection,
-  IconSun,
-  IconToday,
-  IconUser,
-  IconWifi,
-} from "./components/Icons";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { appearances, primaryNav, services, type RouteKey } from "./lib/navigation";
+import { Button } from "./components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
+import { cn } from "./lib/utils";
 
 function applyThemeClass(mode: ThemeMode) {
   const root = document.documentElement;
@@ -35,27 +24,57 @@ function applyThemeClass(mode: ThemeMode) {
   root.style.colorScheme = isDark ? "dark" : "light";
 }
 
-const PRIMARY_NAV: { key: RouteKey; label: string; icon: typeof IconToday }[] = [
-  { key: "today", label: "今日", icon: IconToday },
-  { key: "schedule", label: "课表", icon: IconSchedule },
-  { key: "grades", label: "成绩", icon: IconGrades },
-  { key: "wifi", label: "校园网", icon: IconWifi },
-  { key: "profile", label: "我的", icon: IconUser },
-];
-
-const SECONDARY_NAV: { key: RouteKey; label: string; icon: typeof IconExam }[] = [
-  { key: "exams", label: "考试安排", icon: IconExam },
-  { key: "notices", label: "通知公告", icon: IconNotice },
-  { key: "calendar", label: "月度校历", icon: IconCalendar },
-  { key: "progress", label: "培养方案", icon: IconProgress },
-  { key: "selection", label: "选课中心", icon: IconSelection },
-];
+function AppearancePicker({ mode, onChange }: { mode: ThemeMode; onChange: (mode: ThemeMode) => void }) {
+  const [open, setOpen] = useState(false);
+  const current = appearances.find((option) => option.key === mode) ?? appearances[0];
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          aria-label={`切换外观，当前${current.label}`}
+          className="w-full px-2 text-[var(--text-secondary)] lg:justify-start lg:gap-3 lg:px-3"
+        >
+          <current.icon size={18} />
+          <span className="hidden lg:block">{current.label}</span>
+          <ChevronsUpDown size={15} className="ml-auto hidden lg:block" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" aria-label="选择外观" className="w-48 p-1.5">
+        {appearances.map(({ key, label, icon: Icon }) => (
+          <Button
+            key={key}
+            variant="ghost"
+            aria-pressed={mode === key}
+            onClick={() => {
+              onChange(key);
+              setOpen(false);
+            }}
+            className="w-full justify-start px-3 text-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
+          >
+            <Icon size={17} /> {label}
+            {mode === key && <Check size={16} className="ml-auto" />}
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export default function App() {
   const [route, setRoute] = useState<RouteKey>("today");
+  const [returnRoute, setReturnRoute] = useState<RouteKey>("today");
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>("system");
+
+  useEffect(() => {
+    // Background tabs can freeze a transition while the selected date changes.
+    const syncVisibility = () => document.documentElement.toggleAttribute("data-background", document.hidden);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
 
   useEffect(() => {
     void api.getTheme().then((t) => {
@@ -72,10 +91,6 @@ export default function App() {
     mq?.addEventListener?.("change", listener);
     return () => mq?.removeEventListener?.("change", listener);
   }, [theme]);
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [route]);
 
   const handleThemeChange = (next: ThemeMode) => {
     setTheme(next);
@@ -105,6 +120,8 @@ export default function App() {
   }, [refreshAuth]);
 
   const handleSessionExpired = useCallback(() => {
+    setRoute("today");
+    setReturnRoute("today");
     setAuth((prev) => (prev ? { ...prev, authenticated: false } : null));
   }, []);
 
@@ -121,128 +138,96 @@ export default function App() {
     return <LoginPage onSuccess={refreshAuth} />;
   }
 
-  const activePrimary: RouteKey | null = PRIMARY_NAV.some((n) => n.key === route) ? route : null;
-  const nextTheme: ThemeMode = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-  const themeLabel = theme === "system" ? "跟随系统" : theme === "light" ? "浅色外观" : "深色外观";
-  const ThemeIcon = theme === "system" ? IconMonitor : theme === "light" ? IconSun : IconMoon;
+  function navigate(next: RouteKey) {
+    setReturnRoute(route === "profile" ? "profile" : "today");
+    setRoute(next);
+  }
+  const back = () => setRoute(returnRoute);
+
+  const sidebarLink = ({ key, label, icon: Icon }: (typeof primaryNav | typeof services)[number]) => (
+    <button
+      key={key}
+      type="button"
+      aria-current={route === key ? "page" : undefined}
+      onClick={() => navigate(key)}
+      className={cn(
+        "sidebar-link flex w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-medium transition-colors lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm",
+        route === key
+          ? "bg-secondary font-semibold text-secondary-foreground"
+          : "text-[var(--text-secondary)] hover:bg-accent hover:text-foreground"
+      )}
+    >
+      <Icon size={19} />
+      {label}
+    </button>
+  );
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] md:h-dvh md:flex-row md:overflow-hidden">
-      {/* Desktop Sidebar (lg: 224px full sidebar) + Split-Screen Icon Rail (md: 68px) */}
-      <aside className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none md:flex md:w-[68px] lg:w-[204px] xl:w-[224px]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background md:flex-row">
+      <aside className="hidden w-[84px] shrink-0 flex-col border-r bg-[var(--bg-sidebar)] select-none md:flex lg:w-[184px] xl:w-[212px]">
         <div
-          title={auth?.mode === "client-direct" ? "本地直连" : "网页服务"}
-          className="flex shrink-0 items-center justify-center gap-2.5 py-5 lg:justify-start lg:px-5"
+          className="flex shrink-0 items-center justify-center gap-3 py-5 lg:justify-start lg:px-5"
+          title="北科教务"
         >
-          <span className="grid size-8 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)]">
-            <IconCampus size={22} />
-          </span>
-          <span className="hidden text-lg font-semibold tracking-tight lg:block">北科教务</span>
+          <img src="/icon-192.png" alt="" className="size-9 rounded-[.68rem] shadow-sm" />
+          <span className="hidden text-xl font-bold tracking-tight lg:block">北科教务</span>
         </div>
-        <div className="sidebar-links min-h-0 flex-1 overflow-y-auto px-2 lg:px-3">
-          <nav aria-label="主导航" className="space-y-0.5">
-            {PRIMARY_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = route === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  title={item.label}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setRoute(item.key)}
-                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
-                    active
-                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <Icon size={19} className="shrink-0" />
-                  <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
-                </button>
-              );
-            })}
+        <div className="sidebar-links min-h-0 flex-1 overflow-y-auto px-2 pb-3 lg:px-3">
+          <nav aria-label="主导航" className="space-y-1">
+            {primaryNav.filter((item) => item.key !== "profile").map(sidebarLink)}
           </nav>
-
-          <div className="h-6" />
-          <div className="mb-1.5 hidden px-3 text-xs font-medium text-[var(--text-muted)] lg:block">
-            教务服务
+          <div className="my-3 border-t pt-3 lg:mt-5 lg:mb-2 lg:px-3">
+            <span className="hidden text-xs font-medium text-muted-foreground lg:block">教务服务</span>
           </div>
-
-          <nav aria-label="教务服务" className="space-y-0.5">
-            {SECONDARY_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = route === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  title={item.label}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setRoute(item.key)}
-                  className={`group flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,background-color] duration-150 lg:h-10 lg:justify-start lg:px-3 ${
-                    active
-                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <Icon size={18} className="shrink-0 text-[var(--brand-ink)]" />
-                  <span className="sr-only lg:not-sr-only lg:truncate">{item.label}</span>
-                </button>
-              );
-            })}
+          <nav aria-label="教务服务" className="space-y-1">
+            {services.map(sidebarLink)}
           </nav>
         </div>
-
-        {/* Pinned Sidebar Footer: Account + Quick Theme Toggle */}
-        <div className="border-t border-[var(--border-subtle)] p-2 lg:p-3">
-          <div className="flex flex-col items-center gap-1.5 lg:items-stretch">
+        <div className="shrink-0 space-y-2 border-t p-2 lg:p-3">
+          <AppearancePicker mode={theme} onChange={handleThemeChange} />
+          <div
+            className={cn(
+              "relative flex w-full min-w-0 flex-col items-center gap-1 rounded-xl p-2 lg:flex-row lg:gap-2.5",
+              route === "profile" ? "bg-secondary" : "hover:bg-accent"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground ring-1 ring-[var(--brand-soft-border)]"
+            >
+              {auth?.studentName?.slice(0, 1) || "我"}
+            </span>
+            <span id="sidebar-student" className="hidden min-w-0 lg:block">
+              <span className="block truncate text-sm font-semibold">{auth?.studentName || "已登录学生"}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {auth?.studentId || "账号与设置"}
+              </span>
+            </span>
             <button
               type="button"
-              onClick={() => setRoute("profile")}
-              title={auth?.studentName || "个人中心"}
-              className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-hover)] lg:flex-1"
+              aria-describedby="sidebar-student"
+              aria-current={route === "profile" ? "page" : undefined}
+              onClick={() => navigate("profile")}
+              className="text-xs font-medium text-[var(--text-secondary)] after:absolute after:inset-0 after:rounded-xl lg:ml-auto lg:shrink-0"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-ink)]">
-                {auth?.studentName ? auth.studentName.slice(0, 1) : "U"}
-              </span>
-              <span className="hidden min-w-0 lg:block">
-                <span className="block truncate text-xs font-semibold text-[var(--text-primary)] tabular-nums">
-                  {auth?.studentName || auth?.studentId || "已登录学生"}
-                </span>
-                <span className="block truncate text-xs text-[var(--text-muted)] tabular-nums">
-                  {auth?.studentId || "账号与设置"}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleThemeChange(nextTheme)}
-              title={`切换外观（当前：${themeLabel}）`}
-              aria-label={`切换外观（当前：${themeLabel}）`}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-lg lg:w-full lg:justify-start lg:px-3 border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-[color,background-color,border-color] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
-              <ThemeIcon size={16} />
-              <span className="hidden text-[13px] lg:inline">{themeLabel}</span>
-              <span className="ml-auto hidden text-xs text-[var(--text-muted)] lg:inline">切换</span>
+              我的
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main Content */}
       <main
         data-scroll-container
         key={route}
         data-page={route}
-        className="safe-top min-w-0 flex-1 pb-24 md:overflow-y-auto md:pb-8"
+        className="safe-top min-h-0 min-w-0 flex-1 overflow-y-auto"
       >
-        <div className="mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <div className="app-content">
           <PageErrorBoundary resetKey={route}>
             {route === "today" && (
               <TodayPage
                 studentName={auth?.studentName}
-                onNavigate={setRoute}
+                onNavigate={navigate}
                 onSessionExpired={handleSessionExpired}
               />
             )}
@@ -253,68 +238,41 @@ export default function App() {
               <ProfilePage
                 theme={theme}
                 onThemeChange={handleThemeChange}
-                onNavigate={setRoute}
-                onLogout={refreshAuth}
+                onNavigate={navigate}
+                onLogout={() => {
+                  setRoute("today");
+                  void refreshAuth();
+                }}
               />
             )}
-            {route === "exams" && (
-              <ExamsPage onBack={() => setRoute("today")} onSessionExpired={handleSessionExpired} />
-            )}
-            {route === "notices" && (
-              <NoticesPage
-                onBack={() => setRoute("today")}
-                onSessionExpired={handleSessionExpired}
-              />
-            )}
-            {route === "calendar" && (
-              <CalendarPage
-                onBack={() => setRoute("today")}
-                onSessionExpired={handleSessionExpired}
-              />
-            )}
-            {route === "progress" && (
-              <ProgressPage
-                onBack={() => setRoute("today")}
-                onSessionExpired={handleSessionExpired}
-              />
-            )}
-            {route === "selection" && (
-              <SelectionPage
-                onBack={() => setRoute("today")}
-                onSessionExpired={handleSessionExpired}
-              />
-            )}
+            {route === "exams" && <ExamsPage onBack={back} onSessionExpired={handleSessionExpired} />}
+            {route === "notices" && <NoticesPage onBack={back} onSessionExpired={handleSessionExpired} />}
+            {route === "calendar" && <CalendarPage onBack={back} onSessionExpired={handleSessionExpired} />}
+            {route === "progress" && <ProgressPage onBack={back} onSessionExpired={handleSessionExpired} />}
+            {route === "selection" && <SelectionPage onBack={back} onSessionExpired={handleSessionExpired} />}
           </PageErrorBoundary>
         </div>
       </main>
 
-      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="底部导航"
-        className="safe-bottom fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none md:hidden"
+        className="safe-bottom grid shrink-0 grid-cols-5 border-t bg-card select-none md:hidden"
       >
-        {PRIMARY_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = activePrimary === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              aria-current={active ? "page" : undefined}
-              onClick={() => setRoute(item.key)}
-              className={`flex min-h-[58px] flex-col items-center justify-center pt-1.5 pb-1 text-xs transition-[color] duration-150 ${
-                active
-                  ? "font-semibold text-[var(--brand-ink)]"
-                  : "font-medium text-[var(--text-muted)]"
-              }`}
-            >
-              <Icon size={23} strokeWidth={active ? 2 : 1.7} />
-              <span className="mt-1 leading-none">{item.label}</span>
-            </button>
-          );
-        })}
+        {primaryNav.map(({ key, icon: Icon, label }) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={route === key ? "page" : undefined}
+            onClick={() => navigate(key)}
+            className="group flex min-h-[62px] flex-col items-center justify-center gap-1 pt-1 text-xs font-medium text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-secondary-foreground"
+          >
+            <span className="grid h-7 w-12 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-secondary">
+              <Icon size={21} />
+            </span>
+            <span className="leading-tight">{label}</span>
+          </button>
+        ))}
       </nav>
-      {/* Web-only standalone outer prompt recommending the native client */}
       <WebDownloadPrompt mode={auth?.mode} authenticated={auth?.authenticated} />
     </div>
   );

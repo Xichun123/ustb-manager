@@ -1,3 +1,4 @@
+import { termLabel } from "./schedule";
 import type { GradePage, SelectionCoursePage } from "./transport";
 
 export type Course = SelectionCoursePage["items"][number];
@@ -12,12 +13,6 @@ export function groupCourses(items: Course[]) {
     else groups.pending.push(course);
   }
   return groups;
-}
-
-function termLabel(term: string) {
-  const match = /^(\d{4}-\d{4})-?([123])$/.exec(term.trim());
-  if (!match) return term;
-  return `${match[1]} 学年${["秋季", "春季", "夏季学期"][Number(match[2]) - 1]}`;
 }
 
 // One transcript for all expanded records. Never use a name to match different course codes.

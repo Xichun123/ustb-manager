@@ -1,39 +1,26 @@
 import { Fragment, useEffect, useState } from "react";
-import type { ScheduleCourse, TodaySnapshot } from "../lib/transport";
-import { activeTermFor, currentSchedule, refreshToday } from "../lib/today";
-import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
 import {
-  IconCampus,
-  IconChevronRight,
-  IconClock,
-  IconNotice,
-  IconRefresh,
-  IconServiceCalendar,
-  IconServiceExam,
-  IconServiceNotice,
-  IconServiceProgress,
-  IconServiceSelection,
-  IconWifiOff,
-} from "../components/Icons";
-
-export type RouteKey =
-  | "today"
-  | "schedule"
-  | "grades"
-  | "wifi"
-  | "profile"
-  | "exams"
-  | "notices"
-  | "calendar"
-  | "progress"
-  | "selection";
-
-const WEEKDAY_NAMES = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-
-function clockMinutes(clock?: string) {
-  const parts = /^(\d{1,2}):(\d{2})/.exec(clock ?? "");
-  return parts ? Number(parts[1]) * 60 + Number(parts[2]) : undefined;
-}
+  ArrowRight,
+  Bell,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Clock3,
+  MapPin,
+  RefreshCw,
+  WifiOff,
+} from "lucide-react";
+import type { NoticePage, ScheduleCourse, TodaySnapshot } from "../lib/transport";
+import { activeTermFor, currentSchedule, refreshToday } from "../lib/today";
+import { services, type RouteKey } from "../lib/navigation";
+import { useClock } from "../lib/useClock";
+import { courseTiming, courseTone, currentWeekDates, periodLabel, WEEKDAYS } from "../lib/schedule";
+import { cn } from "../lib/utils";
+import { Badge, Card, EmptyState, ErrorBanner, SectionTitle } from "../components/UI";
+import { Button } from "../components/ui/button";
+import { WeekStrip } from "../components/WeekStrip";
+import { NoticeDetails } from "./NoticeDetails";
+import { ScheduleDetails } from "./ScheduleDetails";
 
 export function TodayPage({
   studentName,
@@ -48,21 +35,16 @@ export function TodayPage({
   const [loading, setLoading] = useState(true);
   const [incomplete, setIncomplete] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [now, setNow] = useState(() => new Date());
+  const [selectedDay, setSelectedDay] = useState<number>();
+  const [courseDetail, setCourseDetail] = useState<ScheduleCourse>();
+  const [noticeDetail, setNoticeDetail] = useState<NoticePage["items"][number]>();
+  const now = useClock();
   const today = now.toDateString();
 
   useEffect(() => {
-    const tick = () => {
-      const nextTime = new Date();
-      if (nextTime.toDateString() !== today) setData({});
-      setNow(nextTime);
-    };
-    const timer = window.setInterval(tick, 30_000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
+    setData({});
+    setSelectedDay(undefined);
+    setCourseDetail(undefined);
   }, [today]);
 
   useEffect(() => {
@@ -84,105 +66,98 @@ export function TodayPage({
   const schedule = currentSchedule(data);
   const cached = ctx?.offline || schedule?.offline || summary?.offline || notices?.offline;
   const weekday = now.getDay() || 7;
-  const minute = now.getHours() * 60 + now.getMinutes();
-  const date = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAY_NAMES[weekday]}`;
+  const date = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[weekday - 1]}`;
   const courses = (schedule?.items ?? [])
-    .filter((c) => c.weekday >= weekday && c.weekday <= 7 && c.startPeriod > 0)
+    .filter((c) => c.weekday >= 1 && c.weekday <= 7 && c.startPeriod > 0)
     .sort((a, b) => a.weekday - b.weekday || a.startPeriod - b.startPeriod);
-  const todayCourses = courses.filter((c) => c.weekday === weekday);
-  const periods = new Map(schedule?.periods?.map((p) => [p.number, p]));
-  function timing(course: ScheduleCourse) {
-    const start = periods.get(course.startPeriod)?.start;
-    const end = periods.get(course.endPeriod)?.end;
-    const from = clockMinutes(start);
-    const to = clockMinutes(end);
-    const sameDay = course.weekday === weekday;
-    const finished = sameDay && to !== undefined && to <= minute;
-    const ongoing = sameDay && from !== undefined && from <= minute && to !== undefined && !finished;
-    const remaining = sameDay && from !== undefined && from > minute ? from - minute : 0;
-    return { start, end, finished, ongoing, remaining };
-  }
-  const next = courses.find((c) => !timing(c).finished);
+  const day = selectedDay ?? weekday;
+  const dayCourses = courses.filter((course) => course.weekday === day);
+  const timing = (course: ScheduleCourse) => courseTiming(course, schedule?.periods ?? [], now);
+  const next = courses.find((course) => course.weekday >= weekday && !timing(course).finished);
   const time = next && timing(next);
   const clock = now.toTimeString().slice(0, 5);
-  const greeting = now.getHours() < 6 ? "早安" : now.getHours() < 12 ? "上午好" : now.getHours() < 18 ? "下午好" : "晚上好";
-  const startsAfterNow = todayCourses.findIndex((course) => timing(course).remaining > 0);
-  const marker = (
-    <li className="flex items-center gap-3 py-1 text-xs font-semibold tabular-nums text-[var(--brand-ink)] md:text-[var(--warn-text)]">
-      <time className="w-12 shrink-0" aria-label={`当前时间 ${clock}`}>{clock}</time>
+  const greeting =
+    now.getHours() < 6 ? "早安" : now.getHours() < 12 ? "上午好" : now.getHours() < 18 ? "下午好" : "晚上好";
+  const currentGap = dayCourses.findIndex((course) => timing(course).remaining > 0);
+  const marker = day === weekday && (
+    <li className="flex items-center gap-3 py-1 text-xs font-semibold text-[var(--warn-text)]">
+      <time className="w-12 shrink-0" aria-label={`当前时间 ${clock}`}>
+        {clock}
+      </time>
       <span className="relative h-px flex-1 bg-current before:absolute before:-top-0.5 before:size-[5px] before:rounded-full before:bg-current" />
     </li>
   );
-  const quickEntries: {
-    key: RouteKey;
-    label: string;
-    icon: typeof IconServiceExam;
-  }[] = [
-    { key: "exams", label: "考试安排", icon: IconServiceExam },
-    { key: "selection", label: "选课中心", icon: IconServiceSelection },
-    { key: "calendar", label: "月度校历", icon: IconServiceCalendar },
-    { key: "progress", label: "培养方案", icon: IconServiceProgress },
-    { key: "notices", label: "通知公告", icon: IconServiceNotice },
-  ];
+
+  function upcomingLabel() {
+    if (!next || !time) return;
+    if (time.ongoing) return `上课中 · ${time.untilEnd} 分钟后下课`;
+    if (next.weekday !== weekday) return `下一节 · ${WEEKDAYS[next.weekday - 1]}`;
+    if (time.remaining > 0 && time.remaining <= 90) return `下一节 · ${time.remaining} 分钟后`;
+    return "下一节";
+  }
+
+  function scheduleStatus() {
+    if (ctx && !ctx.isInTeachingWeek) return "当前不在教学周内";
+    if (!schedule) return loading ? "正在同步课表…" : "暂时无法确认今日课程";
+    if (courses.some((course) => course.weekday === weekday)) return "今天的课程已结束";
+    return schedule.offline ? "上次保存的课表中，今天没有排课" : "今天没有排课";
+  }
 
   return (
-    <div className="space-y-5">
-      <header className="md:border-b md:border-[var(--border-strong)] md:pb-5">
-        <div className="mb-4 flex items-center justify-between md:hidden">
-          <div className="flex items-center gap-2 text-base font-semibold">
-            <IconCampus size={22} className="text-[var(--brand-ink)]" />
-            北科教务
+    <div className="space-y-4 sm:space-y-5">
+      <header className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1>{studentName ? `${greeting}，${studentName}` : "今日概览"}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:text-sm">
+            <span>{date}</span>
+            {!!ctx?.week && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>第 {ctx.week} 周</span>
+              </>
+            )}
+            <time className="hidden md:inline">· {clock}</time>
+            {activeTerm?.label && <span className="hidden lg:inline">· {activeTerm.label}</span>}
+            {ctx?.isSummerSemester && <Badge tone="amber">夏季学期</Badge>}
+            {ctx && !ctx.isInTeachingWeek && <Badge>非教学周</Badge>}
           </div>
-          <button
-            type="button"
-            aria-label="查看通知"
-            onClick={() => onNavigate("notices")}
-            className="grid size-10 place-items-center"
-          >
-            <IconNotice size={22} />
-          </button>
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-[22px] md:text-2xl font-semibold leading-snug tracking-tight">
-              <span className="hidden md:inline">{studentName ? `${greeting}，${studentName}` : "今日概览"}</span>
-              <span className="md:hidden">
-                {now.getFullYear()}年{date}
-              </span>
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--text-secondary)]">
-              <span className="hidden md:inline">{date} ·</span>
-              {!!ctx?.week && <span>第 {ctx.week} 周</span>}
-              <time className="hidden tabular-nums md:inline">· {clock}</time>
-              <span className="md:hidden">{activeTerm?.label || (loading ? "正在同步学期" : "暂时无法获取学期")}</span>
-              {ctx?.isSummerSemester && <Badge tone="amber">夏季学期</Badge>}
-              {ctx && !ctx.isInTeachingWeek && <Badge>非教学周</Badge>}
-            </div>
-          </div>
-          <img alt="" src="/campus-mark.svg" className="w-16 dark:brightness-150 md:hidden" />
-          <img alt="" src="/campus-hall.svg" className="ml-auto hidden w-44 opacity-90 md:block dark:brightness-150" />
+        <div className="flex shrink-0 gap-2">
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="刷新"
+            title="刷新"
+            disabled={loading}
+            onClick={load}
+          >
+            <RefreshCw size={17} className={loading ? "motion-safe:animate-spin" : ""} />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="查看通知"
+            title="查看通知"
+            onClick={() => onNavigate("notices")}
+          >
+            <Bell size={18} />
+          </Button>
         </div>
       </header>
 
       {cached && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3.5 py-2.5 text-[13px] text-[var(--warn-text)]"
+          className="flex items-center gap-2 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-2.5 text-xs text-[var(--warn-text)]"
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <IconWifiOff size={15} className="shrink-0" />
-            <span>
-              {loading ? "已显示离线缓存数据，正在更新…" : "当前显示离线缓存内容，部分数据未能更新。"}
-            </span>
-          </div>
+          <WifiOff size={16} className="shrink-0" />
+          <span className="flex-1">
+            {loading ? "已显示离线缓存数据，正在更新…" : "当前显示离线缓存内容，部分数据未能更新。"}
+          </span>
           {!loading && (
-            <button
-              type="button"
-              onClick={load}
-              className="min-h-8 shrink-0 rounded-lg border border-[var(--warn-border)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--warn-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface)]"
-            >
+            <Button variant="outline" size="sm" onClick={load}>
               重试
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -193,212 +168,247 @@ export function TodayPage({
         />
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.43fr)_minmax(19rem,1fr)]">
-        <div className="min-w-0 space-y-5">
-          {next && time && (
-            <button
-              type="button"
-              onClick={() => onNavigate("schedule")}
-              className="block w-full space-y-2 rounded-xl bg-[var(--brand-soft)] px-4 py-4 text-left md:space-y-3 md:border md:border-[var(--border-strong)] md:bg-[var(--bg-surface)] md:p-6 md:hover:border-[var(--brand-soft-border)]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[13px]">
-                <span className="font-semibold text-[var(--brand-ink)] md:rounded-full md:bg-[var(--warn-soft)] md:px-2.5 md:py-1 md:text-xs md:text-[var(--warn-text)]">
-                  <span className="hidden md:inline">● {clock} · </span>
-                  {time.ongoing ? "上课中" : "下一节"}
-                  {next.weekday !== weekday
-                    ? ` · ${WEEKDAY_NAMES[next.weekday]}`
-                    : time.remaining > 0 && time.remaining <= 90
-                      ? ` · ${time.remaining} 分钟后`
-                      : ""}
+      <div className="today-grid">
+        <button
+          type="button"
+          className="campus-feature group relative flex w-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-2xl p-5 text-left shadow-card sm:p-6"
+          onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
+        >
+          <img
+            src="/campus-autumn.webp"
+            alt=""
+            className="absolute inset-y-0 right-0 h-full object-cover transition-transform duration-200 group-hover:scale-[1.025]"
+          />
+          {next && time ? (
+            <span className="campus-copy relative flex flex-col items-start gap-2.5">
+              <span className="flex w-max max-w-[115%] items-center gap-1.5 text-xs font-semibold text-balance text-secondary-foreground sm:text-sm">
+                <Clock3 size={16} /> {upcomingLabel()}
+              </span>
+              <strong className="line-clamp-3 text-xl leading-tight tracking-tight sm:line-clamp-2 sm:text-[1.75rem]">
+                {next.courseName}
+              </strong>
+              <span className="flex flex-wrap items-center gap-x-2 text-xs font-semibold sm:text-sm">
+                {time.start && time.end && (
+                  <span className="whitespace-nowrap">
+                    {time.start}–{time.end}
+                  </span>
+                )}
+                <span className="whitespace-nowrap">{periodLabel(next)}</span>
+              </span>
+              <span className="flex max-w-full items-start gap-1.5 text-xs text-[var(--text-secondary)] sm:text-sm">
+                <MapPin size={15} className="mt-0.5 shrink-0" />
+                <span className="flex min-w-0 flex-wrap gap-x-2">
+                  <strong className="min-w-0 font-semibold">{next.location || "地点待定"}</strong>
+                  {next.teacher && <span className="truncate">{next.teacher}</span>}
                 </span>
-                <span className="hidden font-semibold text-[var(--brand-ink)] md:inline">查看周课表 →</span>
-                <span className="md:hidden">
-                  第{" "}
-                  {next.startPeriod === next.endPeriod
-                    ? next.startPeriod
-                    : `${next.startPeriod}–${next.endPeriod}`}{" "}
-                  节
-                </span>
-              </div>
-              <div className="text-lg font-semibold md:text-xl">{next.courseName}</div>
-              <div className="flex items-start gap-1.5 text-[13px] text-[var(--text-secondary)]">
-                <IconClock size={15} className="mt-0.5 shrink-0 md:hidden" />
-                {[
-                  time.start && time.end ? `${time.start}–${time.end}` : "",
-                  next.location || "地点待定",
-                  next.teacher,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            </button>
+              </span>
+            </span>
+          ) : (
+            <span className="campus-copy relative space-y-3">
+              <strong role="status" className="block text-xl leading-snug sm:text-2xl">
+                {scheduleStatus()}
+              </strong>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-secondary-foreground">
+                查看周课表 <ArrowRight size={16} />
+              </span>
+            </span>
           )}
+        </button>
 
-          <nav
-            aria-label="教务快捷入口"
-            className="grid grid-cols-5 border-b border-[var(--border-subtle)] pb-4 lg:hidden"
-          >
-            {quickEntries.map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onNavigate(key)}
-                className="flex min-h-16 flex-col items-center justify-center gap-2 text-xs font-medium"
-              >
-                <Icon size={24} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
+        <nav aria-label="教务快捷入口" className="service-shortcuts">
+          {services.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onNavigate(key)}
+              className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium hover:bg-muted"
+            >
+              <span className="grid size-10 place-items-center rounded-xl bg-secondary text-secondary-foreground transition-transform group-hover:-translate-y-0.5">
+                <Icon size={21} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </nav>
 
-          <Card className="max-md:border-0! max-md:bg-transparent! max-md:p-0! md:border-[var(--border-strong)]! md:p-6!">
-            <SectionTitle
-              title={`今日课程${todayCourses.length ? `（${todayCourses.length} 门）` : ""}`}
-              action={
-                <>
-                  <span className="hidden text-[13px] text-[var(--text-secondary)] md:block">{date.split(" ")[0]}</span>
-                  <button type="button" onClick={() => onNavigate("schedule")} className="min-h-9 text-sm font-medium text-[var(--brand-ink)] md:hidden">
-                    周课表
-                  </button>
-                </>
-              }
-            />
-            {ctx && !ctx.isInTeachingWeek ? (
-              <EmptyState compact title="当前不在教学周内" detail="可在完整课表中切换其他学期和教学周" />
-            ) : !schedule ? (
-              loading ? (
-                <div role="status" className="py-7 text-center text-sm text-[var(--text-muted)]">
-                  正在加载课表…
+        <Card className="agenda self-start">
+          <SectionTitle
+            title={day === weekday ? "今日课程" : `${WEEKDAYS[day - 1]}课程`}
+            action={
+              <div className="flex items-center gap-2">
+                {day !== weekday && (
+                  <Button variant="secondary" size="sm" onClick={() => setSelectedDay(undefined)}>
+                    回到今天
+                  </Button>
+                )}
+                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("schedule")}>
+                  周课表 <ArrowRight size={15} />
+                </Button>
+              </div>
+            }
+          />
+          {schedule ? (
+            <>
+              <WeekStrip day={day} onChange={setSelectedDay} dates={currentWeekDates(now)} items={courses} />
+              {!dayCourses.length ? (
+                <div className="mt-4 border-t pt-5 text-center text-sm text-muted-foreground" role="status">
+                  {day === weekday && !next
+                    ? `本周共 ${courses.length} 条排课`
+                    : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
                 </div>
               ) : (
-                <EmptyState compact title="暂时无法确认今日课程" detail="请稍后刷新，或打开完整课表查看" />
-              )
-            ) : todayCourses.length === 0 ? (
-              <p className="py-4 text-sm text-[var(--text-secondary)]">
-                {schedule.offline ? "上次保存的课表中，今天没有排课" : "今天没有排课"}
-              </p>
-            ) : (
-              <ul className="space-y-2.5 md:space-y-3.5">
-                {todayCourses.map((course, index) => {
-                  const slot = timing(course);
-                  const highlighted = course === next || slot.ongoing;
-                  return (
-                    <Fragment key={`${course.courseId}-${index}`}>
-                      {index === startsAfterNow && marker}
-                      <li className="flex items-start gap-3 text-sm">
-                        <time className="w-12 shrink-0 pt-2 tabular-nums md:pt-4">
-                          {slot.start || `第${course.startPeriod}节`}
-                          <span className="block text-[var(--text-muted)] md:hidden">{slot.end}</span>
-                        </time>
-                        <div className={`min-w-0 flex-1 py-2 md:rounded-lg md:border md:border-[var(--border-strong)] md:p-4 ${highlighted ? "md:bg-[var(--brand-soft)]/50" : ""}`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <strong className="break-words text-[15px] font-semibold">{course.courseName}</strong>
-                            <span className={`shrink-0 text-[13px] tabular-nums ${highlighted ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-secondary)]"}`}>
-                              <span className="md:hidden">{slot.finished ? "已上" : slot.ongoing ? "上课中" : highlighted ? "待上" : ""}</span>
-                              <span className="hidden md:inline">{slot.start && slot.end ? `${slot.start}–${slot.end}` : `第${course.startPeriod}节`}</span>
+                <ul className="mt-3.5 border-t pt-1">
+                  {dayCourses.map((course, index) => {
+                    const slot = timing(course);
+                    const highlighted = course === next || slot.ongoing;
+                    return (
+                      <Fragment key={`${course.courseId}-${index}`}>
+                        {currentGap === index && marker}
+                        <li>
+                          <button
+                            type="button"
+                            data-course={courseTone(course)}
+                            onClick={() => setCourseDetail(course)}
+                            className="group -mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-3 rounded-xl px-1.5 py-3 text-left hover:bg-muted sm:pr-2"
+                          >
+                            <span className="w-12 shrink-0 text-xs text-muted-foreground">
+                              <strong className="block text-sm font-semibold text-foreground">
+                                {slot.start || `第${course.startPeriod}节`}
+                              </strong>
+                              {slot.end}
                             </span>
-                          </div>
-                          <div className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                            {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
-                          </div>
-                        </div>
-                      </li>
-                    </Fragment>
-                  );
-                })}
-                {startsAfterNow === -1 && marker}
-              </ul>
-            )}
-          </Card>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2 text-[13px] text-[var(--text-secondary)]">
-            {summary && (
-              <button type="button" onClick={() => onNavigate("grades")} className="flex min-h-10 items-center gap-3 tabular-nums hover:text-[var(--brand-ink)]">
-                <span>已获学分</span><strong>{summary.earnedCredits.toFixed(1)}</strong>
-                <span>已通过课程</span><strong>{summary.passedCourses} 门</strong>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={load}
-              disabled={loading}
-              className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-[var(--brand-ink)]"
-            >
-              <IconRefresh size={15} className={loading ? "motion-safe:animate-spin" : ""} />
-              {loading ? "更新中" : "刷新"}
-            </button>
-          </div>
-        </div>
+                            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--course-bg)] text-[var(--course-ink)] sm:grid">
+                              {slot.finished ? <Check size={18} /> : <BookOpen size={18} />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <strong
+                                className={cn(
+                                  "block text-sm font-semibold sm:text-base",
+                                  highlighted && "text-secondary-foreground"
+                                )}
+                              >
+                                {course.courseName}
+                              </strong>
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
+                              </span>
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 text-xs text-muted-foreground",
+                                highlighted && "font-semibold text-secondary-foreground"
+                              )}
+                            >
+                              {slot.finished
+                                ? "已上"
+                                : slot.ongoing
+                                  ? "上课中"
+                                  : highlighted
+                                    ? "下一节"
+                                    : periodLabel(course)}
+                            </span>
+                            <ChevronRight
+                              size={16}
+                              className="hidden shrink-0 text-muted-foreground sm:block"
+                            />
+                          </button>
+                        </li>
+                      </Fragment>
+                    );
+                  })}
+                  {currentGap === -1 && marker}
+                </ul>
+              )}
+            </>
+          ) : (
+            <EmptyState compact title={loading ? "正在读取本周安排…" : "可在周课表中切换学期或教学周"} />
+          )}
+        </Card>
 
-        <div className="min-w-0 space-y-5">
-          <Card className="hidden lg:block lg:border-[var(--border-strong)]! lg:p-6!">
-            <SectionTitle title="教务服务" />
-            <div>
-              {quickEntries.map((entry) => {
-                const Icon = entry.icon;
-                return (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    onClick={() => onNavigate(entry.key)}
-                    className="group flex w-full items-center gap-3 rounded-lg py-2 text-left hover:bg-[var(--bg-hover)]"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand-ink)]">
-                      <Icon size={20} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
-                        {entry.label}
-                      </span>
-                    </span>
-                    <IconChevronRight
-                      size={15}
-                      className="shrink-0 text-[var(--text-muted)] transition-[transform] duration-150 group-hover:translate-x-0.5"
-                    />
-                  </button>
-                );
-              })}
-            </div>
+        <div className="today-side">
+          <Card className="academic-summary flex flex-col justify-center">
+            <SectionTitle
+              title="学业概览"
+              action={
+                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("progress")}>
+                  学分明细 <ArrowRight size={15} />
+                </Button>
+              }
+            />
+            {summary ? (
+              <button
+                type="button"
+                onClick={() => onNavigate("grades")}
+                className="grid w-full grid-cols-2 divide-x text-left text-xs text-muted-foreground hover:text-secondary-foreground"
+              >
+                <span>
+                  已获学分
+                  <strong className="mt-1 block text-2xl font-bold text-secondary-foreground sm:text-3xl">
+                    {summary.earnedCredits.toFixed(1)}
+                  </strong>
+                </span>
+                <span className="pl-5">
+                  已通过课程
+                  <ChevronRight size={15} className="float-right" />
+                  <strong className="mt-1 block text-2xl font-bold text-foreground sm:text-3xl">
+                    {summary.passedCourses} 门
+                  </strong>
+                </span>
+              </button>
+            ) : (
+              <p role="status" className="text-sm text-muted-foreground">
+                {loading ? "正在读取学分…" : "暂未获取学分记录"}
+              </p>
+            )}
           </Card>
-          {/* Latest Notices */}
-          {notices && notices.items?.length > 0 && (
-            <Card className="max-md:border-0! max-md:bg-transparent! max-md:p-0! md:border-[var(--border-strong)]! md:p-6!">
-              <SectionTitle
-                title="最新教务通知"
-                action={
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("notices")}
-                    className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--brand-ink)] hover:underline"
-                  >
-                    <span>全部通知</span>
-                    <IconChevronRight size={14} />
-                  </button>
-                }
-              />
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {notices.items.slice(0, 3).map((n) => (
-                  <li key={n.id}>
+          <Card className="latest-notices">
+            <SectionTitle
+              title="最新教务通知"
+              action={
+                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("notices")}>
+                  全部通知 <ChevronRight size={15} />
+                </Button>
+              }
+            />
+            {notices?.items?.length ? (
+              <ul className="divide-y">
+                {notices.items.slice(0, 3).map((notice) => (
+                  <li key={notice.id}>
                     <button
                       type="button"
-                      onClick={() => onNavigate("notices")}
-                      className="group flex w-full items-start justify-between gap-3 py-3 text-left"
+                      onClick={() => setNoticeDetail(notice)}
+                      className="group w-full py-3 text-left"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="line-clamp-2 text-sm font-medium leading-snug text-[var(--text-primary)] transition-[color] duration-150 group-hover:text-[var(--brand-ink)]">
-                          {n.title}
-                        </div>
-                      </div>
-                      <time className="shrink-0 text-[13px] tabular-nums text-[var(--text-secondary)]">
-                        {n.sentAt?.match(/^\d{4}-(\d{2}-\d{2})/)?.[1] ?? n.sentAt}
-                      </time>
+                      <span className="line-clamp-2 text-sm font-medium leading-relaxed group-hover:text-secondary-foreground">
+                        {notice.title}
+                      </span>
+                      <span className="mt-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                        <span className="truncate">{notice.sender}</span>
+                        <time className="shrink-0">{notice.sentAt?.slice(0, 10)}</time>
+                      </span>
                     </button>
                   </li>
                 ))}
               </ul>
-            </Card>
-          )}
+            ) : (
+              <p role="status" className="text-sm text-muted-foreground">
+                {loading ? "正在读取通知…" : notices ? "暂无教务通知" : "暂时无法获取通知"}
+              </p>
+            )}
+          </Card>
         </div>
       </div>
+      {courseDetail && schedule && (
+        <ScheduleDetails
+          modal
+          courses={[courseDetail]}
+          source="个人课表"
+          day={WEEKDAYS[courseDetail.weekday - 1]}
+          periods={schedule.periods ?? []}
+          onClose={() => setCourseDetail(undefined)}
+        />
+      )}
+      {noticeDetail && <NoticeDetails modal active={noticeDetail} onClose={() => setNoticeDetail(undefined)} />}
     </div>
   );
 }

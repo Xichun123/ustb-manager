@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
   type AcademicWarning,
   type CalendarMonth,
   type ExamItem,
   type GradeSummary,
-  type NoticeArticle,
   type NoticePage,
   type ProgressSnapshot,
   type TermOption,
@@ -16,11 +15,13 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
-  DetailPanel,
-  ModalCloseButton,
   ProgressBar,
   SectionTitle,
 } from "../components/UI";
+import { NoticeDetails, formatShortNoticeTime } from "./NoticeDetails";
+import { Button } from "../components/ui/button";
+import { localDate, termLabel, WEEKDAYS } from "../lib/schedule";
+import { AnimatedCircularProgressBar } from "../components/magicui/animated-circular-progress-bar";
 import { ProgressCourses, type CourseGroup } from "./ProgressCourses";
 import {
   IconBack,
@@ -34,26 +35,11 @@ import {
   IconSearch,
 } from "../components/Icons";
 
-function formatTermText(raw?: string): string {
-  if (!raw) return "";
-  const match = /^(\d{4}-\d{4})-?([123])$/.exec(raw.trim());
-  if (!match) return raw;
-  const suffix = ["秋季", "春季", "夏季学期"][Number(match[2]) - 1];
-  return `${match[1]} 学年${suffix}`;
-}
-
-function formatShortNoticeTime(raw?: string): string {
-  if (!raw) return "";
-  const match = /^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(raw.trim());
-  if (!match) return raw;
-  return match[2] ? `${match[1]} ${match[2]}` : match[1];
-}
-
 function formatExamPlace(building?: string, room?: string): string {
   const b = (building ?? "").trim();
   const r = (room ?? "").trim();
   if (b && r) {
-    if (r.startsWith(b)) return r.replace(new RegExp(`^${b}\\s*`), `${b} `).trim();
+    if (r.startsWith(b)) return `${b} ${r.slice(b.length).trim()}`.trim();
     return `${b} · ${r}`;
   }
   return r || b || "考场待定";
@@ -99,17 +85,12 @@ function SubHeader({
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] md:hidden"
-          aria-label="返回"
-        >
+        <Button variant="outline" size="icon" onClick={onBack} className="md:hidden" aria-label="返回">
           <IconBack size={18} />
-        </button>
+        </Button>
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">{title}</h1>
-          {subtitle && <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">{subtitle}</p>}
+          <h1>{title}</h1>
+          {subtitle && <p className="mt-1.5 text-xs text-muted-foreground">{subtitle}</p>}
         </div>
       </div>
       {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
@@ -219,119 +200,47 @@ export function ExamsPage({
         </div>
       ) : (
         <Card className="overflow-hidden p-0!">
-          {/* Desktop Multi-Column Table (Stitch 03.06) */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-xs font-medium text-[var(--text-muted)]">
-                  <th className="py-2.5 pl-5 pr-3 font-medium">日期与时间</th>
-                  <th className="px-3 py-2.5 font-medium">课程名称</th>
-                  <th className="px-3 py-2.5 font-medium">考场地点</th>
-                  <th className="px-3 py-2.5 font-medium">座位</th>
-                  <th className="py-2.5 pl-3 pr-5 text-right font-medium">倒计时</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {exams.map((ex) => {
-                  const countdown = examCountdown(ex.date);
-                  const place = formatExamPlace(ex.building, ex.room);
-                  const ticketDate = splitExamDate(ex.date, ex.dateDisplay);
-                  return (
-                    <tr
-                      key={ex.id || ex.courseCode + ex.date}
-                      className="transition-colors duration-150 hover:bg-[var(--bg-hover)]"
-                    >
-                      <td className="py-3.5 pl-5 pr-3 tabular-nums">
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          {ticketDate.month}
-                          {ticketDate.day} 日 {ex.weekdayName || ""}
-                        </div>
-                        <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                          {[ex.time || "时间待定", ex.week != null ? `第 ${ex.week} 周` : ""]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[var(--text-primary)]">{ex.courseName}</span>
-                          {ex.examType && <Badge tone="brand">{ex.examType}</Badge>}
-                        </div>
-                        {ex.courseCode && (
-                          <div className="mt-0.5 font-mono text-xs text-[var(--text-muted)]">
-                            {ex.courseCode}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-3.5 text-xs text-[var(--text-secondary)]">{place}</td>
-                      <td className="px-3 py-3.5 text-xs tabular-nums">
-                        {ex.seatNumber ? (
-                          <Badge tone="brand">{`座位 ${ex.seatNumber}`}</Badge>
-                        ) : (
-                          <span className="text-[var(--text-muted)]">待公布</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 pl-3 pr-5 text-right tabular-nums">
-                        {countdown ? (
-                          <Badge tone={countdown.tone}>{countdown.text}</Badge>
-                        ) : (
-                          <span className="text-xs text-[var(--text-muted)]">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Flat List (Stitch 03.02) */}
-          <div className="divide-y divide-[var(--border-subtle)] md:hidden">
-            {exams.map((ex) => {
-              const countdown = examCountdown(ex.date);
-              const place = formatExamPlace(ex.building, ex.room);
-              const ticketDate = splitExamDate(ex.date, ex.dateDisplay);
+          <ul className="divide-y">
+            {exams.map((exam) => {
+              const countdown = examCountdown(exam.date);
+              const place = formatExamPlace(exam.building, exam.room);
+              const examDate = splitExamDate(exam.date, exam.dateDisplay);
               return (
-                <div key={ex.id || ex.courseCode + ex.date} className="flex items-start gap-3 px-4 py-3.5">
-                  <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-1.5 py-2 text-center tabular-nums">
-                    <span className="text-[11px] font-medium leading-none text-[var(--brand-ink)]">
-                      {ticketDate.month}
-                    </span>
-                    <span className="mt-1 text-lg font-bold leading-none text-[var(--brand-ink)]">
-                      {ticketDate.day}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <h2 className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
-                        {ex.courseName}
-                      </h2>
-                      {countdown && <Badge tone={countdown.tone}>{countdown.text}</Badge>}
-                    </div>
-                    <div className="mt-1.5 space-y-1 text-xs text-[var(--text-secondary)] tabular-nums">
-                      <div className="flex items-center gap-1.5">
-                        <IconClock size={12} className="shrink-0 text-[var(--text-muted)]" />
-                        <span>
-                          {[ex.time || "时间待定", ex.week != null ? `第 ${ex.week} 周` : ""]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
+                <li key={exam.id || exam.courseCode + exam.date} className="flex items-start gap-3 px-4 py-5 sm:items-center sm:gap-5 sm:p-6">
+                  <time dateTime={exam.date} className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-secondary px-1 py-2 text-center text-secondary-foreground sm:w-[4.5rem]">
+                    <span className="text-xs font-medium">{examDate.month}</span>
+                    <strong className="mt-0.5 text-xl leading-tight sm:text-2xl">{examDate.day}</strong>
+                  </time>
+                  <div className="grid min-w-0 flex-1 items-center gap-3 md:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[1.2fr_1fr_1fr_auto] lg:gap-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold">{exam.courseName}</h2>
+                        <p className="mt-1 text-xs text-muted-foreground">{[exam.courseCode, exam.examType].filter(Boolean).join(" · ")}</p>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <IconMapPin size={12} className="shrink-0 text-[var(--text-muted)]" />
-                        <span className="truncate">{place}</span>
-                        {ex.seatNumber && (
-                          <span className="shrink-0 font-semibold text-[var(--brand-ink)]">
-                            · 座位 {ex.seatNumber}
-                          </span>
-                        )}
+                      {countdown && <Badge className="lg:hidden!" tone={countdown.tone}>{countdown.text}</Badge>}
+                    </div>
+                    <div className="flex items-start gap-2 text-sm">
+                      <IconClock size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+                      <div>
+                        <p className="font-semibold">{exam.time || "时间待定"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {[exam.weekdayName, exam.week != null && `第 ${exam.week} 周`].filter(Boolean).join(" · ")}
+                        </p>
                       </div>
                     </div>
+                    <div className="flex items-start gap-2 text-sm">
+                      <IconMapPin size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+                      <div>
+                        <p className="font-semibold">{place}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{exam.seatNumber ? `座位 ${exam.seatNumber}` : "座位待公布"}</p>
+                      </div>
+                    </div>
+                    {countdown && <Badge className="hidden! lg:inline-flex!" tone={countdown.tone}>{countdown.text}</Badge>}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </Card>
       )}
     </div>
@@ -349,53 +258,29 @@ export function NoticesPage({
   const [query, setQuery] = useState("");
   const [data, setData] = useState<NoticePage | null>(null);
   const [active, setActive] = useState<NoticePage["items"][number] | null>(null);
-  const [article, setArticle] = useState<NoticeArticle | null>(null);
-  const [articleLoading, setArticleLoading] = useState(false);
-  const [articleError, setArticleError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const articleRequest = useRef(0);
-  const openNotice = (item: NoticePage["items"][number]) => {
-    const request = ++articleRequest.current;
-    setActive(item);
-    setArticle(null);
-    setArticleError(null);
-    if (!item.content && item.externalUrl) {
-      setArticleLoading(true);
-      void api
-        .getNoticeArticle(item.externalUrl)
-        .then((res) => {
-          if (request === articleRequest.current) setArticle(res);
-        })
-        .catch((e) => {
-          if (request === articleRequest.current) setArticleError(e instanceof Error ? e.message : String(e));
-        })
-        .finally(() => {
-          if (request === articleRequest.current) setArticleLoading(false);
-        });
-    } else {
-      setArticleLoading(false);
-    }
-  };
-
-  const load = useCallback(async () => {
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
     setLoading(true);
     setError(null);
-    try {
-      setData(await api.getNotices(pageNum, 20));
-    } catch (e: unknown) {
-      const err = e as { isSessionExpired?: boolean; message?: string };
-      if (err?.isSessionExpired) return onSessionExpired();
-      setError(err?.message ?? String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [pageNum, onSessionExpired]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+    setActive(null);
+    void api.getNotices(pageNum, 20)
+      .then((notices) => {
+        if (current) setData(notices);
+      })
+      .catch((cause) => {
+        if (!current) return;
+        if (cause?.isSessionExpired) return onSessionExpired();
+        setError(cause?.message || "暂时无法读取通知");
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => { current = false; };
+  }, [pageNum, attempt, onSessionExpired]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const filteredItems = useMemo(() => {
@@ -421,7 +306,7 @@ export function NoticesPage({
               type="search"
               aria-label="筛选本页通知"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); setActive(null); }}
               placeholder="筛选本页标题或部门"
               className="ui-input w-full pr-3 pl-9"
             />
@@ -429,11 +314,12 @@ export function NoticesPage({
         }
       />
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error && <ErrorBanner message={error} onRetry={() => setAttempt((n) => n + 1)} />}
+      {data?.offline && <p role="status" className="text-xs text-[var(--warn-text)]">通知来自离线缓存。</p>}
 
       <div className={active ? "notice-workspace" : ""}>
         <div className="min-w-0 space-y-3">
-          <Card className="overflow-hidden p-0!">
+          {!error && <Card className="overflow-hidden p-0!">
             {loading ? (
               <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载通知…</div>
             ) : filteredItems.length === 0 ? (
@@ -446,11 +332,10 @@ export function NoticesPage({
                   <button
                     key={n.id}
                     type="button"
-                    onClick={() => openNotice(n)}
+                    onClick={() => setActive(n)}
                     aria-expanded={active?.id === n.id}
                     className="group flex w-full items-start justify-between gap-3 aria-expanded:bg-[var(--brand-soft)] px-4 py-3.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]/65 sm:px-5"
                   >
-                    {/* Strict uniform left rail for every title (fixes jagged desktop + broken mobile vertical badges!) */}
                     <div className="min-w-0 flex-1">
                       <div className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
                         {n.title}
@@ -480,7 +365,7 @@ export function NoticesPage({
                 ))}
               </div>
             )}
-          </Card>
+          </Card>}
 
           {data && totalPages > 1 && (
             <div className="flex items-center justify-center gap-3 text-xs font-medium">
@@ -507,81 +392,7 @@ export function NoticesPage({
           )}
         </div>
         {active && (
-          <DetailPanel key={active.id} label={active.title} onClose={() => setActive(null)}>
-            {/* Sticky Header */}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-              <div className="min-w-0 flex-1">
-                {article?.docNumber && (
-                  <div className="mb-1.5">
-                    <Badge tone="gold">{article.docNumber}</Badge>
-                  </div>
-                )}
-                <h2 className="text-base font-semibold leading-snug text-[var(--text-primary)]">
-                  {active.title}
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-                  {[active.sender, formatShortNoticeTime(active.sentAt)].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <ModalCloseButton onClick={() => setActive(null)} />
-            </div>
-
-            {/* Comfortable Reading Body */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-6">
-              {articleLoading ? (
-                <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载通知原文…</div>
-              ) : articleError ? (
-                <div className="rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-3 text-xs leading-relaxed text-[var(--warn-text)]">
-                  未能直接加载原文（{articleError}），可点击下方链接在浏览器查看。
-                </div>
-              ) : (
-                <div className="max-w-[65ch] whitespace-pre-wrap text-sm leading-[1.75] text-[var(--text-primary)]">
-                  {active.content || article?.content || "该通知无正文文本"}
-                </div>
-              )}
-
-              {article && article.links.length > 0 && (
-                <div className="mt-5 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 p-3.5">
-                  <div className="text-xs font-semibold text-[var(--text-secondary)]">文中链接与附件</div>
-                  <div className="space-y-1.5">
-                    {article.links.map((lk) => (
-                      <a
-                        key={lk.url}
-                        href={lk.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 truncate text-xs font-medium text-[var(--brand-ink)] hover:underline"
-                      >
-                        <IconExternal size={13} className="shrink-0" />
-                        <span className="truncate">{lk.label}</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {active.hasAttachment && (
-                <div className="mt-3 text-xs text-[var(--text-muted)]">
-                  该通知包含教务系统附件，如需下载可在教务系统网页端查看。
-                </div>
-              )}
-            </div>
-
-            {/* Clean Footer Action (clearly separated from scrollable body) */}
-            {active.externalUrl && (
-              <div className="flex shrink-0 items-center justify-end border-t border-[var(--border-strong)] bg-[var(--bg-subtle)]/55 px-5 py-3">
-                <a
-                  href={active.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-medium text-white transition-[background-color] duration-150 hover:bg-[var(--brand-hover)]"
-                >
-                  <span>浏览器查看原文</span>
-                  <IconExternal size={13} />
-                </a>
-              </div>
-            )}
-          </DetailPanel>
+          <NoticeDetails key={active.id} active={active} onClose={() => setActive(null)} />
         )}
       </div>
     </div>
@@ -600,62 +411,51 @@ export function CalendarPage({
   const currentMonth = new Date().getMonth() + 1;
   const [month, setMonth] = useState(currentMonth);
   const [cal, setCal] = useState<CalendarMonth | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const [tList, ac] = await Promise.all([api.getTerms(), api.getAcademicContext()]);
-        setTerms(tList);
-        const cur = ac?.teachingTerm?.code || ac?.administrativeTerm?.code || tList[0]?.code || "";
-        setTermCode(cur);
-      } catch (e: unknown) {
-        const err = e as { isSessionExpired?: boolean; message?: string };
-        if (err?.isSessionExpired) return onSessionExpired();
-        setError(err?.message ?? String(e));
-        setLoading(false);
-      }
-    })();
-  }, [onSessionExpired]);
-
-  const load = useCallback(async () => {
-    if (!termCode) return;
+    let current = true;
     setLoading(true);
     setError(null);
-    try {
-      setCal(await api.getCalendarMonth(termCode, month));
-    } catch (e: unknown) {
-      const err = e as { isSessionExpired?: boolean; message?: string };
-      if (err?.isSessionExpired) return onSessionExpired();
-      setError(err?.message ?? String(e));
-    } finally {
-      setLoading(false);
+    setCal(null);
+    async function load() {
+      if (!termCode) {
+        const [list, context] = await Promise.all([api.getTerms(), api.getAcademicContext()]);
+        if (!current) return;
+        const code = context?.teachingTerm?.code || context?.administrativeTerm?.code || list[0]?.code;
+        if (!code) throw new Error("暂时无法获取学期，请稍后重试");
+        setTerms(list);
+        setTermCode(code);
+        return;
+      }
+      const result = await api.getCalendarMonth(termCode, month);
+      if (current) {
+        setCal(result);
+        setLoading(false);
+      }
     }
-  }, [termCode, month, onSessionExpired]);
+    void load().catch((cause) => {
+      if (!current) return;
+      if (cause?.isSessionExpired) return onSessionExpired();
+      setError(cause?.message || "校历加载失败，请重试");
+      setLoading(false);
+    });
+    return () => { current = false; };
+  }, [termCode, month, attempt, onSessionExpired]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const todayISO = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(
-      2,
-      "0"
-    )}`;
-  }, []);
+  const todayISO = localDate(new Date());
 
   // Build Monday-to-Sunday rows with an explicit teaching-week gutter
   const weekRows = useMemo(() => {
     const dates = cal?.dates ?? [];
     if (!dates.length) return [];
-    const firstWeekday = dates[0]?.weekday ?? 1;
-    const leadingBlanks = Math.max(0, firstWeekday - 1);
-    const cells: (CalendarMonth["dates"][number] | null)[] = [
-      ...Array.from({ length: leadingBlanks }, () => null),
-      ...dates,
-    ];
+    // A missing day must leave its own cell blank instead of shifting later weekdays.
+    const first = dates[0];
+    const leadingBlanks = (first.weekday - first.day % 7 + 7) % 7;
+    const cells = Array<CalendarMonth["dates"][number] | null>(leadingBlanks + (cal?.daysInMonth || 0)).fill(null);
+    for (const date of dates) cells[leadingBlanks + date.day - 1] = date;
     while (cells.length % 7 !== 0) cells.push(null);
 
     const rows: { weekNo: number | null; days: (CalendarMonth["dates"][number] | null)[] }[] = [];
@@ -667,13 +467,15 @@ export function CalendarPage({
     return rows;
   }, [cal]);
 
+  const hasWeeks = weekRows.some((row) => row.weekNo != null);
   const weekRangeText = useMemo(() => {
     const nums = weekRows.map((r) => r.weekNo).filter((n): n is number => n != null);
     if (!nums.length) return cal?.label || "教学周与日期对照";
     const min = Math.min(...nums);
     const max = Math.max(...nums);
     const range = min === max ? `第 ${min} 周` : `第 ${min}–${max} 周`;
-    return cal?.label ? `${cal.label} · ${range}` : range;
+    const monthLabel = cal?.label || (cal?.year && `${cal.year}年${cal.month}月`);
+    return monthLabel ? `${monthLabel} · ${range}` : range;
   }, [weekRows, cal]);
 
   return (
@@ -689,7 +491,7 @@ export function CalendarPage({
               aria-label="选择校历学期"
               value={termCode}
               onChange={(e) => setTermCode(e.target.value)}
-              className="ui-select min-w-0 flex-1 sm:flex-none"
+              className="ui-select w-full min-w-0 sm:w-auto"
             >
               {terms.map((t) => (
                 <option key={t.code} value={t.code}>
@@ -698,13 +500,13 @@ export function CalendarPage({
               ))}
             </select>
 
-            <div className="flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-0.5 dark:bg-[var(--bg-subtle)]">
+            <div className="flex flex-1 items-center rounded-xl border bg-card p-0.5 shadow-xs sm:flex-none">
               <button
                 type="button"
                 aria-label="上一月"
                 disabled={month <= 1}
                 onClick={() => setMonth((m) => Math.max(1, m - 1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-accent disabled:opacity-35"
               >
                 <IconChevronLeft size={15} />
               </button>
@@ -713,7 +515,7 @@ export function CalendarPage({
                 aria-label="选择校历月份"
                 value={month}
                 onChange={(e) => setMonth(Number(e.target.value))}
-                className="h-8 cursor-pointer appearance-none bg-transparent px-3 text-center text-xs font-semibold text-[var(--text-primary)] outline-none tabular-nums"
+                className="h-10 flex-1 cursor-pointer appearance-none bg-transparent px-3 text-center text-sm font-semibold tabular-nums"
               >
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                   <option key={m} value={m}>
@@ -726,7 +528,7 @@ export function CalendarPage({
                 aria-label="下一月"
                 disabled={month >= 12}
                 onClick={() => setMonth((m) => Math.min(12, m + 1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-accent disabled:opacity-35"
               >
                 <IconChevronRight size={15} />
               </button>
@@ -745,107 +547,119 @@ export function CalendarPage({
         }
       />
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error ? (
+        <ErrorBanner message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : (
+        <Card className="overflow-hidden p-0!">
+          {loading ? (
+            <p role="status" className="py-12 text-center text-sm text-muted-foreground">正在加载校历…</p>
+          ) : weekRows.length === 0 ? (
+            <div className="p-5">
+              <EmptyState title="所选月份暂无校历数据" detail="可切换学期或月份查看" />
+            </div>
+          ) : (
+            <table className="month-grid w-full table-fixed border-collapse text-center text-sm" aria-label={weekRangeText}>
+              <thead>
+                <tr className="bg-muted text-xs text-muted-foreground">
+                  {hasWeeks && <th scope="col" className="w-12 sm:w-20">周次</th>}
+                  {WEEKDAYS.map((weekday) => (
+                    <th key={weekday} scope="col">
+                      <span className="hidden sm:inline">{weekday}</span>
+                      <span className="sm:hidden">{weekday.slice(1)}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {weekRows.map((row, index) => (
+                  <tr key={index}>
+                    {hasWeeks && (
+                      <th scope="row" className="bg-muted text-xs text-[var(--text-secondary)]">
+                        {row.weekNo == null ? "—" : (
+                          <><span className="hidden sm:inline">第 </span>{row.weekNo} 周</>
+                        )}
+                      </th>
+                    )}
+                    {row.days.map((day, weekday) => (
+                      <td key={weekday} aria-current={day?.date === todayISO ? "date" : undefined}>
+                        {day && <time dateTime={day.date}>{day.day}</time>}
+                        {day?.date === todayISO && <span className="mt-1 block text-xs font-semibold text-secondary-foreground">今日</span>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
 
-      <Card className="overflow-hidden p-0!">
-        {loading ? (
-          <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载校历…</div>
-        ) : weekRows.length === 0 ? (
-          <div className="p-5">
-            <EmptyState title="所选月份暂无校历数据" detail="可切换学期或月份查看" />
+function CreditRow({
+  group,
+  open,
+  completed,
+  required,
+  passed,
+  nature,
+  remark,
+  depth = 0,
+}: {
+  group: CourseGroup;
+  open: (group: CourseGroup) => void;
+  completed?: number;
+  required?: number;
+  passed?: boolean;
+  nature?: string;
+  remark?: string;
+  depth?: number;
+}) {
+  const module = group.kind === "module";
+  const label = module ? `${group.name}明细` : `查看${group.name}的学分归属`;
+  const hasProgress = required != null && required > 0;
+  const reached = module ? passed : hasProgress && (completed ?? 0) >= required;
+
+  return (
+    <div
+      className="group relative flex w-full items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted sm:px-5"
+      style={depth > 0 ? { paddingLeft: `${Math.min(depth, 3) * 1.125 + 1}rem` } : undefined}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!group.id}
+            aria-label={label}
+            onClick={() => open(group)}
+            className="min-w-0 text-left text-sm font-semibold break-words after:absolute after:inset-0 after:z-10 enabled:group-hover:text-secondary-foreground"
+          >
+            {group.name}
+          </button>
+          {nature && <span className="text-xs text-muted-foreground">{nature}</span>}
+          {passed && <Badge tone="emerald">已达标</Badge>}
+        </div>
+        {remark && <p className="mt-0.5 text-xs text-muted-foreground">{remark}</p>}
+        {hasProgress && (
+          <div className="mt-2 flex items-center gap-2.5">
+            <ProgressBar
+              value={completed ?? 0}
+              max={required}
+              tone={reached ? "emerald" : module ? "brand" : "gold"}
+              className="max-w-[220px]"
+              label={`${group.name}完成进度`}
+            />
+            <span className="text-xs text-muted-foreground">
+              {Math.min(100, Math.round(((completed ?? 0) / required) * 100))}%
+            </span>
           </div>
-        ) : (
-          (() => {
-            const hasAnyWeek = weekRows.some((r) => r.weekNo != null);
-            const gridCols = hasAnyWeek
-              ? "grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]"
-              : "grid-cols-7";
-            return (
-              <div>
-                {/* Column Headers with Conditional Teaching Week Gutter */}
-                <div
-                  className={`grid ${gridCols} border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-center text-xs font-medium text-[var(--text-muted)]`}
-                >
-                  {hasAnyWeek && <div className="border-r border-[var(--border-subtle)] py-2.5">周次</div>}
-                  {["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((d, idx) => (
-                    <div
-                      key={d}
-                      className={`py-2.5 ${idx >= 5 ? "text-[var(--text-muted)]/85" : "text-[var(--text-secondary)]"}`}
-                    >
-                      <span className="hidden sm:inline">{d}</span>
-                      <span className="sm:hidden">{d.slice(1)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Week Rows */}
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {weekRows.map((row, rowIdx) => (
-                    <div key={rowIdx} className={`grid ${gridCols}`}>
-                      {/* Teaching Week Label */}
-                      {hasAnyWeek && (
-                        <div className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-1 py-3 text-center text-xs font-medium text-[var(--text-secondary)] tabular-nums">
-                          {row.weekNo != null ? (
-                            <>
-                              <span className="hidden sm:inline">第 {row.weekNo} 周</span>
-                              <span className="sm:hidden">W{row.weekNo}</span>
-                            </>
-                          ) : (
-                            <span className="text-[var(--text-muted)]/60">—</span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 7 Day Cells — Continuous Hairline Gridlines */}
-                      {row.days.map((d, colIdx) => {
-                        if (!d) {
-                          return (
-                            <div
-                              key={`blank-${rowIdx}-${colIdx}`}
-                              className={`min-h-[54px] sm:min-h-[64px] ${
-                                colIdx > 0 ? "border-l border-[var(--border-subtle)]/60" : ""
-                              } ${colIdx >= 5 ? "bg-[var(--bg-subtle)]/25" : ""}`}
-                            />
-                          );
-                        }
-                        const isToday = d.date === todayISO;
-                        const isWeekend = colIdx >= 5;
-                        return (
-                          <div
-                            key={d.date}
-                            className={`flex min-h-[54px] flex-col items-center justify-center gap-1 px-1 py-2 tabular-nums sm:min-h-[64px] ${
-                              colIdx > 0 ? "border-l border-[var(--border-subtle)]/60" : ""
-                            } ${
-                              isToday ? "bg-[var(--brand-soft)]" : isWeekend ? "bg-[var(--bg-subtle)]/25" : ""
-                            }`}
-                          >
-                            <span
-                              className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${
-                                isToday
-                                  ? "bg-[var(--brand)] text-white shadow-xs"
-                                  : isWeekend
-                                    ? "text-[var(--text-secondary)]"
-                                    : "text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {d.day}
-                            </span>
-                            {isToday && (
-                              <span className="text-[11px] font-semibold leading-none text-[var(--brand-ink)]">
-                                今日
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()
         )}
-      </Card>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 text-right text-xs font-semibold text-secondary-foreground">
+        {required != null && <span>{completed ?? "—"} / {required} 学分</span>}
+        {group.id && <IconChevronRight size={16} className="text-muted-foreground transition-transform group-hover:translate-x-0.5" />}
+      </div>
     </div>
   );
 }
@@ -859,60 +673,21 @@ function ModuleNode({
   open: (group: CourseGroup) => void;
   depth?: number;
 }) {
-  const hasReq = mod.requiredCredits != null && mod.requiredCredits > 0;
-  const completed = mod.completedCredits ?? 0;
-  const pct = hasReq ? Math.min(100, Math.round((completed / mod.requiredCredits!) * 100)) : null;
-
   return (
     <li>
-      <button
-        type="button"
-        disabled={!mod.id}
-        aria-label={`${mod.name}明细`}
-        onClick={() => open({ kind: "module", id: mod.id, name: mod.name })}
-        style={depth > 0 ? { paddingLeft: `${Math.min(depth, 3) * 1.125 + 1}rem` } : undefined}
-        className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 enabled:hover:bg-[var(--bg-subtle)]/70 sm:px-5"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="break-words text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
-              {mod.name}
-            </span>
-            {mod.passed === true && <Badge tone="emerald">已达标</Badge>}
-          </div>
-          {mod.remark && <div className="mt-0.5 text-xs text-[var(--text-muted)]">{mod.remark}</div>}
-          {hasReq && (
-            <div className="mt-2 flex items-center gap-2.5">
-              <ProgressBar
-                value={completed}
-                max={mod.requiredCredits!}
-                tone={mod.passed ? "emerald" : "brand"}
-                className="max-w-[220px]"
-                label={`${mod.name}完成进度`}
-              />
-              {pct != null && <span className="text-xs text-[var(--text-muted)] tabular-nums">{pct}%</span>}
-            </div>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 text-right tabular-nums">
-          {mod.requiredCredits != null && (
-            <span className="text-xs font-semibold text-[var(--brand-ink)]">
-              {mod.completedCredits ?? "—"} / {mod.requiredCredits} 学分
-            </span>
-          )}
-          {mod.id && (
-            <IconChevronRight
-              size={16}
-              className="text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
-            />
-          )}
-        </div>
-      </button>
+      <CreditRow
+        group={{ kind: "module", id: mod.id, name: mod.name }}
+        open={open}
+        completed={mod.completedCredits}
+        required={mod.requiredCredits}
+        passed={mod.passed}
+        remark={mod.remark}
+        depth={depth}
+      />
       {!!mod.children?.length && (
-        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
-          {mod.children.map((ch) => (
-            <ModuleNode key={ch.id || ch.name} mod={ch} open={open} depth={depth + 1} />
+        <ul className="divide-y border-t">
+          {mod.children.map((child) => (
+            <ModuleNode key={child.id || child.name} mod={child} open={open} depth={depth + 1} />
           ))}
         </ul>
       )}
@@ -939,10 +714,10 @@ function WarningSummary({ warning }: { warning: AcademicWarning }) {
     <Card className={`p-4! ${accentBorder}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">学业警示状态</h2>
+          <h2 className="text-base font-semibold">学业警示状态</h2>
           {warning.term && (
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              统计学期：{formatTermText(warning.term)}
+              统计学期：{termLabel(warning.term)}
             </p>
           )}
         </div>
@@ -1011,158 +786,73 @@ export function ProgressPage({
         (progress.completedCourses ?? 0) > 0)
   );
 
-  const overallPct =
-    hasPlanTotals && progress?.requiredCredits && progress.completedCredits != null
-      ? Math.min(100, (progress.completedCredits / progress.requiredCredits) * 100)
-      : null;
-
   const categoryStats = useMemo(() => {
     const tracked = (progress?.categories ?? []).filter(
       (c) => c.requiredCredits != null && c.requiredCredits > 0
     );
     const reached = tracked.filter((c) => (c.completedCredits ?? 0) >= (c.requiredCredits ?? 0)).length;
     const pending = Math.max(0, tracked.length - reached);
-    const pct = tracked.length > 0 ? Math.min(100, (reached / tracked.length) * 100) : null;
-    return { total: tracked.length, reached, pending, pct };
+    return { total: tracked.length, reached, pending };
   }, [progress]);
+
+  const metrics = hasPlanTotals
+    ? [
+        ["要求学分", progress?.requiredCredits?.toFixed(1)],
+        ["已完成学分", progress?.completedCredits?.toFixed(1)],
+        ["剩余学分", progress?.remainingCredits?.toFixed(1)],
+        ["课程完成", progress?.completedCourses != null && progress.requiredCourses != null
+          ? `${progress.completedCourses} / ${progress.requiredCourses}` : undefined],
+      ]
+    : [
+        ["已获总学分", gradeSummary?.earnedCredits.toFixed(1)],
+        ["已通过课程", gradeSummary && `${gradeSummary.passedCourses} 门`],
+        ["已达标类别", categoryStats.total ? `${categoryStats.reached} / ${categoryStats.total}` : undefined],
+        ["待补类别", categoryStats.total ? `${categoryStats.pending} 项` : undefined],
+      ];
+  const completed = hasPlanTotals ? progress?.completedCredits : categoryStats.reached;
+  const required = hasPlanTotals ? progress?.requiredCredits : categoryStats.total;
+  const progressLabel = hasPlanTotals ? "总学分完成度" : "学分类别达标进度";
 
   return (
     <div className="space-y-4 lg:space-y-5">
-      <SubHeader title="培养方案与学业警示" subtitle="查看毕业学分进度与模块明细" onBack={onBack} />
+      <SubHeader title="培养方案与学业警示" onBack={onBack} />
       {error && <ErrorBanner message={error} onRetry={load} />}
 
       {loading ? (
         <Card className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载培养方案…</Card>
       ) : (
         <>
-          {/* Hero Overall Progress Summary Card */}
-          {progress &&
-            (hasPlanTotals ? (
-              <Card className="space-y-4">
-                {overallPct != null && (
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-medium text-[var(--text-secondary)]">总学分完成度</span>
-                      <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
-                        {overallPct.toFixed(1)}%
-                      </span>
-                    </div>
-                    <ProgressBar
-                      value={progress.completedCredits ?? 0}
-                      max={progress.requiredCredits ?? 1}
-                      tone={overallPct >= 100 ? "emerald" : "brand"}
-                      className="mt-2 h-2!"
-                      label="总学分完成进度"
-                    />
-                  </div>
+          {progress && (
+            <Card className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
+              <div className="flex items-center gap-4 lg:max-w-[42%]">
+                {completed != null && required != null && required > 0 && (
+                  <AnimatedCircularProgressBar
+                    label={progressLabel}
+                    value={completed}
+                    max={required}
+                    precision={hasPlanTotals ? 1 : 0}
+                    className="size-20 sm:size-24"
+                  />
                 )}
-
-                <div
-                  className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${
-                    overallPct != null ? "border-t border-[var(--border-subtle)] pt-3.5" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">要求学分</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                      {progress.requiredCredits != null ? progress.requiredCredits.toFixed(1) : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">已完成学分</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
-                      {progress.completedCredits != null ? progress.completedCredits.toFixed(1) : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">剩余学分</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                      {progress.remainingCredits != null ? progress.remainingCredits.toFixed(1) : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">课程完成</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                      {progress.completedCourses != null && progress.requiredCourses != null
-                        ? `${progress.completedCourses} / ${progress.requiredCourses}`
-                        : "—"}
-                    </div>
-                  </div>
+                <div>
+                  <h2 className="text-base font-semibold">{progressLabel}</h2>
+                  {!hasPlanTotals && (
+                    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                      教务暂未提供毕业总学分要求，按已达标的学分类别统计。
+                    </p>
+                  )}
                 </div>
-              </Card>
-            ) : (
-              <Card className="space-y-4">
-                {categoryStats.pct != null && (
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-medium text-[var(--text-secondary)]">
-                        学分类别达标进度
-                      </span>
-                      <span className="text-sm font-semibold text-[var(--brand-ink)] tabular-nums">
-                        {categoryStats.reached} / {categoryStats.total} 项（
-                        {Math.round(categoryStats.pct)}%）
-                      </span>
-                    </div>
-                    <ProgressBar
-                      value={categoryStats.reached}
-                      max={categoryStats.total}
-                      tone={categoryStats.pct >= 100 ? "emerald" : "brand"}
-                      className="mt-2 h-2!"
-                      label="学分类别达标进度"
-                    />
+              </div>
+              <dl className="grid flex-1 grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4 lg:border-t-0 lg:pt-0">
+                {metrics.map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 text-xl font-semibold tabular-nums">{value ?? "—"}</dd>
                   </div>
-                )}
-
-                <div
-                  className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${
-                    categoryStats.pct != null ? "border-t border-[var(--border-subtle)] pt-3.5" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">已获总学分</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--brand-ink)]">
-                      {gradeSummary ? gradeSummary.earnedCredits.toFixed(1) : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">已通过课程</div>
-                    <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                      {gradeSummary ? `${gradeSummary.passedCourses} 门` : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">已达标类别</div>
-                    <div
-                      className={`mt-1 text-lg font-semibold tabular-nums ${
-                        categoryStats.total > 0 && categoryStats.reached === categoryStats.total
-                          ? "text-[var(--ok-text)]"
-                          : "text-[var(--text-primary)]"
-                      }`}
-                    >
-                      {categoryStats.total > 0 ? `${categoryStats.reached} / ${categoryStats.total}` : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">待补类别</div>
-                    <div
-                      className={`mt-1 text-lg font-semibold tabular-nums ${
-                        categoryStats.total > 0
-                          ? categoryStats.pending > 0
-                            ? "text-[var(--gold)]"
-                            : "text-[var(--ok-text)]"
-                          : "text-[var(--text-primary)]"
-                      }`}
-                    >
-                      {categoryStats.total > 0 ? `${categoryStats.pending} 项` : "—"}
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                  教务系统未下发总毕业要求学分，当前展示官方已获总学分与各项学分类别达标进度。
-                </p>
-              </Card>
-            ))}
+                ))}
+              </dl>
+            </Card>
+          )}
 
           {warning ? (
             <WarningSummary warning={warning} />
@@ -1170,12 +860,11 @@ export function ProgressPage({
             <ErrorBanner message="学业警示暂时无法加载" onRetry={load} />
           )}
 
-          {/* Unified Hairline Module & Credit-Category Lists */}
           <div className={group ? "notice-workspace" : ""}>
             <div className={`grid gap-4 ${group ? "min-w-0" : "lg:grid-cols-2 lg:items-stretch"}`}>
               <Card className="overflow-hidden p-0!">
-                <div className="border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
-                  <SectionTitle title="课程模块进度" subtitle="点击模块查看对应课程明细" />
+                <div className="border-b px-4 py-3.5 sm:px-5">
+                  <SectionTitle title="课程模块进度" subtitle="按课程模块查看修读明细" />
                 </div>
                 {!progress?.modules?.length ? (
                   <div className="p-4">
@@ -1199,57 +888,17 @@ export function ProgressPage({
                       <SectionTitle title="学分归属" subtitle="按类别查看课程是否计入培养计划" />
                     </div>
                     <ul className="divide-y divide-[var(--border-subtle)]">
-                      {progress.categories.map((cat) => {
-                        const hasReq = cat.requiredCredits != null && cat.requiredCredits > 0;
-                        const done = cat.completedCredits ?? 0;
-                        const reached = hasReq && done >= cat.requiredCredits!;
-                        return (
-                          <li key={cat.code + cat.nature}>
-                            <button
-                              type="button"
-                              aria-label={`查看${cat.name}的学分归属`}
-                              onClick={() => setGroup({ kind: "category", id: cat.code, name: cat.name })}
-                              className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]/70 sm:px-5"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="break-words text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
-                                    {cat.name}
-                                  </span>
-                                  {cat.nature && (
-                                    <span className="text-xs text-[var(--text-muted)]">{cat.nature}</span>
-                                  )}
-                                </div>
-                                {hasReq && (
-                                  <div className="mt-2 flex items-center gap-2.5">
-                                    <ProgressBar
-                                      value={done}
-                                      max={cat.requiredCredits!}
-                                      tone={reached ? "emerald" : "gold"}
-                                      className="max-w-[220px]"
-                                      label={`${cat.name}学分进度`}
-                                    />
-                                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
-                                      {Math.min(100, Math.round((done / cat.requiredCredits!) * 100))}%
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2 text-xs font-semibold tabular-nums text-[var(--brand-ink)]">
-                                {cat.requiredCredits != null && (
-                                  <span>
-                                    {cat.completedCredits ?? "—"} / {cat.requiredCredits} 学分
-                                  </span>
-                                )}
-                                <IconChevronRight
-                                  size={16}
-                                  className="text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
-                                />
-                              </div>
-                            </button>
-                          </li>
-                        );
-                      })}
+                      {progress.categories.map((category) => (
+                        <li key={category.code + category.nature}>
+                          <CreditRow
+                            group={{ kind: "category", id: category.code, name: category.name }}
+                            open={setGroup}
+                            completed={category.completedCredits}
+                            required={category.requiredCredits}
+                            nature={category.nature}
+                          />
+                        </li>
+                      ))}
                     </ul>
                   </Card>
                 )

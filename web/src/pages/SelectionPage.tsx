@@ -6,22 +6,16 @@ import {
   type SelectionLogItem,
 } from "../lib/transport";
 import { Badge, Card, EmptyState, ErrorBanner, Modal, ModalCloseButton, useMedia } from "../components/UI";
+import { Button } from "../components/ui/button";
+import { DialogTitle } from "../components/ui/dialog";
 import { IconBack, IconFilter, IconSearch } from "../components/Icons";
 import { SelectionResults } from "./SelectionResults";
 import type { Course } from "../lib/selection";
+import { termLabel, WEEKDAYS } from "../lib/schedule";
 
-const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const ANY_TIME = { freeWeekday: 0, freeStartPeriod: 0, freeEndPeriod: 0 };
 
 type SubTab = "browse" | "selected" | "cart" | "logs";
-
-function formatSelectionTerm(termCode?: string): string {
-  if (!termCode) return "";
-  const match = /^(\d{4}-\d{4})-?([123])$/.exec(termCode.trim());
-  if (!match) return termCode;
-  const suffix = ["秋季", "春季", "夏季学期"][Number(match[2]) - 1];
-  return `${match[1]} 学年${suffix}`;
-}
 
 function logBadgeTone(action?: string): "emerald" | "rose" | "amber" | "neutral" {
   const text = action ?? "";
@@ -141,6 +135,7 @@ export function SelectionPage({
   const [keyword, setKeyword] = useState("");
   const [time, setTime] = useState(ANY_TIME);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [contextAttempt, setContextAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   const incomplete = time.freeWeekday > 0 && !time.freeEndPeriod;
@@ -220,20 +215,35 @@ export function SelectionPage({
   const activeFilterCount =
     (college ? 1 : 0) + (category ? 1 : 0) + (campus ? 1 : 0) + (time.freeWeekday > 0 ? 1 : 0);
 
+  function clearFilters() {
+    setCollege("");
+    setCategory("");
+    setCampus("");
+    setKeyword("");
+    setTime(ANY_TIME);
+    setPage(1);
+  }
+
   useEffect(() => {
+    let active = true;
+    setError(null);
+    setLoading(true);
     void (async () => {
       try {
         const c = await api.getSelectionContext();
+        if (!active) return;
         setCtx(c);
         if (c.methods.length > 0) setMethodCode(c.methods[0].code);
       } catch (e: unknown) {
+        if (!active) return;
         const err = e as { isSessionExpired?: boolean; message?: string };
         if (err?.isSessionExpired) return onSessionExpired();
         setError(err?.message ?? String(e));
         setLoading(false);
       }
     })();
-  }, [onSessionExpired]);
+    return () => { active = false; };
+  }, [onSessionExpired, contextAttempt]);
 
   useEffect(() => {
     if (!ctx) return;
@@ -360,10 +370,10 @@ export function SelectionPage({
             <IconBack size={18} />
           </button>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">选课中心</h1>
+            <h1>选课中心</h1>
             <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
               {ctx?.term.termCode
-                ? `${formatSelectionTerm(ctx.term.termCode)} · 提交前自动检查冲突`
+                ? `${termLabel(ctx.term.termCode)} · 提交前自动检查冲突`
                 : "正在加载选课配置…"}
             </p>
           </div>
@@ -390,17 +400,13 @@ export function SelectionPage({
                 type="button"
                 aria-pressed={subTab === k}
                 onClick={() => setSubTab(k)}
-                className={`flex min-h-8.5 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-0 text-[13px] transition-[background-color,color] duration-150 sm:px-3.5 ${
-                  subTab === k
-                    ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                className="gap-1 whitespace-nowrap px-0 sm:px-3.5"
               >
                 <span>{label}</span>
                 {count != null && count > 0 && (
                   <span
                     aria-hidden="true"
-                    className="max-[370px]:hidden text-[11px] leading-none text-[var(--brand-ink)] tabular-nums"
+                    className="max-[370px]:hidden text-xs leading-none text-[var(--brand-ink)] tabular-nums"
                   >
                     {count}
                   </span>
@@ -411,7 +417,7 @@ export function SelectionPage({
         </div>
       </header>
 
-      {error && <ErrorBanner message={error} onRetry={ctx ? () => setRefresh((n) => n + 1) : undefined} />}
+      {error && <ErrorBanner message={error} onRetry={() => (ctx ? setRefresh : setContextAttempt)((n) => n + 1)} />}
       {feedback && (
         <div
           role="status"
@@ -432,6 +438,7 @@ export function SelectionPage({
             <button
               key={m.code}
               type="button"
+              aria-pressed={methodCode === m.code}
               onClick={() => {
                 setMethodCode(m.code);
                 setPage(1);
@@ -454,158 +461,52 @@ export function SelectionPage({
       {subTab === "browse" && (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
           <div className="min-w-0 space-y-4">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-3.5">
-              {/* Top row: Search + Mobile Filter Trigger (sm: 3-col selects eliminate 50% orphan void; lg: single 4-col row) */}
-              <div className="flex items-center gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
-                <div className="relative min-w-0 flex-1 sm:col-span-3 lg:col-span-1">
-                  <IconSearch
-                    size={15}
-                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
-                  />
-                  <input
-                    name="selectionKeyword"
-                    aria-label="搜索课程"
-                    type="search"
-                    value={keyword}
-                    onChange={(e) => {
-                      setKeyword(e.target.value);
-                      setPage(1);
-                    }}
-                    placeholder="课程名 / 代码 / 教师"
-                    className="ui-input w-full pr-3 pl-9"
-                  />
+            <Card className="p-3 sm:p-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
+                <div className="col-span-full flex min-w-0 items-center gap-2 lg:col-span-1">
+                  <div className="relative min-w-0 flex-1">
+                    <IconSearch size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      name="selectionKeyword"
+                      aria-label="搜索课程"
+                      type="search"
+                      value={keyword}
+                      onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+                      placeholder="课程名 / 代码 / 教师"
+                      className="ui-input w-full pr-3 pl-9 max-[360px]:placeholder:text-sm"
+                    />
+                  </div>
+                  <Button
+                    variant={mobileFiltersOpen || activeFilterCount ? "secondary" : "outline"}
+                    size="sm"
+                    aria-expanded={mobileFiltersOpen}
+                    onClick={() => setMobileFiltersOpen((value) => !value)}
+                    className="min-h-11 sm:hidden"
+                  >
+                    <IconFilter size={15} />筛选
+                  </Button>
                 </div>
-
-                <button
-                  type="button"
-                  aria-expanded={mobileFiltersOpen}
-                  onClick={() => setMobileFiltersOpen((v) => !v)}
-                  className="inline-flex min-h-9.5 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] sm:hidden"
-                >
-                  <IconFilter size={14} />
-                  <span>筛选</span>
-                  {activeFilterCount > 0 && (
-                    <span className="rounded-full bg-[var(--brand)] px-1.5 py-0.5 text-[11px] leading-none text-white tabular-nums">
-                      {activeFilterCount}
-                    </span>
-                  )}
-                </button>
-
-                <select
-                  name="selectionCollege"
-                  aria-label="筛选学院"
-                  value={college}
-                  onChange={(e) => {
-                    setCollege(e.target.value);
-                    setPage(1);
-                  }}
-                  className="ui-select hidden min-w-0 sm:block"
-                >
-                  <option value="">全部学院</option>
-                  {ctx?.colleges.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
+                <div className={mobileFiltersOpen ? "contents" : "hidden sm:contents"}>
+                  {[
+                    { name: "selectionCollege", label: "学院", value: college, set: setCollege, options: ctx?.colleges },
+                    { name: "selectionCategory", label: "课程类别", value: category, set: setCategory, options: ctx?.categories },
+                    { name: "selectionCampus", label: "校区", value: campus, set: setCampus, options: ctx?.campuses },
+                  ].map((filter) => (
+                    <select
+                      key={filter.name}
+                      name={filter.name}
+                      aria-label={`筛选${filter.label}`}
+                      value={filter.value}
+                      onChange={(event) => { filter.set(event.target.value); setPage(1); }}
+                      className="ui-select min-w-0 first:col-span-full max-[360px]:col-span-full sm:first:col-span-1"
+                    >
+                      <option value="">全部{filter.label}</option>
+                      {filter.options?.map((option) => <option key={option.code} value={option.code}>{option.name}</option>)}
+                    </select>
                   ))}
-                </select>
-
-                <select
-                  name="selectionCategory"
-                  aria-label="筛选课程类别"
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setPage(1);
-                  }}
-                  className="ui-select hidden min-w-0 sm:block"
-                >
-                  <option value="">全部课程类别</option>
-                  {ctx?.categories.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  name="selectionCampus"
-                  aria-label="筛选校区"
-                  value={campus}
-                  onChange={(e) => {
-                    setCampus(e.target.value);
-                    setPage(1);
-                  }}
-                  className="ui-select hidden min-w-0 sm:block"
-                >
-                  <option value="">全部校区</option>
-                  {ctx?.campuses.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                </div>
               </div>
 
-              {/* Mobile Expanded Select Panel */}
-              {mobileFiltersOpen && (
-                <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-[var(--border-subtle)] pt-2.5 sm:hidden">
-                  <select
-                    name="selectionCollegeMobile"
-                    aria-label="筛选学院"
-                    value={college}
-                    onChange={(e) => {
-                      setCollege(e.target.value);
-                      setPage(1);
-                    }}
-                    className="ui-select w-full"
-                  >
-                    <option value="">全部学院</option>
-                    {ctx?.colleges.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      name="selectionCategoryMobile"
-                      aria-label="筛选课程类别"
-                      value={category}
-                      onChange={(e) => {
-                        setCategory(e.target.value);
-                        setPage(1);
-                      }}
-                      className="ui-select w-full min-w-0"
-                    >
-                      <option value="">全部课程类别</option>
-                      {ctx?.categories.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      name="selectionCampusMobile"
-                      aria-label="筛选校区"
-                      value={campus}
-                      onChange={(e) => {
-                        setCampus(e.target.value);
-                        setPage(1);
-                      }}
-                      className="ui-select w-full min-w-0"
-                    >
-                      <option value="">全部校区</option>
-                      {ctx?.campuses.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {/* Compact Idle Time Row (inline on sm+, collapsible with mobileFiltersOpen on <sm) */}
               {periods.length > 0 && (
                 <fieldset
                   className={`mt-2.5 min-w-0 border-t border-[var(--border-subtle)] pt-2.5 ${
@@ -613,35 +514,35 @@ export function SelectionPage({
                   }`}
                 >
                   <legend className="sr-only">按空闲时间筛选</legend>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="hidden text-xs font-medium text-[var(--text-muted)] sm:inline">
+                  <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+                    <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
                       空闲时段
                     </span>
-                    <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--text-secondary)] sm:flex-none">
+                    <label className="col-span-2 min-w-0">
                       <span className="sr-only">空闲星期</span>
                       <select
                         name="freeWeekday"
                         aria-label="空闲星期"
-                        className="ui-select min-h-8.5! w-full py-1! sm:w-28"
+                        className="ui-select w-full sm:w-28"
                         value={time.freeWeekday}
                         onChange={(e) =>
                           changeTime(+e.target.value ? { ...time, freeWeekday: +e.target.value } : ANY_TIME)
                         }
                       >
                         <option value={0}>不限星期</option>
-                        {DAYS.map((day, i) => (
+                        {WEEKDAYS.map((day, i) => (
                           <option key={day} value={i + 1}>
                             {day}
                           </option>
                         ))}
                       </select>
                     </label>
-                    <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--text-secondary)] sm:flex-none">
+                    <label className="min-w-0">
                       <span className="sr-only">起始节次</span>
                       <select
                         name="freeStartPeriod"
                         aria-label="起始节次"
-                        className="ui-select min-h-8.5! w-full py-1! sm:w-28"
+                        className="ui-select w-full sm:w-28"
                         value={time.freeStartPeriod}
                         disabled={!time.freeWeekday}
                         onChange={(e) => {
@@ -661,12 +562,12 @@ export function SelectionPage({
                         ))}
                       </select>
                     </label>
-                    <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--text-secondary)] sm:flex-none">
+                    <label className="min-w-0">
                       <span className="sr-only">结束节次</span>
                       <select
                         name="freeEndPeriod"
                         aria-label="结束节次"
-                        className="ui-select min-h-8.5! w-full py-1! sm:w-28"
+                        className="ui-select w-full sm:w-28"
                         value={time.freeEndPeriod}
                         disabled={!time.freeStartPeriod}
                         onChange={(e) => changeTime({ ...time, freeEndPeriod: Number(e.target.value) })}
@@ -693,7 +594,13 @@ export function SelectionPage({
                   </div>
                 </fieldset>
               )}
-            </div>
+              {(activeFilterCount > 0 || keyword.trim()) && (
+                <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
+                  <span>已选 {activeFilterCount + (keyword.trim() ? 1 : 0)} 项筛选条件</span>
+                  <Button variant="link" size="sm" onClick={clearFilters}>清除筛选</Button>
+                </div>
+              )}
+            </Card>
 
             {incomplete ? (
               <p role="status" className="py-8 text-center text-sm text-[var(--text-muted)]">
@@ -921,35 +828,22 @@ export function SelectionPage({
 
       {confirmation && (
         <Modal
-          label={confirmation.title}
           onClose={() => confirmation.finish(false)}
           className="w-full max-w-md space-y-4"
         >
-          <h2 className="text-lg font-semibold">{confirmation.title}</h2>
+          <DialogTitle className="text-lg font-semibold">{confirmation.title}</DialogTitle>
           <p className="text-sm leading-relaxed">{confirmation.detail}</p>
           <p className="text-xs text-[var(--text-muted)]">提交前将检查时间冲突，提交失败后不会自动重试。</p>
           <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              className="min-h-11 rounded-lg bg-[var(--bg-subtle)]"
-              onClick={() => confirmation.finish(false)}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="min-h-11 rounded-lg bg-[var(--brand)] text-white"
-              onClick={() => confirmation.finish(true)}
-            >
-              确认并预检
-            </button>
+            <Button variant="outline" size="lg" onClick={() => confirmation.finish(false)}>取消</Button>
+            <Button size="lg" onClick={() => confirmation.finish(true)}>确认并预检</Button>
           </div>
         </Modal>
       )}
 
       {cartBusy && (
-        <Modal busy label="购物车处理进度" onClose={() => {}} className="w-full max-w-md space-y-4">
-          <h2 className="font-semibold">购物车</h2>
+        <Modal busy onClose={() => {}} className="w-full max-w-md space-y-4">
+          <DialogTitle className="font-semibold">购物车</DialogTitle>
           <p role="status" className="text-sm text-[var(--brand-ink)]">
             {cartBusy}
           </p>
@@ -959,7 +853,6 @@ export function SelectionPage({
 
       {pendingDrop && (
         <Modal
-          label="确认退课"
           busy={dropping}
           onClose={() => {
             if (!dropping) setPendingDrop(null);
@@ -968,7 +861,7 @@ export function SelectionPage({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">确认退选课程</h2>
+              <DialogTitle className="text-base font-semibold text-[var(--text-primary)]">确认退选课程</DialogTitle>
               <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                 退课操作将直接提交至教务系统且不会自动重试。
               </p>

@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type ScheduleKind, type ScheduleResult, type TermOption } from "../lib/transport";
+import { Button } from "../components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
+import { cn } from "../lib/utils";
 import { Card, ErrorBanner, useMedia } from "../components/UI";
-import { compareCourses, slotsForDay, type DisplayCourse } from "../lib/schedule";
-import { ScheduleGrid, WEEKDAYS } from "./ScheduleGrid";
+import { WEEKDAYS, compareCourses, slotsForDay, type DisplayCourse } from "../lib/schedule";
+import { ScheduleGrid } from "./ScheduleGrid";
 import { ScheduleDetails } from "./ScheduleDetails";
 import { IconChevronDown, IconChevronLeft, IconChevronRight, IconWifiOff } from "../components/Icons";
 
@@ -87,8 +90,6 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const [currentTermKey, setCurrentTermKey] = useState("");
   const [allWeeks, setAllWeeks] = useState(false);
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
-  const weekPickerId = useId();
-  const weekPickerRef = useRef<HTMLDivElement>(null);
   const [schedule, setSchedule] = useState<ScheduleResult | null>(null);
   const [kind, setKind] = useState<ScheduleKind>("personal");
   const wide = useMedia("(min-width: 64rem)");
@@ -119,6 +120,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
         const preferred = ac?.teachingTerm?.year ? ac.teachingTerm : ac?.administrativeTerm;
         const resolvedYear = preferred?.year || termList[0]?.year || "";
         const resolvedSemester = preferred?.semester || termList[0]?.semester || "";
+        if (!resolvedYear || !resolvedSemester) throw new Error("暂时无法获取学期，请重试");
         setYear(resolvedYear);
         setSemester(resolvedSemester);
         if (ac.week && ac.week > 0) {
@@ -168,9 +170,10 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
     };
   }, [year, semester, week, allWeeks, kind, onSessionExpired, retry]);
 
-  const displayedItems = overlay.data
-    ? compareCourses(schedule?.items ?? [], overlay.data.items)
-    : (schedule?.items ?? []);
+  const displayedItems = useMemo(() => {
+    const items = schedule?.items ?? [];
+    return overlay.data ? compareCourses(items, overlay.data.items) : items;
+  }, [schedule, overlay.data]);
 
   const isCurrentTerm = Boolean(currentTermKey && `${year}-${semester}` === currentTermKey);
 
@@ -194,75 +197,31 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const selectWeek = (targetWeek: number) => {
     setAllWeeks(false);
     setWeek(targetWeek);
-    try {
-      weekPickerRef.current?.hidePopover?.();
-    } catch {
-      // ignore if already closed
-    }
+    setWeekPickerOpen(false);
   };
+
+  const awayFromThisWeek = isCurrentTerm && currentWeek != null && (week !== currentWeek || allWeeks);
 
   return (
     <div className="study-pane">
-      <div className="@container min-w-0 space-y-3">
-        {/* Compact Unified Toolbar (fits in 1-2 tight rows even on 1440x720 wide-short desktop) */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h1 className="text-xl font-semibold leading-snug text-[var(--text-primary)]">课程表</h1>
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)] tabular-nums"
-              >
-                <span>
-                  {schedule
-                    ? `${kind === "cart" ? "购物车 " : ""}${schedule.items.length} 条排课`
-                    : loading
-                      ? "正在加载…"
-                      : "选择学期与教学周"}
-                </span>
-                {unscheduled.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelected(unscheduled)}
-                    className="rounded-md border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-2 py-0.5 text-xs font-medium text-[var(--brand-ink)] transition-[background-color] duration-150 hover:bg-[var(--brand)] hover:text-white"
-                  >
-                    {unscheduled.length} 门未排时间
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Mobile quick switch moved into Row 1 to save vertical height */}
-            <div className="inline-flex shrink-0 gap-1 text-[13px] sm:hidden">
-              <button
-                type="button"
-                aria-pressed={mobileView === "grid"}
-                onClick={() => setMobileView("grid")}
-                className={`min-h-10 rounded-md px-2 py-1 font-medium ${
-                  mobileView === "grid"
-                    ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
-                    : "text-[var(--text-secondary)]"
-                }`}
-              >
-                周视图
-              </button>
-              <button
-                type="button"
-                aria-pressed={mobileView === "day"}
-                onClick={() => setMobileView("day")}
-                className={`min-h-10 rounded-md px-2 py-1 font-medium ${
-                  mobileView === "day"
-                    ? "bg-[var(--bg-segment-active)] font-semibold text-[var(--brand-ink)]"
-                    : "text-[var(--text-secondary)]"
-                }`}
-              >
-                日视图
-              </button>
-            </div>
+      <div className="@container min-w-0 space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1>课程表</h1>
+            <span role="status" className="text-xs text-muted-foreground">
+              {schedule ? `${kind === "cart" ? "购物车 " : ""}${schedule.items.length} 条排课` : loading ? "正在加载…" : ""}
+            </span>
           </div>
-
-          {/* Right Controls: Term + Week Stepper */}
+          <div className="line-tabs grid grid-cols-2 sm:hidden" role="group" aria-label="显示方式">
+            <button type="button" aria-pressed={mobileView === "grid"} onClick={() => setMobileView("grid")} className="px-2">周视图</button>
+            <button type="button" aria-pressed={mobileView === "day"} onClick={() => setMobileView("day")} className="px-2">日视图</button>
+          </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {unscheduled.length > 0 && (
+              <Button variant="secondary" size="sm" onClick={() => setSelected(unscheduled)}>
+                {unscheduled.length} 门未排时间
+              </Button>
+            )}
             <select
               name="scheduleTerm"
               aria-label="选择学期"
@@ -274,162 +233,89 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                   setSemester(found.semester);
                 }
               }}
-              className="ui-select min-w-0 flex-1 sm:flex-none"
+              className="ui-select min-w-0 flex-1 max-[360px]:basis-full sm:flex-none"
             >
-              {terms.map((t) => (
-                <option key={t.code} value={`${t.year}-${t.semester}`}>
-                  {t.name}
-                </option>
-              ))}
+              {terms.map((t) => <option key={t.code} value={`${t.year}-${t.semester}`}>{t.name}</option>)}
             </select>
-
-            <div className="flex w-full items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs sm:w-auto dark:bg-[var(--bg-subtle)]">
-              <div className="flex flex-1 items-center sm:flex-none">
-                <button
-                  type="button"
-                  aria-label="上一周"
-                  disabled={allWeeks || week <= 1}
-                  onClick={() => setWeek((w) => Math.max(1, w - 1))}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-35"
-                >
-                  <IconChevronLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  popoverTarget={weekPickerId}
-                  onClick={() => {
-                    if (allWeeks) setAllWeeks(false);
+          </div>
+        </header>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <fieldset className="line-tabs grid min-w-0 flex-1 grid-cols-3 @min-[37rem]:flex-none">
+            <legend className="sr-only">课表类型</legend>
+            {(Object.keys(SOURCES) as ScheduleKind[]).map((key) => (
+              <label key={key} className="relative cursor-pointer">
+                <input
+                  type="radio"
+                  name="scheduleKind"
+                  value={key}
+                  checked={kind === key}
+                  onChange={() => {
+                    setCompare(false);
+                    setKind(key);
                   }}
-                  title="点击快速跳转教学周"
-                  className={`inline-flex min-h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 font-medium tabular-nums transition-[background-color,color] duration-150 sm:w-[5.5rem] sm:flex-none ${
-                    !allWeeks
-                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <span>第 {week} 周</span>
-                  <IconChevronDown
-                    size={12}
-                    className={`shrink-0 opacity-75 transition-transform duration-150 ${
-                      weekPickerOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  aria-label="下一周"
-                  disabled={allWeeks || week >= MAX_WEEK}
-                  onClick={() => setWeek((w) => Math.min(MAX_WEEK, w + 1))}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-[background-color,color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-35"
-                >
-                  <IconChevronRight size={15} />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAllWeeks(true)}
-                className={`min-h-8 shrink-0 rounded-lg px-3 font-medium transition-[background-color,color] duration-150 ${
-                  allWeeks
-                    ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                整学期
-              </button>
-            </div>
-
-            {/* Native Top-Layer Week Quick-Jump Popover */}
-            <div
-              ref={weekPickerRef}
-              id={weekPickerId}
-              popover="auto"
-              aria-label="选择教学周"
-              onToggle={(e) => {
-                const ev = e.nativeEvent as Event & { newState?: string };
-                setWeekPickerOpen(ev.newState === "open");
-              }}
-              className="ui-popover week-picker w-80"
-            >
-              <div className="p-3">
-                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">选择教学周</span>
-                  <span className="text-[11px] text-[var(--text-muted)] tabular-nums">1 – {MAX_WEEK} 周</span>
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5">
-                  {WEEK_NUMBERS.map((n) => {
-                    const isSelected = !allWeeks && week === n;
-                    const isTodayWeek = isCurrentTerm && currentWeek === n;
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-label={`跳至第 ${n} 周${isTodayWeek ? "（本周）" : ""}`}
-                        onClick={() => selectWeek(n)}
-                        className={`relative flex h-9 flex-col items-center justify-center rounded-lg border text-xs tabular-nums transition-[background-color,color,border-color] duration-150 ${
-                          isSelected
-                            ? "border-transparent bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                            : isTodayWeek
-                              ? "border-transparent font-semibold text-[var(--brand-ink)] hover:brightness-95"
-                              : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                        }`}
-                      >
-                        <span>{n}</span>
-                        {isTodayWeek && (
-                          <span aria-hidden="true" className="mt-0.5 h-1 w-1 rounded-full bg-[var(--brand)]" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {isCurrentTerm && currentWeek != null && (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] tabular-nums">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--brand)]" />
-                      本周 · 第 {currentWeek} 周
-                    </span>
-                    {(allWeeks || week !== currentWeek) && (
-                      <button
-                        type="button"
-                        onClick={() => selectWeek(currentWeek)}
-                        className="font-semibold text-[var(--brand-ink)] hover:underline underline-offset-2"
-                      >
-                        回到本周
-                      </button>
-                    )}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+                <span className="whitespace-nowrap px-2">{SOURCES[key]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex w-full items-center gap-1.5 @min-[37rem]:w-auto">
+            <div className="flex flex-1 items-center rounded-xl border bg-card p-0.5 shadow-xs">
+              <Button variant="ghost" size="icon" aria-label="上一周" disabled={allWeeks || week <= 1} onClick={() => selectWeek(week - 1)}>
+                <IconChevronLeft size={17} />
+              </Button>
+              <Popover open={weekPickerOpen} onOpenChange={setWeekPickerOpen}>
+                {/* WKWebView exposes aria-haspopup as a combobox. Keep this disclosure a button. */}
+                <PopoverTrigger asChild aria-haspopup={undefined}>
+                  <Button
+                    variant={allWeeks ? "ghost" : "secondary"}
+                    onClick={() => setAllWeeks(false)}
+                    className="min-w-20 flex-1 gap-1 px-2 text-xs font-semibold"
+                  >
+                    第 {week} 周
+                    <IconChevronDown size={14} className={cn("transition-transform", weekPickerOpen && "rotate-180")} />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent aria-label="选择教学周" className="p-3">
+                  <h2 className="mb-3 text-sm font-semibold">选择教学周</h2>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {WEEK_NUMBERS.map((n) => {
+                      const thisWeek = isCurrentTerm && currentWeek === n;
+                      const selectedWeek = !allWeeks && week === n;
+                      return (
+                        <Button
+                          key={n}
+                          size="sm"
+                          variant={selectedWeek ? "default" : "ghost"}
+                          aria-label={`跳至第 ${n} 周${thisWeek ? "（本周）" : ""}`}
+                          aria-current={selectedWeek ? "true" : undefined}
+                          onClick={() => selectWeek(n)}
+                          className={cn("min-h-10 px-0 text-sm", !selectedWeek && (thisWeek ? "bg-secondary text-secondary-foreground" : "text-foreground"))}
+                        >
+                          {n}
+                        </Button>
+                      );
+                    })}
                   </div>
-                )}
-              </div>
+                  {isCurrentTerm && currentWeek != null && (
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2 text-xs text-muted-foreground">
+                      本周 · 第 {currentWeek} 周
+                      {awayFromThisWeek && <Button variant="link" size="sm" onClick={() => selectWeek(currentWeek)}>回到本周</Button>}
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
+              <Button variant="ghost" size="icon" aria-label="下一周" disabled={allWeeks || week >= MAX_WEEK} onClick={() => selectWeek(week + 1)}>
+                <IconChevronRight size={17} />
+              </Button>
             </div>
+            {awayFromThisWeek && <Button variant="outline" size="sm" onClick={() => selectWeek(currentWeek)}>本周</Button>}
+            <Button variant={allWeeks ? "default" : "outline"} size="sm" aria-pressed={allWeeks} onClick={() => setAllWeeks(true)}>整学期</Button>
           </div>
         </div>
 
-        {/* Second Compact Row: Source Segmented Radios + Cart Overlay & Legend + Mobile Day/Week Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-            <fieldset className="grid w-full min-w-0 grid-cols-3 border-b border-[var(--border-subtle)] sm:w-auto">
-              <legend className="sr-only">课表类型</legend>
-              {(Object.keys(SOURCES) as ScheduleKind[]).map((key) => (
-                <label key={key} className="relative">
-                  <input
-                    type="radio"
-                    name="scheduleKind"
-                    value={key}
-                    checked={kind === key}
-                    onChange={() => {
-                      setCompare(false);
-                      setKind(key);
-                    }}
-                    className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none border-b-2 border-transparent checked:border-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-focus)]"
-                  />
-                  <span className="pointer-events-none relative flex min-h-10 items-center justify-center px-2 text-sm font-medium text-[var(--text-secondary)] transition-[color] duration-150 peer-checked:font-semibold peer-checked:text-[var(--brand-ink)] sm:px-3.5">
-                    {SOURCES[key]}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-
+        {kind !== "personal" && (
+          <div className="flex flex-wrap items-center gap-3">
             {canCompare && (
               <label className="inline-flex min-h-8.5 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] select-none">
                 <input
@@ -459,15 +345,15 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
               </div>
             )}
 
-            {kind !== "personal" && !compare && (
+            {!compare && (
               <p className="text-xs text-[var(--text-muted)]">
                 {kind === "recommended" ? "学校推荐排课，供选课参考" : "加入购物车后仍需正式选课"}
               </p>
             )}
           </div>
-        </div>
+        )}
 
-        {compare && !overlay.error && (
+        {canCompare && compare && !overlay.error && (
           <div role="status" className="text-xs text-[var(--text-secondary)]">
             {!overlay.data
               ? "正在加载已选课…"
@@ -504,7 +390,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
         <div className="min-w-0 space-y-3">
           {!error && (
-            <Card className="@container overflow-hidden p-0!">
+            <Card className="@container overflow-clip p-0!">
               {loading ? (
                 <div className="py-14 text-center text-sm text-[var(--text-muted)]">正在加载课表…</div>
               ) : !schedule || schedule.items.length === 0 ? (
@@ -527,6 +413,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                   periods={periods}
                   dates={schedule.dates}
                   mobileView={mobileView}
+                  personalWeek={kind === "personal" && isCurrentTerm && week === currentWeek && !allWeeks}
                   onSelect={setSelected}
                 />
               )}

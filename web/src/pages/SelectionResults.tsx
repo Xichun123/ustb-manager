@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { IconAlert, IconBack, IconCheck } from "../components/Icons";
+import { Button } from "../components/ui/button";
 import { Badge } from "../components/UI";
 import { groupCourses, loadCourseHistory, type Course, type CourseHistory } from "../lib/selection";
 import { api, type PreflightResult, type SelectionCoursePage } from "../lib/transport";
@@ -12,8 +13,6 @@ type Actions = {
 };
 
 const labels = { pending: "待选课程", selected: "本次已选", passed: "已修通过" };
-const actionBtn =
-  "min-h-8.5 rounded-lg px-2.5 text-xs font-medium transition-[background-color,color,border-color] duration-150 max-sm:min-h-10 max-[355px]:px-1.5";
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -133,7 +132,7 @@ export function SelectionResults({
         return (
           <section
             key={kind}
-            className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            className="overflow-hidden rounded-2xl border bg-card shadow-card"
           >
             <h2>
               <button
@@ -205,7 +204,6 @@ function CourseRow({
     c.campus,
   ].filter(Boolean);
 
-  // Strict de-badged title: only high-signal status pills (<= 2)
   const titleBlock = (
     <span className="flex flex-wrap items-center gap-2">
       <span className="text-sm font-semibold text-[var(--text-primary)]">{c.courseName}</span>
@@ -418,69 +416,27 @@ function CourseActions({
   const [showActions, setShowActions] = useState(false);
 
   if (c.isSelected) {
-    return (
-      <button
-        type="button"
-        onClick={onManage}
-        className={`${actionBtn} shrink-0 border border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)] hover:brightness-95`}
-      >
-        已选 · 去管理
-      </button>
-    );
+    return <Button size="sm" variant="secondary" onClick={onManage}>已选 · 去管理</Button>;
   }
-
   if (repeat && !showActions) {
-    return (
-      <button
-        type="button"
-        onClick={() => setShowActions(true)}
-        className={`${actionBtn} shrink-0 border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]`}
-      >
-        展开选课操作
-      </button>
-    );
+    return <Button size="sm" variant="outline" onClick={() => setShowActions(true)}>展开选课操作</Button>;
   }
 
-  const isBlocked = preflight?.code === "-1" || preflight?.status === "forbidden";
-  const isConflict = preflight?.allowed === false || preflight?.status === "conflict";
+  const blocked = preflight?.code === "-1" || preflight?.status === "forbidden" ||
+    preflight?.allowed === false || preflight?.status === "conflict";
 
   return (
     <fieldset
       disabled={busy}
       aria-busy={busy}
-      className="course-actions flex shrink-0 items-center gap-1.5 disabled:opacity-55 max-lg:w-full max-lg:[&>button]:flex-1"
+      className="grid min-w-0 grid-cols-3 gap-1.5 disabled:opacity-55 lg:flex lg:shrink-0 [&>button]:min-h-10 [&>button]:px-1 lg:[&>button]:px-3"
     >
       <legend className="sr-only">{c.courseName}选课操作</legend>
-      <button
-        type="button"
-        autoFocus={repeat}
-        onClick={() => onRun("preflight")}
-        className={`${actionBtn} border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]`}
-      >
-        冲突预检
-      </button>
-      <button
-        type="button"
-        disabled={isBlocked || isConflict}
-        onClick={() => onRun("cart")}
-        className={`${actionBtn} border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]`}
-      >
-        加购物车
-      </button>
-      <button
-        type="button"
-        disabled={isBlocked || isConflict}
-        onClick={() => onRun("select")}
-        className={`${actionBtn} border ${
-          isBlocked
-            ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]"
-            : repeat || isConflict
-              ? "border-[var(--warn-border)] bg-[var(--warn-soft)] font-semibold text-[var(--warn-text)] hover:brightness-95"
-              : "border-transparent bg-[var(--brand)] font-semibold text-white hover:bg-[var(--brand-hover)]"
-        }`}
-      >
+      <Button size="sm" variant="ghost" autoFocus={repeat} onClick={() => onRun("preflight")}>冲突预检</Button>
+      <Button size="sm" variant="outline" disabled={blocked} onClick={() => onRun("cart")}>加购物车</Button>
+      <Button size="sm" variant={repeat ? "secondary" : "default"} disabled={blocked} onClick={() => onRun("select")}>
         {repeat ? "再次选课" : "选课"}
-      </button>
+      </Button>
     </fieldset>
   );
 }
