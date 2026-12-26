@@ -1,71 +1,105 @@
 import { useEffect, useState } from "react";
-import { api, type RuntimeInfo, type ThemeMode, type UserProfile } from "../lib/transport";
 import { Check, ChevronRight, LogOut, ShieldCheck } from "lucide-react";
-import { Card, ErrorBanner, Modal, SectionTitle } from "../components/UI";
+import {
+  api,
+  getErrorMessage,
+  isAbortError,
+  isSessionExpiredError,
+  type RuntimeInfo,
+  type ThemeMode,
+  type UserProfile,
+} from "../lib/transport";
+import { Card, ErrorBanner, SectionTitle, Skeleton } from "../components/UI";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/button";
-import { DialogTitle } from "../components/ui/dialog";
+import { IconDownload } from "../components/Icons";
 import { appearances, services, type RouteKey } from "../lib/navigation";
 import { cn } from "../lib/utils";
+
+export interface ProfilePageProps {
+  theme: ThemeMode;
+  onThemeChange: (t: ThemeMode) => void;
+  onNavigate: (r: RouteKey) => void;
+  onLogout: () => void;
+  onSessionExpired?: () => void;
+  runtimeMode?: string;
+  onOpenDownload?: () => void;
+}
 
 export function ProfilePage({
   theme,
   onThemeChange,
   onNavigate,
   onLogout,
-}: {
-  theme: ThemeMode;
-  onThemeChange: (t: ThemeMode) => void;
-  onNavigate: (r: RouteKey) => void;
-  onLogout: () => void;
-}) {
+  onSessionExpired,
+  runtimeMode,
+  onOpenDownload,
+}: ProfilePageProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
-
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [error, setError] = useState<string>();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     setLoading(true);
+    setProfileError(null);
+
     void api
-      .getProfile()
+      .getProfile({ signal: controller.signal })
       .then((record) => {
         if (active) setProfile(record);
       })
-      .catch(() => {
-        if (active) setProfile(null);
+      .catch((cause) => {
+        if (!active || isAbortError(cause)) return;
+        if (isSessionExpiredError(cause)) {
+          onSessionExpired?.();
+          return;
+        }
+        setProfile(null);
+        setProfileError(getErrorMessage(cause, "暂时无法读取个人档案"));
       })
       .finally(() => {
         if (active) setLoading(false);
       });
-    void api
-      .getRuntimeInfo()
-      .then((info) => {
-        if (active) setRuntime(info);
-      })
-      .catch(() => {});
+
+    if (!runtimeMode) {
+      void api
+        .getRuntimeInfo({ signal: controller.signal })
+        .then((info) => {
+          if (active) setRuntime(info);
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [attempt]);
+  }, [attempt, onSessionExpired, runtimeMode]);
 
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
-    setError(undefined);
+    setLogoutError(null);
     try {
       await api.logoutByyt();
       onLogout();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "退出失败，请重试");
+      setLogoutError(getErrorMessage(cause, "退出失败，请重试"));
       setLoggingOut(false);
     }
   }
 
-  const direct = runtime ? runtime.mode === "client-direct" : api.isDirectClient();
+  const effectiveMode =
+    runtimeMode ?? runtime?.mode ?? (api.isDirectClient() ? "client-direct" : "web-server");
+  const direct = effectiveMode === "client-direct";
+
   return (
     <div className="space-y-5">
       <h1>我的</h1>
@@ -73,9 +107,19 @@ export function ProfilePage({
         <div className="grid min-w-0 gap-5">
           <Card className="flex items-center gap-4">
             {loading ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                正在读取个人档案…
-              </p>
+              <div
+                role="status"
+                aria-busy="true"
+                className="flex w-full items-center gap-4"
+              >
+                <span className="sr-only">正在读取个人档案…</span>
+                <Skeleton className="size-14 shrink-0 rounded-full sm:size-16" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="h-4 w-44" />
+                  <Skeleton className="h-3.5 w-56 max-w-full" />
+                </div>
+              </div>
             ) : profile ? (
               <>
                 <div className="grid size-14 shrink-0 place-items-center rounded-full bg-secondary text-lg font-semibold text-secondary-foreground sm:size-16">
@@ -84,20 +128,34 @@ export function ProfilePage({
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold">{profile.name || "已登录学生"}</h2>
                   <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                    {[profile.studentId, profile.grade && profile.grade + " 级"].filter(Boolean).join(" · ")}
+                    {[profile.studentId, profile.grade && `${profile.grade} 级`]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {[profile.college, profile.major, profile.className].filter(Boolean).join(" · ")}
+                    {[profile.college, profile.major, profile.className]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
               </>
             ) : (
-              <ErrorBanner message="暂时无法读取个人档案" onRetry={() => setAttempt((n) => n + 1)} />
+              <div className="w-full">
+                <ErrorBanner
+                  message={profileError || "暂时无法读取个人档案"}
+                  onRetry={() => setAttempt((n) => n + 1)}
+                />
+              </div>
             )}
           </Card>
+
           <Card>
             <SectionTitle title="外观设置" />
-            <div role="group" aria-label="选择外观主题" className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div
+              role="group"
+              aria-label="选择外观主题"
+              className="grid grid-cols-3 gap-2 sm:gap-3"
+            >
               {appearances.map(({ key, label, icon: Icon }) => (
                 <button
                   key={key}
@@ -110,7 +168,11 @@ export function ProfilePage({
                     aria-hidden="true"
                     className={cn(
                       "theme-sample",
-                      key === "system" ? "sample-system" : key === "light" ? "sample-light" : "sample-dark"
+                      key === "system"
+                        ? "sample-system"
+                        : key === "light"
+                          ? "sample-light"
+                          : "sample-dark"
                     )}
                   />
                   <span className="flex w-full items-center justify-center gap-1.5">
@@ -122,6 +184,7 @@ export function ProfilePage({
               ))}
             </div>
           </Card>
+
           <Card>
             <SectionTitle title="连接与数据保护" />
             <div className="flex items-start gap-3">
@@ -135,12 +198,22 @@ export function ProfilePage({
                 </p>
               </div>
             </div>
-            <div className="mt-5 border-t pt-4">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t pt-4">
+              {!direct && onOpenDownload && (
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  onClick={onOpenDownload}
+                >
+                  <IconDownload size={16} />
+                  下载多端客户端
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full text-[var(--danger-text)] sm:w-auto"
                 onClick={() => {
-                  setError(undefined);
+                  setLogoutError(null);
                   setConfirmLogout(true);
                 }}
               >
@@ -150,6 +223,7 @@ export function ProfilePage({
             </div>
           </Card>
         </div>
+
         <Card>
           <SectionTitle title="教务服务" />
           <div className="divide-y">
@@ -168,22 +242,21 @@ export function ProfilePage({
           </div>
         </Card>
       </div>
+
       {confirmLogout && (
-        <Modal busy={loggingOut} onClose={() => setConfirmLogout(false)} className="space-y-4">
-          <DialogTitle className="text-lg font-semibold">退出教务登录？</DialogTitle>
-          <p className="text-sm text-[var(--text-secondary)]">
-            将清除当前账号的教务会话和离线缓存。再次查看课表时需要重新登录。
-          </p>
-          {error && <ErrorBanner message={error} />}
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="outline" disabled={loggingOut} onClick={() => setConfirmLogout(false)}>
-              取消
-            </Button>
-            <Button variant="destructive" disabled={loggingOut} onClick={handleLogout}>
-              {loggingOut ? "正在退出…" : "确认退出"}
-            </Button>
-          </div>
-        </Modal>
+        <ConfirmDialog
+          title="退出教务登录？"
+          description="将清除当前账号的教务会话和离线缓存。再次查看课表时需要重新登录。"
+          variant="destructive"
+          confirmLabel="确认退出"
+          busyLabel="正在退出…"
+          busy={loggingOut}
+          error={logoutError}
+          onCancel={() => {
+            if (!loggingOut) setConfirmLogout(false);
+          }}
+          onConfirm={() => void handleLogout()}
+        />
       )}
     </div>
   );
