@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { ShieldCheck, Wifi } from "lucide-react";
-import { api } from "../lib/transport";
+import { ActionIcon, Menu, Paper, SegmentedControl } from "@mantine/core";
+import { Check, ShieldCheck, Wifi } from "lucide-react";
+import { api, type ThemeMode } from "../lib/transport";
+import { appearances } from "../lib/navigation";
+import { cn } from "../lib/utils";
 import { ErrorBanner } from "../components/UI";
 import { Button } from "../components/ui/button";
 import { QRLoginPanel } from "./login/QRLoginPanel";
@@ -12,18 +15,25 @@ import { useCookieLogin } from "./login/useCookieLogin";
 
 type LoginTab = "qr" | "sms" | "cookie";
 
-const LOGIN_TABS = [
-  ["qr", "微信扫码"],
-  ["sms", "短信登录"],
-  ["cookie", "导入凭证"],
-] as const satisfies readonly (readonly [LoginTab, string])[];
+const LOGIN_TABS: { value: LoginTab; label: string }[] = [
+  { value: "qr", label: "微信扫码" },
+  { value: "sms", label: "短信登录" },
+  { value: "cookie", label: "导入凭证" },
+];
 
 interface LoginPageProps {
   onSuccess: () => void;
   onOpenWifi?: () => void;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 }
 
-export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
+export function LoginPage({
+  onSuccess,
+  onOpenWifi,
+  theme = "system",
+  onThemeChange,
+}: LoginPageProps) {
   const [tab, setTab] = useState<LoginTab>("qr");
   const qr = useQRLogin(tab === "qr", onSuccess);
   const sms = useSMSLogin(tab === "sms", onSuccess);
@@ -32,53 +42,101 @@ export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
   // A slow response belongs to the sign-in method that started it.
   const error = { qr: qr.error, sms: sms.error, cookie: cookie.error }[tab];
   const directClient = api.isDirectClient();
+  const currentAppearance = appearances.find((a) => a.key === theme) ?? appearances[0];
+  const AppearanceIcon = currentAppearance.icon;
 
   return (
-    <main className="login-page safe-top safe-bottom relative isolate flex min-h-dvh bg-background">
-      <img
-        src="/campus-autumn.webp"
-        alt=""
-        decoding="async"
-        fetchPriority="high"
-        className="login-campus absolute inset-0 -z-10 w-full object-cover"
-      />
-      <section className="login-panel w-full max-w-[27rem] rounded-3xl border bg-card p-5 sm:p-8">
-        <header className="flex items-center gap-3">
+    <main className="apple-login-bg safe-top safe-bottom relative flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:px-6">
+      {onThemeChange && (
+        <div className="fixed top-4 right-4 z-20 sm:top-6 sm:right-6">
+          <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
+            <Menu.Target>
+              <ActionIcon
+                variant="default"
+                size={36}
+                radius={999}
+                aria-label={`切换外观，当前${currentAppearance.label}`}
+                className="border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 text-[var(--text-secondary)] backdrop-blur-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <AppearanceIcon size={16} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown className="p-1.5">
+              {appearances.map(({ key, label, icon: Icon }) => {
+                const active = theme === key;
+                return (
+                  <Menu.Item
+                    key={key}
+                    onClick={() => onThemeChange(key)}
+                    leftSection={<Icon size={15} />}
+                    rightSection={
+                      active ? <Check size={14} className="text-[var(--brand-ink)]" /> : null
+                    }
+                    className={cn(
+                      "rounded-lg text-[13px] font-medium",
+                      active
+                        ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
+                        : "text-[var(--text-primary)]"
+                    )}
+                  >
+                    {label}
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Dropdown>
+          </Menu>
+        </div>
+      )}
+
+      <Paper
+        component="section"
+        data-apple-card="true"
+        radius={24}
+        className="w-full max-w-[420px] p-6 sm:p-8"
+      >
+        <header className="flex flex-col items-center text-center">
           <img
             src="/icon-192.png"
             alt=""
-            width={48}
-            height={48}
-            className="size-12 rounded-xl shadow-sm"
+            width={56}
+            height={56}
+            className="size-14 rounded-2xl shadow-[0_6px_18px_rgba(0,0,0,0.09)] ring-1 ring-black/6 dark:ring-white/12"
           />
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">北科教务</h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">北京科技大学教务与校园网助手</p>
-          </div>
+          <h1 className="mt-4 text-[24px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
+            北科教务
+          </h1>
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            北京科技大学教务与校园网助手
+          </p>
         </header>
-        <div role="group" aria-label="选择登录方式" className="line-tabs mt-6 grid grid-cols-3">
-          {LOGIN_TABS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-current={tab === key ? "true" : undefined}
-              onClick={() => {
-                if (key === tab) return;
-                if (key !== "qr") qr.cancel();
-                setTab(key);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+
+        <div className="mt-6">
+          <SegmentedControl
+            fullWidth
+            size="sm"
+            radius={999}
+            aria-label="选择登录方式"
+            value={tab}
+            onChange={(next) => {
+              const nextTab = next as LoginTab;
+              if (nextTab === tab) return;
+              if (nextTab !== "qr") qr.cancel();
+              setTab(nextTab);
+            }}
+            data={LOGIN_TABS}
+            styles={{
+              label: { paddingBlock: "6px", fontSize: "13px" },
+            }}
+          />
         </div>
+
         {error && (
           <div className="mt-4">
             <ErrorBanner message={error} />
           </div>
         )}
 
-        <div className="mt-5 min-h-[300px]">
+        <div className="mt-6 min-h-[290px]">
           {tab === "qr" && (
             <QRLoginPanel
               qr={qr.qr}
@@ -92,9 +150,9 @@ export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
           {tab === "cookie" && <CookieLoginForm cookie={cookie} />}
         </div>
 
-        <footer className="mt-4 space-y-2.5 border-t pt-4">
-          <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck size={16} className="shrink-0 text-[var(--ok-text)]" />
+        <footer className="mt-5 space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+            <ShieldCheck size={15} className="shrink-0 text-[var(--ok-text)]" />
             <span>
               {directClient
                 ? "由本机直连学校，登录凭据加密保存在此设备"
@@ -115,7 +173,7 @@ export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
             </div>
           )}
         </footer>
-      </section>
+      </Paper>
     </main>
   );
 }

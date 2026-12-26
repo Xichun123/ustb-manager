@@ -79,22 +79,24 @@ test.describe("Web Course Selection Center & Write Redlines", () => {
     await screen.getByRole("button", "冲突预检").first().click();
     await expect(screen.getByText(/预检结果（-9）/)).toBeVisible({ timeout: 8_000 });
 
-    // Free-time filter on desktop
+    // Free-time filter inside Mantine Popover on desktop
+    await screen.getByRole("button", /^筛选/).click();
     await screen.getByRole("combobox", "空闲星期").selectOption("周一");
     await screen.getByRole("combobox", "起始节次").selectOption("第 1 节");
     await screen.getByRole("combobox", "结束节次").selectOption("第 2 节");
     await expect(screen.getByText("周一算法研讨")).toBeVisible();
     await screen.getByRole("button", "清除时间").click();
+    await screen.getByRole("button", "完成").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
 
-    // Compact 340px mobile filters share state with desktop and remain clearable when collapsed
+    // Compact 340px mobile filters share state with desktop via bottom Drawer and remain clearable when closed
     await browser.setViewport({ width: 340, height: 740 });
-    await screen.getByRole("button", "筛选").click();
+    await screen.getByRole("button", /^筛选/).click();
     await screen.getByRole("combobox", "空闲星期").selectOption("周一");
     await screen.getByRole("combobox", "起始节次").selectOption("第 1 节");
     await screen.getByRole("combobox", "结束节次").selectOption("第 2 节");
+    await screen.getByRole("button", "完成").click();
     await expect(screen.getByText("周一算法研讨")).toBeVisible();
-    await screen.getByRole("button", /^筛选/).click();
     await screen.getByRole("button", "清除筛选").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
   });
@@ -198,7 +200,7 @@ test.describe("Web Course Selection Center & Write Redlines", () => {
       return route.fulfill({ json: { success: true, message: "退课成功" } });
     });
 
-    await screen.getByRole("button", "选课中心").click();
+    await screen.getByRole("radio", "选课").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });
     // Ensure browse method is bx-b-b ("专业必修课") while dropping a course from xx-b-b ("人工智能导论")
     await expect(screen.getByRole("button", "专业必修课")).toHaveAttribute("aria-pressed", "true");

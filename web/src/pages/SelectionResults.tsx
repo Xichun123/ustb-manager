@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Paper } from "@mantine/core";
 import { Button } from "../components/ui/button";
 import { Badge, EmptyState } from "../components/UI";
 import {
@@ -77,13 +78,13 @@ export function SelectionResults({
   return (
     <>
       {(paged || filteredOutCount > 0) && (
-        <p className="text-xs text-[var(--text-muted)] tabular-nums">
+        <p className="px-1 text-xs text-[var(--text-muted)] tabular-nums">
           {paged ? `共 ${courses.total} 条，以下按本页课程分组` : "以下按本页课程分组"}
           {filteredOutCount > 0 && ` · 已隐藏 ${filteredOutCount} 门已满课程`}
         </p>
       )}
       {!groups.pending.length && !searching && (
-        <p className="text-sm text-[var(--text-secondary)]">
+        <p className="px-1 text-sm text-[var(--text-secondary)]">
           {paged ? "本页" : "当前筛选条件下"}没有待选课程，可展开下方分组查看。
         </p>
       )}
@@ -92,7 +93,13 @@ export function SelectionResults({
         if (!rows.length) return null;
         const open = expanded[kind];
         return (
-          <section key={kind} className="overflow-hidden rounded-2xl border bg-card shadow-card">
+          <Paper
+            component="section"
+            key={kind}
+            data-apple-card="true"
+            radius={20}
+            className="overflow-hidden"
+          >
             <h2>
               <button
                 type="button"
@@ -103,7 +110,7 @@ export function SelectionResults({
                     history.load();
                   }
                 }}
-                className="flex min-h-12 w-full items-center gap-2.5 bg-[var(--bg-subtle)]/50 px-4 py-2.5 text-left text-sm font-semibold text-[var(--text-primary)] transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)] sm:px-5"
+                className="flex min-h-13 w-full items-center gap-2.5 px-5 py-3 text-left text-sm font-semibold text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)]/60 sm:px-6"
               >
                 <span>{LABELS[kind]}</span>
                 <Badge
@@ -117,7 +124,7 @@ export function SelectionResults({
               </button>
             </h2>
             {open && (
-              <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-4 sm:px-5">
+              <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-5 sm:px-6">
                 {rows.map((c, index) => (
                   <CourseRow
                     key={
@@ -137,7 +144,7 @@ export function SelectionResults({
                 ))}
               </ul>
             )}
-          </section>
+          </Paper>
         );
       })}
     </>

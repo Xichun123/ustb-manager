@@ -12,8 +12,8 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     expect(wins.length).toBeGreaterThanOrEqual(1);
 
     // Wait for WKWebView React login UI to finish rendering (no blank-frame false pass)
-    await expect(screen.getByRole("button", "导入凭证")).toBeVisible({ timeout: 12_000 });
-    await screen.getByRole("button", "导入凭证").tap();
+    await expect(screen.getByRole("radio", "导入凭证")).toBeVisible({ timeout: 12_000 });
+    await screen.getByRole("radio", "导入凭证").tap();
 
     const box = screen.getByRole("textbox").first();
     await expect(box).toBeVisible({ timeout: 5_000 });
@@ -28,7 +28,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText(/学业概览|最新教务通知|已获学分|已通过课程/)).toHaveCount(0);
     await app.screenshot("mac-today");
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
-    await screen.getByRole("button", "成绩").tap();
+    await screen.getByRole("radio", "学业").tap();
     await expect(screen.getByText("通过 / 未通过")).toBeVisible();
     await expect(screen.getByText("118.5")).toBeVisible();
     await expect(screen.getByText("52 / 0 门")).toBeVisible();
@@ -40,6 +40,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText("平时成绩（30%）")).toBeVisible();
     await expect(screen.getByText("单科排名 8 / 142").first()).toBeVisible();
     await screen.getByRole("button", "关闭").tap();
+    await screen.getByRole("radio", "日程").tap();
     await expect(screen.getByRole("button", "课表")).toBeVisible();
     await screen.getByRole("button", "课表").tap();
     await screen.getByRole("radio", "推荐课表").tap();
@@ -68,6 +69,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await lateCourse.tap();
     await expect(screen.getByText("21:10–21:55")).toBeVisible();
     await screen.getByRole("button", "关闭").tap();
+    await screen.getByRole("radio", "学业").tap();
     await screen.getByRole("button", "培养方案").tap();
     await screen.getByRole("button", "专业教育课程明细").tap();
     await expect(screen.getByText("算法分析")).toBeVisible();
@@ -75,11 +77,13 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "查看实践教学的学分归属").tap();
     await expect(screen.getByText("计划外")).toBeVisible();
     await screen.getByRole("button", "关闭").tap();
-    await screen.getByRole("button", "选课中心").tap();
+    await screen.getByRole("radio", "选课").tap();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
     await expect(screen.getByRole("button", "查看购物车")).toHaveCount(0);
     await expect(screen.getByRole("button", /全部日志/)).toBeVisible();
+    await screen.getByRole("button", /^筛选/).tap();
     await expect(screen.getByRole("combobox", "空闲星期")).toBeVisible();
+    await screen.getByRole("button", "完成").tap();
     await expect(screen.getByText("未通过")).toBeVisible();
     await screen.getByRole("button", /待选课程/).tap();
     await screen.getByRole("button", /本次已选/).tap();
@@ -89,7 +93,7 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText("课程代码 CS201")).toBeVisible();
     await screen.getByRole("button", "展开选课操作").tap();
     await expect(screen.getByRole("button", "再次选课")).toBeVisible();
-    await screen.getByRole("button", "校园网").tap();
+    await screen.getByRole("radio", "校园").tap();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
     await expect(screen.getByRole("checkbox", /记住密码/)).toBeVisible();

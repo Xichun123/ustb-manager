@@ -37,6 +37,8 @@ export default defineConfig({
             return "react";
           }
           if (
+            id.includes("node_modules/@mantine/") ||
+            id.includes("node_modules/@floating-ui/") ||
             id.includes("node_modules/@radix-ui/") ||
             id.includes("node_modules/lucide-react/") ||
             id.includes("node_modules/class-variance-authority/") ||

@@ -37,7 +37,7 @@ function CourseItemRow({
   const isUnearned = course.earned === false;
 
   return (
-    <li className="py-3 text-sm">
+    <li className="py-3.5 text-sm">
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 break-words font-semibold text-[var(--text-primary)]">
           {course.name}
@@ -95,9 +95,9 @@ function CourseSection({
   const credits = sumCredits(courses);
   return (
     <section className="py-2 first:pt-2">
-      <div className="mb-1 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)]/70 bg-[var(--bg-subtle)]/85 px-3 py-1.5 text-xs font-medium">
+      <div className="mb-1 flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)]/80 px-3.5 py-2 text-xs font-medium">
         <span className="flex items-center gap-2 text-[var(--text-secondary)]">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+          <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
           <span>{title}</span>
         </span>
         <span className="shrink-0 text-[var(--text-muted)] tabular-nums">
@@ -203,7 +203,7 @@ export function ProgressCourses({
 
   return (
     <DetailPanel label={`${group.name}课程明细`} onClose={onClose}>
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 className="break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
             {group.name}
@@ -216,11 +216,11 @@ export function ProgressCourses({
       </div>
 
       {data && hasEarnedInfo && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 px-5 py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-5 py-2.5 sm:px-6">
           <div
             role="group"
             aria-label="按学分获得状态筛选"
-            className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs font-medium tabular-nums"
+            className="apple-pills text-xs tabular-nums"
           >
             {(
               [
@@ -228,31 +228,23 @@ export function ProgressCourses({
                 { id: "unearned", label: `未获得 (${unearnedItems.length})` },
                 { id: "earned", label: `已获得 (${earnedItems.length})` },
               ] as const
-            ).map((opt) => {
-              const active = filter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleFilterChange(opt.id)}
-                  className={`min-h-8 rounded-lg px-3 whitespace-nowrap transition-colors duration-150 ${
-                    active
-                      ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={filter === opt.id}
+                onClick={() => handleFilterChange(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
       )}
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2 pb-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2 pb-4 sm:px-6"
         tabIndex={0}
         role="region"
         aria-label="课程列表"
@@ -281,7 +273,7 @@ export function ProgressCourses({
           unearnedItems.length > 0 ? (
             <CourseSection
               title="未获得学分"
-              dotClass="bg-amber-500 dark:bg-amber-400"
+              dotClass="bg-[#ff9500]"
               courses={unearnedItems}
               groupKind={group.kind}
             />
@@ -298,7 +290,7 @@ export function ProgressCourses({
           earnedItems.length > 0 ? (
             <CourseSection
               title="已获得学分"
-              dotClass="bg-emerald-600 dark:bg-emerald-400"
+              dotClass="bg-[#30d158]"
               courses={earnedItems}
               groupKind={group.kind}
             />
@@ -312,7 +304,7 @@ export function ProgressCourses({
             {unearnedItems.length > 0 && (
               <CourseSection
                 title="未获得学分"
-                dotClass="bg-amber-500 dark:bg-amber-400"
+                dotClass="bg-[#ff9500]"
                 courses={unearnedItems}
                 groupKind={group.kind}
               />
@@ -320,7 +312,7 @@ export function ProgressCourses({
             {earnedItems.length > 0 && (
               <CourseSection
                 title="已获得学分"
-                dotClass="bg-emerald-600 dark:bg-emerald-400"
+                dotClass="bg-[#30d158]"
                 courses={earnedItems}
                 groupKind={group.kind}
               />
@@ -338,7 +330,7 @@ export function ProgressCourses({
       </div>
 
       {group.kind === "module" && (page > 1 || (data && data.total > data.pageSize)) && (
-        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-5 py-2.5">
+        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-5 py-3 sm:px-6">
           <PaginationBar
             page={page}
             totalPages={totalPages}

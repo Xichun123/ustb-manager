@@ -94,10 +94,11 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
     await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("MacBook Pro")).toBeVisible();
     await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
-    await expect(screen.getByRole("cell", "微信充值")).toBeVisible();
     await expect(screen.getByRole("button", "忘记密码")).toBeVisible();
 
-    // 2. Monthly bill year switcher covers recent 3 years and refreshes bill rows
+    // 2. Switch to "账单与充值" tab: verify payment history & 3-year bill switcher
+    await screen.getByRole("tab", "账单与充值").click();
+    await expect(screen.getByRole("cell", "微信充值")).toBeVisible();
     const thisYear = new Date().getFullYear();
     const prevYear = thisYear - 1;
     const yearSelect = screen.getByRole("combobox", "选择账单年份");
@@ -113,7 +114,8 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
     await yearSelect.selectOption(`${thisYear} 年`);
     await expect(screen.getByRole("cell", `${thisYear}-11`)).toBeVisible({ timeout: 8_000 });
 
-    // 3. MAC unbind requires confirmation dialog and strictly never auto-retries on write failure
+    // 3. Switch back to "设备管理" tab: MAC unbind requires confirmation dialog and never auto-retries
+    await screen.getByRole("tab", "设备管理").click();
     const unbindPayloads: Array<{ mac?: string }> = [];
     await browser.route(/\/api\/wifi\/unbind$/, (route) => {
       const payload = route.request.postData

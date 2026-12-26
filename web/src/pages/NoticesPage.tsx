@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { TextInput } from "@mantine/core";
 import {
   api,
   getErrorMessage,
@@ -13,6 +14,7 @@ import { OfflineBanner } from "../components/OfflineBanner";
 import { PaginationBar } from "../components/PaginationBar";
 import { NoticeDetails, formatShortNoticeTime } from "./NoticeDetails";
 import { IconChevronRight, IconExternal, IconSearch } from "../components/Icons";
+import { cn } from "../lib/utils";
 
 export function NoticesPage({
   onBack,
@@ -57,7 +59,8 @@ export function NoticesPage({
     };
   }, [pageNum, attempt, onSessionExpired]);
 
-  const totalPages = data && data.pageSize > 0 ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const totalPages =
+    data && data.pageSize > 0 ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const filteredItems = useMemo(() => {
     const items = data?.items ?? [];
     const q = query.trim().toLowerCase();
@@ -68,27 +71,25 @@ export function NoticesPage({
   }, [data, query]);
 
   return (
-    <div className="space-y-4 lg:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <SubHeader
         title="通知公告"
         subtitle={data ? `共 ${data.total} 条教务通知` : "教务处与院系最新公告"}
         onBack={onBack}
         right={
-          <div className="relative w-full sm:w-64">
-            <IconSearch
-              size={15}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
-            />
-            <input
+          <div className="w-full sm:w-64">
+            <TextInput
               type="search"
               aria-label="筛选本页通知"
+              size="sm"
+              radius="lg"
+              leftSection={<IconSearch size={15} className="text-[var(--text-muted)]" />}
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
+                setQuery(e.currentTarget.value);
                 setActive(null);
               }}
               placeholder="筛选本页标题或部门"
-              className="ui-input w-full pr-3 pl-9"
             />
           </div>
         }
@@ -105,54 +106,73 @@ export function NoticesPage({
       )}
 
       <div className={active ? "notice-workspace" : ""}>
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-4">
           {!error && (
             <Card className="overflow-hidden p-0!">
               {loading ? (
                 <SkeletonList rows={6} label="正在加载通知…" />
               ) : filteredItems.length === 0 ? (
-                <div className="p-5">
+                <div className="p-6">
                   <EmptyState title={query.trim() ? "本页无匹配通知" : "暂无教务通知"} />
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--border-subtle)]">
-                  {filteredItems.map((n, index) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => setActive(n)}
-                      aria-expanded={active?.id === n.id}
-                      className={`group flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]/65 aria-expanded:bg-[var(--brand-soft)] sm:px-5 ${
-                        index >= 12 ? "list-row-deferred" : ""
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
-                          {n.title}
+                  {filteredItems.map((n, index) => {
+                    const selected = active?.id === n.id;
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => setActive(n)}
+                        aria-expanded={selected}
+                        className={cn(
+                          "group flex w-full items-start justify-between gap-3 px-5 py-4 text-left transition-colors duration-150 sm:px-6",
+                          selected
+                            ? "bg-[var(--brand-soft)]"
+                            : "hover:bg-[var(--bg-subtle)]/75",
+                          index >= 12 && "list-row-deferred"
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={cn(
+                              "line-clamp-2 text-[15px] font-semibold leading-snug",
+                              selected
+                                ? "text-[var(--brand-ink)]"
+                                : "text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]"
+                            )}
+                          >
+                            {n.title}
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
+                            {n.isPinned && <Badge tone="gold">置顶</Badge>}
+                            {n.hasAttachment && <Badge>附件</Badge>}
+                            <span>{n.sender}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatShortNoticeTime(n.sentAt)}</span>
+                            {n.externalUrl && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-0.5 text-[var(--text-muted)]">
+                                  <IconExternal size={11} />
+                                  <span>原文链接</span>
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
-                          {n.isPinned && <Badge tone="gold">置顶</Badge>}
-                          {n.hasAttachment && <Badge>附件</Badge>}
-                          <span>{n.sender}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatShortNoticeTime(n.sentAt)}</span>
-                          {n.externalUrl && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-0.5 text-[var(--text-muted)]">
-                                <IconExternal size={11} />
-                                <span>原文链接</span>
-                              </span>
-                            </>
+                        <IconChevronRight
+                          size={16}
+                          className={cn(
+                            "mt-1 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5",
+                            selected
+                              ? "text-[var(--brand-ink)]"
+                              : "text-[var(--text-muted)] group-hover:text-[var(--brand-ink)]"
                           )}
-                        </div>
-                      </div>
-                      <IconChevronRight
-                        size={16}
-                        className="mt-1 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
-                      />
-                    </button>
-                  ))}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </Card>

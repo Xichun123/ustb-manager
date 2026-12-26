@@ -1,4 +1,5 @@
 import type { CompositionEventHandler } from "react";
+import { Checkbox, Divider, Drawer, NativeSelect, Popover, TextInput } from "@mantine/core";
 import type { SelectionContext } from "../../lib/transport";
 import {
   ANY_FREE_TIME,
@@ -6,7 +7,7 @@ import {
   type SelectionSortMode,
 } from "../../lib/selection";
 import { WEEKDAYS } from "../../lib/schedule";
-import { Card } from "../../components/UI";
+import { Badge, Card, useMedia } from "../../components/UI";
 import { Button } from "../../components/ui/button";
 import { IconFilter, IconSearch } from "../../components/Icons";
 
@@ -30,8 +31,8 @@ export interface SelectionFiltersProps {
   onOnlyAvailableChange: (value: boolean) => void;
   sort: SelectionSortMode;
   onSortChange: (value: SelectionSortMode) => void;
-  mobileFiltersOpen: boolean;
-  onToggleMobileFilters: () => void;
+  filtersOpen: boolean;
+  onFiltersOpenChange: (open: boolean) => void;
   activeFilterCount: number;
   onClearFilters: () => void;
 }
@@ -53,221 +54,300 @@ export function SelectionFilters({
   onOnlyAvailableChange,
   sort,
   onSortChange,
-  mobileFiltersOpen,
-  onToggleMobileFilters,
+  filtersOpen,
+  onFiltersOpenChange,
   activeFilterCount,
   onClearFilters,
 }: SelectionFiltersProps) {
+  const isMobile = useMedia("(max-width: 47.999rem)");
   const periods = ctx?.periodNumbers ?? [];
   const totalConditionCount =
-    activeFilterCount +
-    (keyword.trim() ? 1 : 0) +
-    (onlyAvailable ? 1 : 0) +
-    (sort !== "default" ? 1 : 0);
+    activeFilterCount + (keyword.trim() ? 1 : 0) + (onlyAvailable ? 1 : 0);
 
-  return (
-    <Card className="p-3 sm:p-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
-        <div className="col-span-full flex min-w-0 items-center gap-2 lg:col-span-1">
-          <div className="relative min-w-0 flex-1">
-            <IconSearch
-              size={16}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground max-[360px]:left-2.5"
-            />
-            <input
-              name="selectionKeyword"
-              aria-label="搜索课程"
-              type="search"
-              value={keyword}
-              onChange={(event) => onKeywordChange(event.target.value)}
-              {...compositionProps}
-              placeholder="课程名 / 代码 / 教师"
-              className="ui-input w-full pr-3 pl-9 max-[360px]:pr-2 max-[360px]:pl-8 max-[360px]:placeholder:text-xs"
-            />
-          </div>
-          <Button
-            variant={
-              mobileFiltersOpen || activeFilterCount || onlyAvailable || sort !== "default"
-                ? "secondary"
-                : "outline"
-            }
-            size="sm"
-            aria-expanded={mobileFiltersOpen}
-            onClick={onToggleMobileFilters}
-            className="min-h-11 sm:hidden"
-          >
-            <IconFilter size={15} />
-            筛选
-          </Button>
-        </div>
-
-        <div className={mobileFiltersOpen ? "contents" : "hidden sm:contents"}>
-          {[
-            {
-              name: "selectionCollege",
-              label: "学院",
-              value: college,
-              set: onCollegeChange,
-              options: ctx?.colleges,
-            },
-            {
-              name: "selectionCategory",
-              label: "课程类别",
-              value: category,
-              set: onCategoryChange,
-              options: ctx?.categories,
-            },
-            {
-              name: "selectionCampus",
-              label: "校区",
-              value: campus,
-              set: onCampusChange,
-              options: ctx?.campuses,
-            },
-          ].map((filter) => (
-            <select
-              key={filter.name}
-              name={filter.name}
-              aria-label={`筛选${filter.label}`}
-              value={filter.value}
-              onChange={(event) => filter.set(event.target.value)}
-              className="ui-select min-w-0 first:col-span-full max-[360px]:col-span-full sm:first:col-span-1"
-            >
-              <option value="">全部{filter.label}</option>
-              {filter.options?.map((option) => (
-                <option key={option.code} value={option.code}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          ))}
-        </div>
+  const filterFormBody = (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <NativeSelect
+          name="selectionCollege"
+          label="开课学院"
+          aria-label="筛选学院"
+          size="sm"
+          radius="lg"
+          value={college}
+          onChange={(e) => onCollegeChange(e.currentTarget.value)}
+          data={[
+            { value: "", label: "全部学院" },
+            ...(ctx?.colleges ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
+          ]}
+          styles={{
+            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+          }}
+        />
+        <NativeSelect
+          name="selectionCategory"
+          label="课程类别"
+          aria-label="筛选课程类别"
+          size="sm"
+          radius="lg"
+          value={category}
+          onChange={(e) => onCategoryChange(e.currentTarget.value)}
+          data={[
+            { value: "", label: "全部课程类别" },
+            ...(ctx?.categories ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
+          ]}
+          styles={{
+            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+          }}
+        />
+        <NativeSelect
+          name="selectionCampus"
+          label="校区"
+          aria-label="筛选校区"
+          size="sm"
+          radius="lg"
+          value={campus}
+          onChange={(e) => onCampusChange(e.currentTarget.value)}
+          data={[
+            { value: "", label: "全部校区" },
+            ...(ctx?.campuses ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
+          ]}
+          styles={{
+            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+          }}
+        />
+        <NativeSelect
+          name="selectionSort"
+          label="本页排序"
+          aria-label="本页排序方式"
+          size="sm"
+          radius="lg"
+          value={sort}
+          onChange={(e) => onSortChange(e.currentTarget.value as SelectionSortMode)}
+          data={[
+            { value: "default", label: "默认排序" },
+            { value: "remaining", label: "余量优先" },
+            { value: "credits", label: "学分由高到低" },
+          ]}
+          styles={{
+            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+          }}
+        />
       </div>
 
-      <div
-        className={`mt-2.5 flex flex-col gap-2.5 border-t border-[var(--border-subtle)] pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${
-          mobileFiltersOpen ? "flex" : "hidden sm:flex"
-        }`}
-      >
-        {periods.length > 0 && (
-          <fieldset className="min-w-0">
-            <legend className="sr-only">按空闲时间筛选</legend>
-            <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
-              <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-                空闲时段
-              </span>
-              <label className="col-span-2 min-w-0">
-                <span className="sr-only">空闲星期</span>
-                <select
-                  name="freeWeekday"
-                  aria-label="空闲星期"
-                  className="ui-select w-full sm:w-28"
-                  value={time.freeWeekday}
-                  onChange={(e) =>
-                    onTimeChange(
-                      +e.target.value
-                        ? { ...time, freeWeekday: +e.target.value }
-                        : ANY_FREE_TIME
-                    )
-                  }
-                >
-                  <option value={0}>不限星期</option>
-                  {WEEKDAYS.map((day, i) => (
-                    <option key={day} value={i + 1}>
-                      {day}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="min-w-0">
-                <span className="sr-only">起始节次</span>
-                <select
-                  name="freeStartPeriod"
-                  aria-label="起始节次"
-                  className="ui-select w-full sm:w-28"
-                  value={time.freeStartPeriod}
-                  disabled={!time.freeWeekday}
-                  onChange={(e) => {
-                    const start = Number(e.target.value);
-                    onTimeChange({
-                      ...time,
-                      freeStartPeriod: start,
-                      freeEndPeriod:
-                        start && time.freeEndPeriod >= start ? time.freeEndPeriod : 0,
-                    });
-                  }}
-                >
-                  <option value={0}>起始节次</option>
-                  {periods.map((p) => (
-                    <option key={p} value={p}>
-                      第 {p} 节
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="min-w-0">
-                <span className="sr-only">结束节次</span>
-                <select
-                  name="freeEndPeriod"
-                  aria-label="结束节次"
-                  className="ui-select w-full sm:w-28"
-                  value={time.freeEndPeriod}
-                  disabled={!time.freeStartPeriod}
-                  onChange={(e) =>
-                    onTimeChange({ ...time, freeEndPeriod: Number(e.target.value) })
-                  }
-                >
-                  <option value={0}>结束节次</option>
-                  {periods
-                    .filter((p) => p >= time.freeStartPeriod)
-                    .map((p) => (
-                      <option key={p} value={p}>
-                        第 {p} 节
-                      </option>
-                    ))}
-                </select>
-              </label>
+      {periods.length > 0 && (
+        <>
+          <Divider color="var(--border-subtle)" />
+          <fieldset className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <legend className="text-xs font-semibold text-[var(--text-secondary)]">
+                按空闲时段筛选
+              </legend>
               {time.freeWeekday > 0 && (
                 <button
                   type="button"
                   onClick={() => onTimeChange(ANY_FREE_TIME)}
-                  className="min-h-8.5 rounded-lg px-2.5 text-xs font-medium text-[var(--brand-ink)] hover:bg-[var(--brand-soft)]"
+                  className="text-xs font-medium text-[var(--brand-ink)] hover:underline"
                 >
                   清除时间
                 </button>
               )}
             </div>
+            <div className="grid grid-cols-3 gap-2">
+              <NativeSelect
+                name="freeWeekday"
+                aria-label="空闲星期"
+                size="sm"
+                radius="lg"
+                value={String(time.freeWeekday)}
+                onChange={(e) =>
+                  onTimeChange(
+                    +e.currentTarget.value
+                      ? { ...time, freeWeekday: +e.currentTarget.value }
+                      : ANY_FREE_TIME
+                  )
+                }
+                data={[
+                  { value: "0", label: "不限星期" },
+                  ...WEEKDAYS.map((day, i) => ({ value: String(i + 1), label: day })),
+                ]}
+              />
+              <NativeSelect
+                name="freeStartPeriod"
+                aria-label="起始节次"
+                size="sm"
+                radius="lg"
+                disabled={!time.freeWeekday}
+                value={String(time.freeStartPeriod)}
+                onChange={(e) => {
+                  const start = Number(e.currentTarget.value);
+                  onTimeChange({
+                    ...time,
+                    freeStartPeriod: start,
+                    freeEndPeriod:
+                      start && time.freeEndPeriod >= start ? time.freeEndPeriod : 0,
+                  });
+                }}
+                data={[
+                  { value: "0", label: "起始节次" },
+                  ...periods.map((p) => ({ value: String(p), label: `第 ${p} 节` })),
+                ]}
+              />
+              <NativeSelect
+                name="freeEndPeriod"
+                aria-label="结束节次"
+                size="sm"
+                radius="lg"
+                disabled={!time.freeStartPeriod}
+                value={String(time.freeEndPeriod)}
+                onChange={(e) =>
+                  onTimeChange({ ...time, freeEndPeriod: Number(e.currentTarget.value) })
+                }
+                data={[
+                  { value: "0", label: "结束节次" },
+                  ...periods
+                    .filter((p) => p >= time.freeStartPeriod)
+                    .map((p) => ({ value: String(p), label: `第 ${p} 节` })),
+                ]}
+              />
+            </div>
           </fieldset>
-        )}
+        </>
+      )}
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
-          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-1 text-xs font-medium text-[var(--text-secondary)] select-none hover:text-[var(--text-primary)]">
-            <input
-              type="checkbox"
-              name="onlyAvailable"
-              checked={onlyAvailable}
-              onChange={(e) => onOnlyAvailableChange(e.target.checked)}
-              className="size-4 cursor-pointer accent-[var(--brand)]"
-            />
-            <span>仅看有余量</span>
-          </label>
-          <select
-            name="selectionSort"
-            aria-label="本页排序方式"
-            value={sort}
-            onChange={(e) => onSortChange(e.target.value as SelectionSortMode)}
-            className="ui-select min-w-0 flex-1 sm:w-32 sm:flex-none"
-          >
-            <option value="default">默认排序</option>
-            <option value="remaining">余量优先</option>
-            <option value="credits">学分由高到低</option>
-          </select>
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={totalConditionCount === 0}
+          onClick={onClearFilters}
+        >
+          重置条件
+        </Button>
+        <Button size="sm" onClick={() => onFiltersOpenChange(false)}>
+          完成
+        </Button>
+      </div>
+    </div>
+  );
+
+  const filterButton = (
+    <Button
+      variant={filtersOpen || activeFilterCount > 0 ? "secondary" : "outline"}
+      size="sm"
+      aria-expanded={filtersOpen}
+      onClick={() => onFiltersOpenChange(!filtersOpen)}
+      className="min-h-9.5 gap-1.5"
+    >
+      <IconFilter size={14} />
+      <span>筛选</span>
+      {activeFilterCount > 0 && (
+        <Badge tone="brand" className="px-1.5 py-0 text-[10px]">
+          {activeFilterCount}
+        </Badge>
+      )}
+    </Button>
+  );
+
+  return (
+    <Card className="space-y-3 p-3.5 sm:px-5 sm:py-4">
+      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div className="min-w-0 flex-1 basis-48">
+          <TextInput
+            name="selectionKeyword"
+            aria-label="搜索课程"
+            type="search"
+            size="sm"
+            radius="lg"
+            leftSection={<IconSearch size={15} className="text-[var(--text-muted)]" />}
+            value={keyword}
+            onChange={(event) => onKeywordChange(event.currentTarget.value)}
+            {...compositionProps}
+            placeholder="课程名 / 代码 / 教师"
+          />
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Checkbox
+            name="onlyAvailable"
+            size="xs"
+            radius="sm"
+            label="仅看有余量"
+            checked={onlyAvailable}
+            onChange={(e) => onOnlyAvailableChange(e.currentTarget.checked)}
+            styles={{
+              label: {
+                fontSize: "13px",
+                fontWeight: 500,
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              },
+            }}
+          />
+
+          {isMobile ? (
+            <>
+              {filterButton}
+              <Drawer
+                opened={filtersOpen}
+                onClose={() => onFiltersOpenChange(false)}
+                position="bottom"
+                size="auto"
+                withCloseButton={false}
+                overlayProps={{ backgroundOpacity: 0.36, blur: 6 }}
+                styles={{
+                  content: {
+                    borderRadius: "24px 24px 0 0",
+                    maxHeight: "88dvh",
+                  },
+                  body: { padding: "16px 20px 24px" },
+                }}
+              >
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-[var(--border-strong)]"
+                />
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">筛选课程</h2>
+                </div>
+                {filterFormBody}
+              </Drawer>
+            </>
+          ) : (
+            <Popover
+              opened={filtersOpen}
+              onChange={onFiltersOpenChange}
+              position="bottom-end"
+              width={440}
+              radius={18}
+              shadow="lg"
+              offset={8}
+            >
+              <Popover.Target>{filterButton}</Popover.Target>
+              <Popover.Dropdown className="p-4">{filterFormBody}</Popover.Dropdown>
+            </Popover>
+          )}
         </div>
       </div>
 
       {totalConditionCount > 0 && (
-        <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
-          <span>已选 {totalConditionCount} 项筛选条件</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>已选 {totalConditionCount} 项筛选条件</span>
+            {time.freeWeekday > 0 && (
+              <Badge tone="brand">
+                {WEEKDAYS[time.freeWeekday - 1]}
+                {time.freeStartPeriod > 0
+                  ? ` 第 ${time.freeStartPeriod}${time.freeEndPeriod > time.freeStartPeriod ? `–${time.freeEndPeriod}` : ""} 节`
+                  : ""}
+              </Badge>
+            )}
+            {sort !== "default" && (
+              <Badge tone="neutral">
+                {sort === "remaining" ? "余量优先" : "学分由高到低"}
+              </Badge>
+            )}
+          </div>
           <Button variant="link" size="sm" onClick={onClearFilters}>
             清除筛选
           </Button>

@@ -1,41 +1,89 @@
-// Adapted from shadcn/ui Button. See public/ui-licenses.txt.
 import type { ComponentProps } from "react";
-import { cva, type VariantProps } from "class-variance-authority";
+import { ActionIcon, Button as MantineButton } from "@mantine/core";
 import { cn } from "../../lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-[.65rem] text-sm font-medium transition-[background-color,color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground shadow-xs hover:bg-[var(--brand-hover)]",
-        destructive: "bg-rose-700 text-white hover:bg-rose-800",
-        outline: "border border-input bg-card text-foreground shadow-xs hover:bg-accent",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[var(--brand-soft-border)] dark:hover:bg-[#2b4a74]",
-        ghost: "text-muted-foreground hover:bg-accent hover:text-foreground",
-        link: "text-secondary-foreground underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "min-h-10 px-4 py-2",
-        sm: "min-h-9 gap-1.5 px-3 text-xs",
-        lg: "min-h-11 px-5 py-2.5 font-semibold",
-        icon: "size-10",
-      },
-    },
-    defaultVariants: { variant: "default", size: "default" },
+export type ButtonVariant = "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
+export type ButtonSize = "default" | "sm" | "lg" | "icon";
+
+export interface ButtonProps extends Omit<ComponentProps<"button">, "color"> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+}
+
+const MANTINE_VARIANT_MAP: Record<
+  ButtonVariant,
+  { variant: "filled" | "default" | "light" | "subtle" | "transparent"; color?: string }
+> = {
+  default: { variant: "filled", color: "appleBlue" },
+  destructive: { variant: "filled", color: "red" },
+  outline: { variant: "default" },
+  secondary: { variant: "light", color: "appleBlue" },
+  ghost: { variant: "subtle", color: "gray" },
+  link: { variant: "transparent", color: "appleBlue" },
+};
+
+export function Button({
+  className,
+  type = "button",
+  variant = "default",
+  size = "default",
+  children,
+  ...props
+}: ButtonProps) {
+  const mapped = MANTINE_VARIANT_MAP[variant];
+
+  if (size === "icon") {
+    return (
+      <ActionIcon
+        type={type}
+        variant={mapped.variant}
+        color={mapped.color}
+        size={38}
+        radius="lg"
+        className={cn(
+          variant === "outline" &&
+            "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+          variant === "ghost" &&
+            "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </ActionIcon>
+    );
   }
-);
 
-type ButtonProps = ComponentProps<"button"> & VariantProps<typeof buttonVariants>;
+  const sizeClass =
+    size === "sm"
+      ? "min-h-8.5 px-3 text-xs"
+      : size === "lg"
+        ? "min-h-11 px-5 text-sm font-semibold"
+        : "min-h-9.5 px-4 text-sm";
 
-export function Button({ className, type = "button", variant, size, ...props }: ButtonProps) {
   return (
-    <button
+    <MantineButton
       type={type}
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size }), className)}
+      variant={mapped.variant}
+      color={mapped.color}
+      size={size === "sm" ? "xs" : size === "lg" ? "md" : "sm"}
+      radius="lg"
+      className={cn(
+        "shrink-0 transition-[background-color,color,border-color,transform] duration-150",
+        sizeClass,
+        variant === "outline" &&
+          "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-[var(--bg-hover)]",
+        variant === "ghost" &&
+          "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+        variant === "link" && "px-1 font-medium text-[var(--brand-ink)] hover:underline",
+        className
+      )}
+      styles={{
+        label: { gap: "0.4rem", display: "inline-flex", alignItems: "center" },
+      }}
       {...props}
-    />
+    >
+      {children}
+    </MantineButton>
   );
 }

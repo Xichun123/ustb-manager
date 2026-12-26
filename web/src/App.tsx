@@ -1,6 +1,9 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { MantineProvider } from "@mantine/core";
 import { setUnauthorizedHandler } from "./lib/transport";
 import { clearSessionCache } from "./lib/cache";
+import { getCanvasWidthClass } from "./lib/navigation";
+import { cn } from "./lib/utils";
 import { Card, PageErrorBoundary, SkeletonList } from "./components/UI";
 import { WebDownloadPrompt } from "./components/WebDownloadPrompt";
 import { QuickJump } from "./components/QuickJump";
@@ -17,9 +20,11 @@ import {
   SelectionPage,
   WifiPage,
 } from "./app/routes";
-import { AppSidebar } from "./app/AppSidebar";
+import { AppTopBar } from "./app/AppTopBar";
+import { WorkspaceSubNav } from "./app/WorkspaceSubNav";
 import { BottomNav } from "./app/BottomNav";
 import { ClientDownloadDialog } from "./app/ClientDownloadDialog";
+import { appleCssVariablesResolver, appleMantineTheme } from "./app/mantineTheme";
 import { useAuthSession } from "./app/useAuthSession";
 import { useHashRouter } from "./app/useHashRouter";
 import { useTheme } from "./app/useTheme";
@@ -54,7 +59,7 @@ export default function App() {
   const { route, returnRoute, scheduleIntent, navigate, openCartSchedule, resetToToday } =
     useHashRouter();
   const { auth, checkingAuth, refreshAuth, markSignedOut } = useAuthSession();
-  const { theme, changeTheme } = useTheme();
+  const { theme, resolvedScheme, changeTheme } = useTheme();
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -98,122 +103,143 @@ export default function App() {
     setRefreshNonce((n) => n + 1);
   }, []);
 
-  if (checkingAuth) {
-    return <FullScreenMessage>正在恢复会话…</FullScreenMessage>;
-  }
+  const back = () => navigate(returnRoute);
+  const accountKey = auth?.studentId || (auth?.authenticated ? "auth" : "anon");
+  const authenticated = Boolean(auth?.authenticated);
 
-  // Allow direct access to Campus WiFi even if BYYT is logged out; otherwise prompt BYYT login.
-  if (!auth?.authenticated && route !== "wifi") {
-    return (
+  let content: React.ReactNode;
+
+  if (checkingAuth) {
+    content = <FullScreenMessage>正在恢复会话…</FullScreenMessage>;
+  } else if (!authenticated && route !== "wifi") {
+    content = (
       <Suspense fallback={<FullScreenMessage>正在加载登录页…</FullScreenMessage>}>
-        <LoginPage onSuccess={refreshAuth} onOpenWifi={() => navigate("wifi")} />
+        <LoginPage
+          onSuccess={refreshAuth}
+          onOpenWifi={() => navigate("wifi")}
+          theme={theme}
+          onThemeChange={changeTheme}
+        />
       </Suspense>
+    );
+  } else {
+    content = (
+      <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)]">
+        <AppTopBar
+          route={route}
+          onNavigate={navigate}
+          theme={theme}
+          onThemeChange={changeTheme}
+          auth={auth}
+          onOpenQuickJump={() => setQuickJumpOpen(true)}
+        />
+
+        <main
+          data-scroll-container
+          key={`${accountKey}:${route}:${refreshNonce}`}
+          data-page={route}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+        >
+          <div className={cn("app-content", getCanvasWidthClass(route))}>
+            <WorkspaceSubNav
+              route={route}
+              authenticated={authenticated}
+              onNavigate={navigate}
+            />
+            <PageErrorBoundary
+              resetKey={`${accountKey}:${route}`}
+              onResetHome={() => navigate("today")}
+            >
+              <Suspense fallback={<RouteFallback />}>
+                {route === "today" && (
+                  <TodayPage
+                    studentName={auth?.studentName}
+                    onNavigate={navigate}
+                    onSessionExpired={handleSessionExpired}
+                  />
+                )}
+                {route === "schedule" && (
+                  <SchedulePage
+                    onSessionExpired={handleSessionExpired}
+                    initialKind={scheduleIntent.kind}
+                    initialOverlaySelected={scheduleIntent.overlay}
+                    navNonce={scheduleIntent.nonce || undefined}
+                  />
+                )}
+                {route === "grades" && <GradesPage onSessionExpired={handleSessionExpired} />}
+                {route === "wifi" && (
+                  <WifiPage
+                    defaultAccount={auth?.studentId}
+                    authenticated={authenticated}
+                    onOpenLogin={() => navigate("today")}
+                  />
+                )}
+                {route === "profile" && (
+                  <ProfilePage
+                    theme={theme}
+                    onThemeChange={changeTheme}
+                    onNavigate={navigate}
+                    onLogout={handleLogout}
+                    onSessionExpired={handleSessionExpired}
+                    runtimeMode={auth?.mode}
+                    onOpenDownload={
+                      auth?.mode === "web-server" ? () => setDownloadModalOpen(true) : undefined
+                    }
+                  />
+                )}
+                {route === "exams" && (
+                  <ExamsPage onBack={back} onSessionExpired={handleSessionExpired} />
+                )}
+                {route === "notices" && (
+                  <NoticesPage onBack={back} onSessionExpired={handleSessionExpired} />
+                )}
+                {route === "calendar" && (
+                  <CalendarPage onBack={back} onSessionExpired={handleSessionExpired} />
+                )}
+                {route === "progress" && (
+                  <ProgressPage onBack={back} onSessionExpired={handleSessionExpired} />
+                )}
+                {route === "selection" && (
+                  <SelectionPage
+                    onBack={back}
+                    onSessionExpired={handleSessionExpired}
+                    onOpenCartSchedule={openCartSchedule}
+                  />
+                )}
+              </Suspense>
+            </PageErrorBoundary>
+          </div>
+        </main>
+
+        <BottomNav route={route} authenticated={authenticated} onNavigate={navigate} />
+
+        {authenticated && (
+          <QuickJump
+            open={quickJumpOpen}
+            onOpenChange={handleQuickJumpOpenChange}
+            currentRoute={route}
+            theme={theme}
+            onNavigate={(target) => navigate(target)}
+            onThemeChange={changeTheme}
+            onRefresh={handleQuickRefresh}
+          />
+        )}
+
+        {downloadModalOpen && (
+          <ClientDownloadDialog onClose={() => setDownloadModalOpen(false)} />
+        )}
+        <WebDownloadPrompt mode={auth?.mode} authenticated={authenticated} />
+      </div>
     );
   }
 
-  const back = () => navigate(returnRoute);
-  const accountKey = auth?.studentId || (auth?.authenticated ? "auth" : "anon");
-
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background md:flex-row">
-      <AppSidebar
-        route={route}
-        onNavigate={navigate}
-        theme={theme}
-        onThemeChange={changeTheme}
-        auth={auth}
-      />
-
-      <main
-        data-scroll-container
-        key={`${accountKey}:${route}:${refreshNonce}`}
-        data-page={route}
-        className="safe-top min-h-0 min-w-0 flex-1 overflow-y-auto"
-      >
-        <div className="app-content">
-          <PageErrorBoundary
-            resetKey={`${accountKey}:${route}`}
-            onResetHome={() => navigate("today")}
-          >
-            <Suspense fallback={<RouteFallback />}>
-              {route === "today" && (
-                <TodayPage
-                  studentName={auth?.studentName}
-                  onNavigate={navigate}
-                  onSessionExpired={handleSessionExpired}
-                />
-              )}
-              {route === "schedule" && (
-                <SchedulePage
-                  onSessionExpired={handleSessionExpired}
-                  initialKind={scheduleIntent.kind}
-                  initialOverlaySelected={scheduleIntent.overlay}
-                  navNonce={scheduleIntent.nonce || undefined}
-                />
-              )}
-              {route === "grades" && <GradesPage onSessionExpired={handleSessionExpired} />}
-              {route === "wifi" && (
-                <WifiPage
-                  defaultAccount={auth?.studentId}
-                  authenticated={Boolean(auth?.authenticated)}
-                  onOpenLogin={() => navigate("today")}
-                />
-              )}
-              {route === "profile" && (
-                <ProfilePage
-                  theme={theme}
-                  onThemeChange={changeTheme}
-                  onNavigate={navigate}
-                  onLogout={handleLogout}
-                  onSessionExpired={handleSessionExpired}
-                  runtimeMode={auth?.mode}
-                  onOpenDownload={
-                    auth?.mode === "web-server" ? () => setDownloadModalOpen(true) : undefined
-                  }
-                />
-              )}
-              {route === "exams" && (
-                <ExamsPage onBack={back} onSessionExpired={handleSessionExpired} />
-              )}
-              {route === "notices" && (
-                <NoticesPage onBack={back} onSessionExpired={handleSessionExpired} />
-              )}
-              {route === "calendar" && (
-                <CalendarPage onBack={back} onSessionExpired={handleSessionExpired} />
-              )}
-              {route === "progress" && (
-                <ProgressPage onBack={back} onSessionExpired={handleSessionExpired} />
-              )}
-              {route === "selection" && (
-                <SelectionPage
-                  onBack={back}
-                  onSessionExpired={handleSessionExpired}
-                  onOpenCartSchedule={openCartSchedule}
-                />
-              )}
-            </Suspense>
-          </PageErrorBoundary>
-        </div>
-      </main>
-
-      <BottomNav route={route} onNavigate={navigate} />
-
-      {auth?.authenticated && (
-        <QuickJump
-          open={quickJumpOpen}
-          onOpenChange={handleQuickJumpOpenChange}
-          currentRoute={route}
-          theme={theme}
-          onNavigate={(target) => navigate(target)}
-          onThemeChange={changeTheme}
-          onRefresh={handleQuickRefresh}
-        />
-      )}
-
-      {downloadModalOpen && (
-        <ClientDownloadDialog onClose={() => setDownloadModalOpen(false)} />
-      )}
-      <WebDownloadPrompt mode={auth?.mode} authenticated={auth?.authenticated} />
-    </div>
+    <MantineProvider
+      theme={appleMantineTheme}
+      cssVariablesResolver={appleCssVariablesResolver}
+      forceColorScheme={resolvedScheme}
+    >
+      {content}
+    </MantineProvider>
   );
 }

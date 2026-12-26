@@ -1,7 +1,6 @@
 import type { Course } from "../../lib/selection";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Modal } from "../../components/UI";
-import { DialogTitle } from "../../components/ui/dialog";
+import { Modal, ModalTitle } from "../../components/UI";
 import type { SelectionConfirmation } from "./useSelectionActions";
 
 export function SelectionDialogs({
@@ -34,9 +33,9 @@ export function SelectionDialogs({
       )}
 
       {cartBusy && (
-        <Modal busy onClose={() => {}} className="w-full max-w-md space-y-4">
-          <DialogTitle className="font-semibold">购物车</DialogTitle>
-          <p role="status" className="text-sm text-[var(--brand-ink)]">
+        <Modal busy onClose={() => {}} size={420} className="space-y-3.5">
+          <ModalTitle>购物车</ModalTitle>
+          <p role="status" className="text-sm font-medium text-[var(--brand-ink)]">
             {cartBusy}
           </p>
           <p className="text-xs text-[var(--text-secondary)]">

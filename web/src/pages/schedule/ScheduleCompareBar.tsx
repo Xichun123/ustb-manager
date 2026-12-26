@@ -1,3 +1,4 @@
+import { Checkbox } from "@mantine/core";
 import type { ScheduleKind, ScheduleResult } from "../../lib/transport";
 
 // Cart / recommended timetables can be overlaid with the personal one for comparison.
@@ -21,29 +22,37 @@ export function ScheduleCompareBar({
       {kind !== "personal" && (
         <div className="flex flex-wrap items-center gap-3">
           {canCompare && (
-            <label className="inline-flex min-h-8.5 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] select-none">
-              <input
-                type="checkbox"
+            <div className="inline-flex min-h-9 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(0,0,0,0.025)]">
+              <Checkbox
+                size="xs"
+                radius="sm"
+                label="同时显示已选课"
                 checked={compare}
-                onChange={(event) => onCompareChange(event.target.checked)}
-                className="size-4 accent-[var(--brand)]"
+                onChange={(event) => onCompareChange(event.currentTarget.checked)}
+                styles={{
+                  label: {
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    color: "var(--text-primary)",
+                    cursor: "pointer",
+                  },
+                }}
               />
-              <span>同时显示已选课</span>
-            </label>
+            </div>
           )}
 
           {compare && overlay && (
-            <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs border border-[var(--brand)] bg-[var(--brand-soft)]" />
+                <span className="size-2.5 rounded-full bg-[var(--brand)]" />
                 已选
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-[var(--text-muted)] bg-[var(--bg-subtle)]" />
+                <span className="size-2.5 rounded-xs border border-dashed border-[var(--text-muted)] bg-[var(--bg-subtle)]" />
                 购物车
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs border border-[var(--danger-border)] bg-[var(--danger-soft)]" />
+                <span className="size-2.5 rounded-full bg-[#ff3b30]" />
                 同格多课
               </span>
             </div>

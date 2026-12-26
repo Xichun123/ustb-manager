@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   ClipboardCheck,
+  GraduationCap,
   House,
   ListChecks,
   Monitor,
@@ -37,6 +38,73 @@ export const appearances = [
 ] as const;
 
 export type RouteKey = (typeof primaryNav)[number]["key"] | (typeof services)[number]["key"];
+
+export type WorkspaceId = "schedule-hub" | "selection-hub" | "academic-hub" | "campus-hub";
+
+export interface WorkspaceRouteItem {
+  key: RouteKey;
+  label: string;
+}
+
+export interface WorkspaceDef {
+  id: WorkspaceId;
+  label: string;
+  icon: typeof CalendarDays;
+  defaultRoute: RouteKey;
+  routes: readonly WorkspaceRouteItem[];
+}
+
+export const WORKSPACES: readonly WorkspaceDef[] = [
+  {
+    id: "schedule-hub",
+    label: "日程",
+    icon: CalendarDays,
+    defaultRoute: "today",
+    routes: [
+      { key: "today", label: "今日" },
+      { key: "schedule", label: "课表" },
+      { key: "exams", label: "考试安排" },
+      { key: "calendar", label: "月度校历" },
+    ],
+  },
+  {
+    id: "selection-hub",
+    label: "选课",
+    icon: ListChecks,
+    defaultRoute: "selection",
+    routes: [{ key: "selection", label: "选课中心" }],
+  },
+  {
+    id: "academic-hub",
+    label: "学业",
+    icon: GraduationCap,
+    defaultRoute: "grades",
+    routes: [
+      { key: "grades", label: "成绩" },
+      { key: "progress", label: "培养方案" },
+    ],
+  },
+  {
+    id: "campus-hub",
+    label: "校园",
+    icon: Wifi,
+    defaultRoute: "wifi",
+    routes: [
+      { key: "wifi", label: "校园网" },
+      { key: "notices", label: "通知公告" },
+    ],
+  },
+] as const;
+
+export function getWorkspaceForRoute(route: RouteKey): WorkspaceDef | null {
+  return WORKSPACES.find((ws) => ws.routes.some((item) => item.key === route)) ?? null;
+}
+
+export function getCanvasWidthClass(route: RouteKey): string {
+  if (route === "today" || route === "profile") return "app-content-narrow";
+  if (route === "exams" || route === "calendar" || route === "wifi") return "app-content-medium";
+  return "app-content-wide";
+}
 
 const ROUTE_SET = new Set<string>([
   ...primaryNav.map((item) => item.key),

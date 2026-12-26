@@ -1,3 +1,4 @@
+import { Alert } from "@mantine/core";
 import { Badge, Card, ErrorBanner, SkeletonList } from "../components/UI";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/button";
@@ -27,7 +28,7 @@ export function WifiPage({
       : undefined;
 
   return (
-    <div className="space-y-4 lg:space-y-5">
+    <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <h1>校园网</h1>
@@ -37,7 +38,7 @@ export function WifiPage({
             </Badge>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {s.dash && (
             <>
               <Button
@@ -74,7 +75,7 @@ export function WifiPage({
         className={
           !s.dash && s.portal?.reachable && s.portal.authenticated
             ? "wifi-login"
-            : "space-y-4"
+            : "space-y-5"
         }
       >
         {s.portal?.reachable && s.portal.authenticated && (
@@ -88,12 +89,16 @@ export function WifiPage({
 
         {s.error && <ErrorBanner message={s.error} onRetry={errorRetry} />}
         {s.notice && (
-          <div
+          <Alert
             role="status"
-            className="rounded-xl border border-[var(--ok-border)] bg-[var(--ok-soft)] px-3.5 py-2.5 text-sm text-[var(--ok-text)]"
+            variant="light"
+            color="green"
+            radius={16}
+            className="border border-[var(--ok-border)] bg-[var(--ok-soft)] px-4 py-3 text-sm text-[var(--ok-text)]"
+            styles={{ message: { color: "inherit", fontWeight: 500 } }}
           >
             {s.notice}
-          </div>
+          </Alert>
         )}
 
         {s.loading ? (

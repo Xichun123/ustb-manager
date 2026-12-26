@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { Alert } from "@mantine/core";
 import type { ScheduleKind } from "../lib/transport";
-import { cn } from "../lib/utils";
 import { Card, ErrorBanner, Skeleton } from "../components/UI";
 import { OfflineBanner } from "../components/OfflineBanner";
+import { Button } from "../components/ui/button";
 import {
   SCHEDULE_SOURCES,
   WEEKDAYS,
@@ -37,16 +38,16 @@ function emptyTitle(kind: ScheduleKind, allWeeks: boolean) {
 
 function ScheduleSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="space-y-3 p-4 sm:p-5">
+    <div role="status" aria-busy="true" className="space-y-3.5 p-5 sm:p-6">
       <span className="sr-only">正在加载课表…</span>
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-2.5">
         {Array.from({ length: 7 }, (_, i) => (
-          <Skeleton key={i} className="h-9" />
+          <Skeleton key={i} className="h-9 rounded-xl" />
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-2.5">
         {Array.from({ length: 14 }, (_, i) => (
-          <Skeleton key={i} className={i % 3 === 0 ? "h-20" : "h-12 opacity-60"} />
+          <Skeleton key={i} className={i % 3 === 0 ? "h-20 rounded-xl" : "h-12 rounded-xl opacity-55"} />
         ))}
       </div>
     </div>
@@ -116,51 +117,57 @@ export function SchedulePage({
     data.refresh();
   };
 
+  const canExport = kind === "personal" && !loading && Boolean(schedule && schedule.items.length > 0);
+
   return (
     <>
       <div className="@container min-w-0 space-y-4">
         <ScheduleHeader
           kind={kind}
-          schedule={schedule}
-          loading={loading}
-          mobileView={mobileView}
-          onMobileViewChange={setMobileView}
-          unscheduledCount={unscheduled.length}
-          onShowUnscheduled={() => setSelected(unscheduled)}
-          terms={data.terms}
-          termKey={data.termKey}
-          onSelectTerm={data.selectTerm}
-          exporting={exporter.exporting}
-          onExport={() => void exporter.exportICS()}
-          onRefresh={handleRefresh}
-        />
-
-        <ScheduleControls
-          kind={kind}
           onKindChange={(key) => {
             setCompare(false);
             setKind(key);
           }}
+          schedule={schedule}
+          loading={loading}
+          mobileView={mobileView}
+          onMobileViewChange={setMobileView}
+        />
+
+        <ScheduleControls
+          terms={data.terms}
+          termKey={data.termKey}
+          onSelectTerm={data.selectTerm}
           week={week}
           currentWeek={currentWeek}
           isCurrentTerm={isCurrentTerm}
           allWeeks={allWeeks}
           onSelectWeek={data.selectWeek}
           onAllWeeksChange={data.setAllWeeks}
+          canExport={canExport}
+          exporting={exporter.exporting}
+          onExport={() => void exporter.exportICS()}
+          unscheduledCount={unscheduled.length}
+          onShowUnscheduled={() => setSelected(unscheduled)}
+          loading={loading}
+          onRefresh={handleRefresh}
         />
 
         {exporter.notice && (
-          <div
+          <Alert
             role="status"
-            className={cn(
-              "rounded-xl border px-3.5 py-2.5 text-xs",
+            variant="light"
+            color={exporter.notice.ok ? "green" : "orange"}
+            radius={16}
+            className={
               exporter.notice.ok
-                ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]"
-                : "border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)]"
-            )}
+                ? "border border-[var(--ok-border)] bg-[var(--ok-soft)] px-4 py-2.5 text-xs text-[var(--ok-text)]"
+                : "border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-2.5 text-xs text-[var(--warn-text)]"
+            }
+            styles={{ message: { color: "inherit", fontWeight: 500 } }}
           >
             {exporter.notice.text}
-          </div>
+          </Alert>
         )}
 
         <ScheduleCompareBar
@@ -183,7 +190,7 @@ export function SchedulePage({
           />
         )}
 
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-4">
           {!error && (
             <Card className="@container overflow-clip p-0!">
               {loading ? (
@@ -191,17 +198,18 @@ export function SchedulePage({
               ) : !schedule || schedule.items.length === 0 ? (
                 <div
                   role="status"
-                  className="p-6 py-12 text-center text-sm text-[var(--text-secondary)]"
+                  className="p-8 py-14 text-center text-sm text-[var(--text-secondary)]"
                 >
                   <p>{emptyTitle(kind, allWeeks)}</p>
                   {!allWeeks && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => data.setAllWeeks(true)}
-                      className="mt-2.5 inline-flex min-h-9 items-center rounded-xl border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand-ink)]"
+                      className="mt-3"
                     >
                       查看整学期
-                    </button>
+                    </Button>
                   )}
                 </div>
               ) : (
@@ -224,6 +232,7 @@ export function SchedulePage({
           )}
         </div>
       </div>
+
       {selected && (
         <ScheduleDetails
           courses={selected}

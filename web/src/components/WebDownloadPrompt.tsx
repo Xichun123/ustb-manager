@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { DialogTitle } from "./ui/dialog";
+import { Checkbox } from "@mantine/core";
 import { IconExternal } from "./Icons";
 import { Button } from "./ui/button";
-import { Modal, ModalCloseButton } from "./UI";
+import { Modal, ModalCloseButton, ModalTitle } from "./UI";
 
 export const CLIENT_RELEASES_URL =
   "https://github.com/Xichun123/ustb-manager/releases/latest";
@@ -18,7 +18,7 @@ export interface PlatformCopy {
 
 export function detectClientPlatform(
   userAgent: string,
-  maxTouchPoints = 0,
+  maxTouchPoints = 0
 ): ClientPlatform {
   const ua = userAgent || "";
   if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1)) {
@@ -139,21 +139,17 @@ export function WebDownloadPrompt({
   };
 
   return (
-    <Modal onClose={handleClose} className="w-full max-w-[440px]">
-      <div className="-mx-3 -my-1 max-h-[calc(86dvh-2.25rem)] overflow-x-hidden overflow-y-auto px-3 py-1">
+    <Modal onClose={handleClose} size={440}>
+      <div className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <img
               src="/icon-192.png"
               alt=""
-              className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/12"
+              className="size-11 shrink-0 rounded-2xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
             />
             <div className="min-w-0">
-              <DialogTitle
-                className="text-[17px] font-semibold leading-snug text-[var(--text-primary)]"
-              >
-                体验北科教务客户端
-              </DialogTitle>
+              <ModalTitle>体验北科教务客户端</ModalTitle>
               <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
                 支持 macOS、Windows、Linux 与 Android
               </p>
@@ -162,12 +158,12 @@ export function WebDownloadPrompt({
           <ModalCloseButton onClick={handleClose} />
         </div>
 
-        <p className="mt-5 text-sm leading-relaxed text-[var(--text-secondary)]">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           客户端由本机直连学校，登录凭据加密保存在设备上。离线时也能查看已同步的课表。
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{copy.tip}</p>
+        <p className="text-xs leading-relaxed text-[var(--text-muted)]">{copy.tip}</p>
 
-        <div className="mt-5">
+        <div className="space-y-3 pt-1">
           <a
             href={CLIENT_RELEASES_URL}
             target="_blank"
@@ -179,19 +175,20 @@ export function WebDownloadPrompt({
             <IconExternal size={15} />
           </a>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-[13px] text-[var(--text-secondary)] select-none hover:text-[var(--text-primary)]">
-              <input
-                type="checkbox"
-                checked={dontRemind}
-                onChange={(e) => {
-                  dontRemindRef.current = e.target.checked;
-                  setDontRemind(e.target.checked);
-                }}
-                className="h-4 w-4 cursor-pointer rounded accent-[var(--brand)]"
-              />
-              <span>不再提醒</span>
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Checkbox
+              label="不再提醒"
+              size="sm"
+              radius="sm"
+              checked={dontRemind}
+              onChange={(e) => {
+                dontRemindRef.current = e.currentTarget.checked;
+                setDontRemind(e.currentTarget.checked);
+              }}
+              styles={{
+                label: { color: "var(--text-secondary)", fontSize: "13px", cursor: "pointer" },
+              }}
+            />
 
             <Button variant="outline" onClick={handleClose}>
               继续使用网页版

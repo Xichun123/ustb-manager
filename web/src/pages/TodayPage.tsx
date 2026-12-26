@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
+import { Tooltip } from "@mantine/core";
 import {
   ArrowRight,
   Bell,
-  BookOpen,
-  Check,
   ChevronRight,
   Clock3,
   MapPin,
@@ -17,7 +16,7 @@ import {
   refreshToday,
   timelineMarkerPosition,
 } from "../lib/today";
-import { services, type RouteKey } from "../lib/navigation";
+import type { RouteKey } from "../lib/navigation";
 import { useClock } from "../lib/useClock";
 import {
   WEEKDAYS,
@@ -33,6 +32,7 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  ProgressBar,
   SectionTitle,
   SkeletonList,
 } from "../components/UI";
@@ -114,11 +114,11 @@ export function TodayPage({
 
   const timeline = timelineMarkerPosition(dayCourses, periods, now, day === weekday);
   const marker = timeline.showMarker && (
-    <li className="flex items-center gap-3 py-1 text-xs font-semibold text-[var(--warn-text)]">
-      <time className="w-12 shrink-0" aria-label={`当前时间 ${clock}`}>
+    <li className="flex items-center gap-3 py-1.5 text-xs font-semibold text-[var(--warn-text)]">
+      <time className="w-12 shrink-0 tabular-nums" aria-label={`当前时间 ${clock}`}>
         {clock}
       </time>
-      <span className="relative h-px flex-1 bg-current before:absolute before:-top-0.5 before:size-[5px] before:rounded-full before:bg-current" />
+      <span className="relative h-px flex-1 bg-current before:absolute before:-top-[2.5px] before:size-1.5 before:rounded-full before:bg-current" />
     </li>
   );
 
@@ -138,11 +138,11 @@ export function TodayPage({
   }
 
   return (
-    <div className="mx-auto max-w-[60rem] space-y-3 md:space-y-4">
-      <header className="flex items-center justify-between gap-2">
+    <div className="space-y-5 sm:space-y-6">
+      <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1>{studentName ? `${greeting}，${studentName}` : "今日概览"}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:text-sm">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--text-muted)]">
             <span>{date}</span>
             {!!ctx?.week && (
               <>
@@ -150,32 +150,35 @@ export function TodayPage({
                 <span>第 {ctx.week} 周</span>
               </>
             )}
-            <time className="hidden md:inline">· {clock}</time>
+            <time className="hidden tabular-nums md:inline">· {clock}</time>
             {activeTerm?.label && <span className="hidden lg:inline">· {activeTerm.label}</span>}
             {ctx?.isSummerSemester && <Badge tone="amber">夏季学期</Badge>}
             {ctx && !ctx.isInTeachingWeek && <Badge>非教学周</Badge>}
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button
-            size="icon"
-            variant="outline"
-            aria-label="刷新"
-            title={syncedAt ? `刷新（上次同步 ${syncedAt}）` : "刷新"}
-            disabled={loading}
-            onClick={load}
-          >
-            <RefreshCw size={17} className={loading ? "motion-safe:animate-spin" : ""} />
-          </Button>
-          <Button
-            size="icon"
-            variant="outline"
-            aria-label="查看通知"
-            title="查看通知"
-            onClick={() => onNavigate("notices")}
-          >
-            <Bell size={18} />
-          </Button>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Tooltip label={syncedAt ? `刷新（上次同步 ${syncedAt}）` : "刷新"}>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="刷新"
+              disabled={loading}
+              onClick={load}
+            >
+              <RefreshCw size={16} className={loading ? "motion-safe:animate-spin" : ""} />
+            </Button>
+          </Tooltip>
+          <Tooltip label="查看通知">
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="查看通知"
+              onClick={() => onNavigate("notices")}
+            >
+              <Bell size={16} />
+            </Button>
+          </Tooltip>
         </div>
       </header>
 
@@ -197,244 +200,280 @@ export function TodayPage({
         />
       )}
 
-      <div className="flex flex-col gap-3 md:gap-4">
-        <button
-          type="button"
-          className="campus-feature group relative flex w-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-2xl p-4 text-left shadow-card sm:px-6 md:py-5"
-          onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
-        >
-          <img
-            src="/campus-autumn.webp"
-            alt=""
-            width={1200}
-            height={462}
-            decoding="async"
-            fetchPriority="high"
-            className="absolute inset-y-0 right-0 h-full object-cover transition-transform duration-200 group-hover:scale-[1.025]"
+      {/* Luminous pure-white Apple focus card (zero clutter, crisp left indicator & Mantine Progress) */}
+      <button
+        type="button"
+        onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
+        className="apple-surface group relative flex w-full min-w-0 flex-col items-start overflow-hidden px-6 py-5 text-left transition-all duration-150 hover:border-[var(--brand-soft-border)] sm:px-7 sm:py-6"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-y-4 left-0 w-[3.5px] rounded-r-full transition-colors",
+            time?.ongoing ? "bg-[var(--brand)]" : "bg-[var(--border-strong)] group-hover:bg-[var(--brand)]"
+          )}
+        />
+        {time?.ongoing && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-[var(--brand)]/[0.06] blur-3xl dark:bg-[var(--brand)]/[0.11]"
           />
-          {next && time ? (
-            <span className="campus-copy relative flex flex-col items-start gap-1.5">
-              <span className="flex w-max max-w-[115%] items-center gap-1.5 text-xs font-semibold text-balance text-secondary-foreground sm:text-sm">
-                <Clock3 size={16} /> {upcomingLabel()}
-              </span>
-              <strong className="line-clamp-3 text-xl leading-tight tracking-tight sm:line-clamp-2 sm:text-[1.75rem]">
+        )}
+
+        {next && time ? (
+          <span className="relative flex w-full flex-col gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--brand-ink)] sm:text-[13px]">
+              {time.ongoing ? (
+                <span className="size-2 rounded-full bg-[var(--brand)]" aria-hidden="true" />
+              ) : (
+                <Clock3 size={14} className="shrink-0" />
+              )}
+              <span>{upcomingLabel()}</span>
+            </span>
+
+            <span className="flex items-start justify-between gap-4">
+              <strong className="line-clamp-2 text-[22px] font-bold leading-snug tracking-[-0.025em] text-[var(--text-primary)] sm:text-[26px]">
                 {next.courseName}
               </strong>
-              <span className="flex flex-wrap items-center gap-x-2 text-xs font-semibold sm:text-sm">
+              <ChevronRight
+                size={18}
+                className="mt-1.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+              />
+            </span>
+
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--text-secondary)] sm:text-sm">
+              <span className="inline-flex items-center gap-2">
                 {time.start && time.end && (
-                  <span className="whitespace-nowrap">
+                  <span className="font-semibold text-[var(--text-primary)] tabular-nums">
                     {time.start}–{time.end}
                   </span>
                 )}
-                <span className="whitespace-nowrap">{periodLabel(next)}</span>
+                <span className="tabular-nums">{periodLabel(next)}</span>
               </span>
-              <span className="flex max-w-full items-start gap-1.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-                <MapPin size={15} className="mt-0.5 shrink-0" />
-                <span className="flex min-w-0 flex-wrap gap-x-2">
-                  <strong className="min-w-0 font-semibold">{next.location || "地点待定"}</strong>
-                  {next.teacher && <span className="truncate">{next.teacher}</span>}
-                </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin size={14} className="shrink-0 text-[var(--text-muted)]" />
+                <strong className="font-medium text-[var(--text-primary)]">
+                  {next.location || "地点待定"}
+                </strong>
+                {next.teacher && (
+                  <>
+                    <span aria-hidden="true" className="text-[var(--border-strong)]">
+                      ·
+                    </span>
+                    <span>{next.teacher}</span>
+                  </>
+                )}
               </span>
-              {time.ongoing && time.duration > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="mt-1 block h-1 w-full max-w-[14rem] overflow-hidden rounded-full bg-[var(--brand-soft-border)]/70"
-                >
-                  <span
-                    className="block h-full rounded-full bg-[var(--brand)] motion-safe:transition-[width] motion-safe:duration-200"
-                    style={{ width: `${time.progress}%` }}
-                  />
-                </span>
-              )}
             </span>
-          ) : (
-            <span className="campus-copy relative space-y-3">
-              <strong role="status" className="block text-xl leading-snug sm:text-2xl">
+
+            {time.ongoing && time.duration > 0 && (
+              <span className="mt-1.5 block w-full max-w-md">
+                <ProgressBar
+                  value={time.progress}
+                  max={100}
+                  tone="brand"
+                  size="sm"
+                  label="当前课程进度"
+                />
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="relative flex w-full items-center justify-between gap-4 py-1">
+            <span className="space-y-1">
+              <strong
+                role="status"
+                className="block text-xl font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-2xl"
+              >
                 {scheduleStatus()}
               </strong>
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-secondary-foreground">
-                查看周课表 <ArrowRight size={16} />
+              <span className="block text-xs text-[var(--text-muted)] sm:text-sm">
+                点击查看完整周课表安排
               </span>
             </span>
-          )}
-        </button>
+            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--brand-ink)]">
+              周课表 <ArrowRight size={15} />
+            </span>
+          </span>
+        )}
+      </button>
 
-        <Card className="py-3 sm:py-4">
-          <SectionTitle
-            title={day === weekday ? "今日课程" : `${WEEKDAYS[day - 1]}课程`}
-            action={
-              <div className="flex min-h-9 items-center gap-2">
-                {day !== weekday && (
-                  <Button variant="secondary" size="sm" onClick={() => setSelectedDay(undefined)}>
-                    回到今天
-                  </Button>
-                )}
-                {next && (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="px-0"
-                    onClick={() => onNavigate("schedule")}
-                  >
-                    周课表 <ArrowRight size={15} />
-                  </Button>
-                )}
+      {/* Clean Agenda Card */}
+      <Card className="p-4 sm:p-6">
+        <SectionTitle
+          title={day === weekday ? "今日课程" : `${WEEKDAYS[day - 1]}课程`}
+          action={
+            <div className="flex items-center gap-2">
+              {day !== weekday && (
+                <Button variant="secondary" size="sm" onClick={() => setSelectedDay(undefined)}>
+                  回到今天
+                </Button>
+              )}
+              {next && (
+                <Button variant="link" size="sm" onClick={() => onNavigate("schedule")}>
+                  周课表 <ArrowRight size={14} />
+                </Button>
+              )}
+            </div>
+          }
+        />
+
+        {schedule ? (
+          <>
+            <WeekStrip
+              day={day}
+              onChange={setSelectedDay}
+              dates={currentWeekDates(now)}
+              items={courses}
+            />
+
+            {!dayCourses.length ? (
+              <div
+                className="mt-5 border-t border-[var(--border-subtle)] pt-7 pb-2 text-center text-sm text-[var(--text-muted)]"
+                role="status"
+              >
+                {day === weekday && !next
+                  ? `本周共 ${courses.length} 条排课`
+                  : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
               </div>
-            }
-          />
-          {schedule ? (
-            <>
-              <WeekStrip
-                day={day}
-                onChange={setSelectedDay}
-                dates={currentWeekDates(now)}
-                items={courses}
-              />
-              {!dayCourses.length ? (
-                <div
-                  className="mt-4 border-t pt-5 text-center text-sm text-muted-foreground"
-                  role="status"
-                >
-                  {day === weekday && !next
-                    ? `本周共 ${courses.length} 条排课`
-                    : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
-                </div>
-              ) : (
-                <ul className="mt-3 border-t pt-1">
-                  {dayCourses.map((course, index) => {
-                    const slot = timing(course);
-                    const highlighted = course === next || slot.ongoing;
-                    return (
-                      <Fragment key={`${course.courseId}-${index}`}>
-                        {timeline.showMarker && timeline.beforeIndex === index && marker}
-                        <li>
-                          <button
-                            type="button"
-                            data-course={courseTone(course)}
-                            data-ongoing={slot.ongoing || undefined}
-                            onClick={() => setCourseDetail(course)}
-                            className={cn(
-                              "-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-xl px-1.5 py-2 text-left hover:bg-muted sm:gap-3 sm:pr-2",
-                              slot.ongoing && "bg-[var(--brand-soft)]/55 hover:bg-[var(--brand-soft)]/80"
-                            )}
-                          >
-                            <span className="w-12 shrink-0 text-xs text-muted-foreground">
-                              <strong className="block text-sm font-semibold text-foreground">
-                                {slot.start || `第${course.startPeriod}节`}
+            ) : (
+              <ul className="mt-4 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-1">
+                {dayCourses.map((course, index) => {
+                  const slot = timing(course);
+                  const highlighted = course === next || slot.ongoing;
+                  return (
+                    <Fragment key={`${course.courseId}-${index}`}>
+                      {timeline.showMarker && timeline.beforeIndex === index && marker}
+                      <li className="py-1 first:pt-2 last:pb-0">
+                        <button
+                          type="button"
+                          data-course={courseTone(course)}
+                          data-ongoing={slot.ongoing || undefined}
+                          onClick={() => setCourseDetail(course)}
+                          className={cn(
+                            "flex w-full items-center gap-3 rounded-2xl px-2.5 py-3 text-left transition-colors duration-150 sm:gap-4 sm:px-3.5",
+                            slot.ongoing
+                              ? "bg-[var(--brand-soft)]/70 hover:bg-[var(--brand-soft)]"
+                              : "hover:bg-[var(--bg-subtle)]/80"
+                          )}
+                        >
+                          <span className="w-12 shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
+                            <strong className="block text-[14px] font-semibold text-[var(--text-primary)]">
+                              {slot.start || `第${course.startPeriod}节`}
+                            </strong>
+                            {slot.end}
+                          </span>
+
+                          <span
+                            aria-hidden="true"
+                            className="h-9 w-[3px] shrink-0 rounded-full"
+                            style={{ backgroundColor: "var(--course-accent)" }}
+                          />
+
+                          <span className="min-w-0 flex-1">
+                            <span className="block sm:flex sm:items-baseline sm:justify-between sm:gap-3">
+                              <strong
+                                className={cn(
+                                  "block truncate text-[15px] font-semibold",
+                                  highlighted
+                                    ? "text-[var(--brand-ink)]"
+                                    : slot.finished
+                                      ? "text-[var(--text-secondary)]"
+                                      : "text-[var(--text-primary)]"
+                                )}
+                              >
+                                {course.courseName}
                               </strong>
-                              {slot.end}
                             </span>
-                            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--course-bg)] text-[var(--course-ink)] sm:grid">
-                              {slot.finished ? <Check size={18} /> : <BookOpen size={18} />}
+                            <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)] sm:text-[13px]">
+                              {[course.location || "地点待定", course.teacher]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block md:grid md:grid-cols-2 md:items-center md:gap-4">
-                                <strong
-                                  className={cn(
-                                    "block text-sm font-semibold sm:text-base",
-                                    highlighted && "text-secondary-foreground"
-                                  )}
-                                >
-                                  {course.courseName}
-                                </strong>
-                                <span className="mt-1 block text-xs text-muted-foreground md:mt-0 md:text-sm">
-                                  {[course.location || "地点待定", course.teacher]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+
+                            {slot.ongoing && slot.duration > 0 && (
+                              <span className="mt-2 flex items-center gap-2.5">
+                                <span className="block max-w-[11rem] flex-1">
+                                  <ProgressBar
+                                    value={slot.progress}
+                                    max={100}
+                                    tone="brand"
+                                    size="xs"
+                                    label={`${course.courseName}进度`}
+                                  />
+                                </span>
+                                <span className="shrink-0 text-xs font-semibold text-[var(--brand-ink)] tabular-nums">
+                                  剩 {slot.untilEnd} 分钟
                                 </span>
                               </span>
-                              {slot.ongoing && slot.duration > 0 && (
-                                <span className="mt-1.5 flex items-center gap-2">
-                                  <span
-                                    aria-hidden="true"
-                                    className="block h-1 flex-1 max-w-[12rem] overflow-hidden rounded-full bg-[var(--bg-track)]"
-                                  >
-                                    <span
-                                      className="block h-full rounded-full bg-[var(--brand)] motion-safe:transition-[width] motion-safe:duration-200"
-                                      style={{ width: `${slot.progress}%` }}
-                                    />
-                                  </span>
-                                  <span className="shrink-0 text-xs font-medium text-secondary-foreground tabular-nums">
-                                    剩 {slot.untilEnd} 分钟
-                                  </span>
-                                </span>
-                              )}
-                            </span>
-                            <span
-                              className={cn(
-                                "shrink-0 text-xs text-muted-foreground md:w-20 md:text-right",
-                                highlighted && "font-semibold text-secondary-foreground"
-                              )}
-                            >
-                              {slot.finished
-                                ? "已上"
-                                : slot.ongoing
-                                  ? "上课中"
-                                  : highlighted
-                                    ? "下一节"
-                                    : periodLabel(course)}
-                            </span>
-                            <ChevronRight
-                              size={16}
-                              className="hidden shrink-0 text-muted-foreground sm:block"
-                            />
-                          </button>
-                        </li>
-                      </Fragment>
-                    );
-                  })}
-                  {timeline.showMarker && timeline.beforeIndex === dayCourses.length && marker}
-                </ul>
-              )}
-            </>
-          ) : loading ? (
-            <SkeletonList rows={3} label="正在读取本周安排…" className="px-0 py-2" />
-          ) : (
-            <EmptyState compact title="可在周课表中切换学期或教学周" />
-          )}
-        </Card>
+                            )}
+                          </span>
 
-        <div className="-mt-1 flex items-center justify-between gap-4 px-1 text-sm text-muted-foreground md:-mt-2">
-          {notice ? (
-            <button
-              type="button"
-              className="flex min-h-11 min-w-0 items-center gap-2 rounded-md text-left hover:text-secondary-foreground"
-              onClick={() => setNoticeDetail(notice)}
-            >
-              <Megaphone size={17} className="shrink-0" />
-              <span className="sr-only">教务通知</span>
-              <span className="line-clamp-2 sm:line-clamp-1">{notice.title}</span>
-            </button>
-          ) : (
-            <span role="status">
-              {loading ? "正在读取通知…" : notices ? "暂无教务通知" : "暂时无法获取通知"}
-            </span>
-          )}
-          <Button
-            variant="ghost"
-            className="min-h-11 gap-1 px-0 hover:bg-transparent hover:text-secondary-foreground"
-            onClick={() => onNavigate("progress")}
+                          <span
+                            className={cn(
+                              "shrink-0 text-xs tabular-nums",
+                              highlighted
+                                ? "font-semibold text-[var(--brand-ink)]"
+                                : "text-[var(--text-muted)]"
+                            )}
+                          >
+                            {slot.finished
+                              ? "已上"
+                              : slot.ongoing
+                                ? "上课中"
+                                : highlighted
+                                  ? "下一节"
+                                  : periodLabel(course)}
+                          </span>
+
+                          <ChevronRight
+                            size={16}
+                            className="hidden shrink-0 text-[var(--text-muted)] sm:block"
+                          />
+                        </button>
+                      </li>
+                    </Fragment>
+                  );
+                })}
+                {timeline.showMarker && timeline.beforeIndex === dayCourses.length && marker}
+              </ul>
+            )}
+          </>
+        ) : loading ? (
+          <SkeletonList rows={3} label="正在读取本周安排…" className="px-0 py-2" />
+        ) : (
+          <EmptyState compact title="可在周课表中切换学期或教学周" />
+        )}
+      </Card>
+
+      {/* Quiet 1-line footer: latest notice + 学分明细 */}
+      <div className="flex items-center justify-between gap-4 px-1 text-[13px] text-[var(--text-muted)]">
+        {notice ? (
+          <button
+            type="button"
+            className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl px-1 text-left transition-colors hover:text-[var(--brand-ink)]"
+            onClick={() => setNoticeDetail(notice)}
           >
-            学分明细 <ChevronRight size={15} />
-          </Button>
-        </div>
+            <Megaphone size={15} className="shrink-0 text-[var(--text-muted)]" />
+            <span className="sr-only">教务通知</span>
+            <span className="line-clamp-1">{notice.title}</span>
+          </button>
+        ) : (
+          <span role="status" className="px-1">
+            {loading ? "正在读取通知…" : notices ? "暂无教务通知" : "暂时无法获取通知"}
+          </span>
+        )}
 
-        <nav aria-label="教务快捷入口" className="service-shortcuts -mx-2 grid grid-cols-5 md:hidden">
-          {services.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onNavigate(key)}
-              className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium hover:bg-muted"
-            >
-              <span className="grid size-10 place-items-center rounded-xl bg-secondary text-secondary-foreground transition-transform group-hover:-translate-y-0.5">
-                <Icon size={21} />
-              </span>
-              {label}
-            </button>
-          ))}
-        </nav>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 gap-1 px-2 text-[var(--text-secondary)] hover:text-[var(--brand-ink)]"
+          onClick={() => onNavigate("progress")}
+        >
+          学分明细 <ChevronRight size={14} />
+        </Button>
       </div>
+
       {courseDetail && schedule && (
         <ScheduleDetails
           courses={[courseDetail]}

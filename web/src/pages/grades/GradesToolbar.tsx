@@ -1,3 +1,4 @@
+import { NativeSelect, TextInput } from "@mantine/core";
 import { IconSearch } from "../../components/Icons";
 import { GRADE_SORT_OPTIONS, type GradeSortMode } from "../../lib/grades";
 import type { useCompositionState } from "../../lib/useDebounce";
@@ -25,53 +26,51 @@ export function GradesToolbar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5">
-      <div className="relative min-w-0 flex-1 basis-36">
-        <IconSearch
-          size={15}
-          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]"
-        />
-        <input
+      <div className="min-w-0 flex-1 basis-40">
+        <TextInput
           name="gradeKeyword"
           aria-label="搜索课程名称"
           type="search"
+          size="sm"
+          radius="lg"
+          leftSection={<IconSearch size={15} className="text-[var(--text-muted)]" />}
           value={keyword}
           {...compositionProps}
-          onChange={(e) => onKeywordChange(e.target.value)}
+          onChange={(e) => onKeywordChange(e.currentTarget.value)}
           placeholder="搜索课程名称"
-          className="ui-input w-full pr-3 pl-9"
         />
       </div>
 
       {countLabel && (
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{countLabel}</span>
+        <span className="shrink-0 text-xs font-medium text-[var(--text-muted)] tabular-nums">
+          {countLabel}
+        </span>
       )}
 
       {(natures.length > 1 || natureFilter) && (
-        <select
-          className="ui-select min-w-0 max-w-full sm:max-w-40"
+        <NativeSelect
           aria-label="按课程性质筛选"
+          size="sm"
+          radius="lg"
           value={natureFilter}
-          onChange={(e) => onNatureFilterChange(e.target.value)}
-        >
-          <option value="">全部性质</option>
-          {natures.map((nature) => (
-            <option key={nature}>{nature}</option>
-          ))}
-        </select>
+          onChange={(e) => onNatureFilterChange(e.currentTarget.value)}
+          data={[
+            { value: "", label: "全部性质" },
+            ...natures.map((nature) => ({ value: nature, label: nature })),
+          ]}
+          className="min-w-0 max-w-full sm:w-36"
+        />
       )}
 
-      <select
-        className="ui-select min-w-0 max-w-full sm:max-w-40"
+      <NativeSelect
         aria-label="成绩排序方式"
+        size="sm"
+        radius="lg"
         value={sortMode}
-        onChange={(e) => onSortModeChange(e.target.value as GradeSortMode)}
-      >
-        {GRADE_SORT_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+        onChange={(e) => onSortModeChange(e.currentTarget.value as GradeSortMode)}
+        data={GRADE_SORT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+        className="min-w-0 max-w-full sm:w-40"
+      />
     </div>
   );
 }

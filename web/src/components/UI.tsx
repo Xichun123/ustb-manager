@@ -1,19 +1,63 @@
 import {
   Component,
+  createContext,
   useCallback,
-  useSyncExternalStore,
+  useContext,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ErrorInfo,
   type ReactNode,
 } from "react";
-import * as ProgressPrimitive from "@radix-ui/react-progress";
+import {
+  ActionIcon,
+  Alert,
+  Badge as MantineBadge,
+  Drawer,
+  Modal as MantineModal,
+  Paper,
+  Progress,
+  Skeleton as MantineSkeleton,
+} from "@mantine/core";
 import { IconAlert, IconCheck, IconClose, IconCopy } from "./Icons";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+
+const DialogKindContext = createContext<"modal" | "drawer">("modal");
+
+export function ModalTitle({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const kind = useContext(DialogKindContext);
+  if (kind === "drawer") {
+    return (
+      <Drawer.Title
+        className={cn(
+          "text-lg font-semibold leading-snug tracking-tight text-[var(--text-primary)]",
+          className
+        )}
+      >
+        {children}
+      </Drawer.Title>
+    );
+  }
+  return (
+    <MantineModal.Title
+      className={cn(
+        "text-lg font-semibold leading-snug tracking-tight text-[var(--text-primary)]",
+        className
+      )}
+    >
+      {children}
+    </MantineModal.Title>
+  );
+}
 
 export class PageErrorBoundary extends Component<
   { children: ReactNode; resetKey?: string; onResetHome?: () => void },
@@ -32,7 +76,7 @@ export class PageErrorBoundary extends Component<
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo) {
-    // Error captured cleanly into UI fallback state.
+    // Captured cleanly into UI fallback state.
   }
 
   render() {
@@ -62,7 +106,6 @@ export class PageErrorBoundary extends Component<
   }
 }
 
-// Mount only the active layout, so a hidden sheet cannot trap keyboard focus.
 function subscribeToWidth(query: string, notify: () => void) {
   const media = window.matchMedia(query);
   media.addEventListener("change", notify);
@@ -92,6 +135,7 @@ export function DetailPanel({
 }) {
   const wide = useMedia("(min-width: 64rem)") && !modal;
   const panel = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!wide) return;
     const el = panel.current;
@@ -101,6 +145,7 @@ export function DetailPanel({
       el.scrollIntoView({ block: "start" });
     }
   }, [wide, label]);
+
   if (wide) {
     return (
       <section
@@ -110,7 +155,7 @@ export function DetailPanel({
           if (e.key === "Escape") onClose();
         }}
         className={cn(
-          "detail-panel flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-card",
+          "detail-panel apple-surface flex min-w-0 flex-col overflow-hidden",
           className
         )}
       >
@@ -118,25 +163,26 @@ export function DetailPanel({
       </section>
     );
   }
+
   return (
-    <Modal onClose={onClose} className={cn("flex max-w-xl flex-col p-0", className)}>
-      <DialogTitle className="sr-only">{label}</DialogTitle>
+    <Modal onClose={onClose} className={cn("flex max-w-xl flex-col p-0!", className)}>
+      <ModalTitle className="sr-only">{label}</ModalTitle>
       {children}
     </Modal>
   );
 }
 
-// Adapted from shadcn/ui Card. The default padding suits a single section.
-export function Card({ className, ...props }: ComponentProps<"div">) {
+export function Card({ className, children, ...props }: ComponentProps<"div">) {
   return (
-    <div
+    <Paper
       data-slot="card"
-      className={cn(
-        "min-w-0 rounded-2xl border bg-card p-4 text-foreground shadow-card sm:p-5",
-        className
-      )}
+      data-apple-card="true"
+      radius={20}
+      className={cn("min-w-0 p-5 text-[var(--text-primary)] sm:p-6", className)}
       {...props}
-    />
+    >
+      {children}
+    </Paper>
   );
 }
 
@@ -150,36 +196,53 @@ export function SectionTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 not-last:mb-3.5">
+    <div className="flex items-center justify-between gap-3 not-last:mb-4">
       <div className="min-w-0">
-        <h2 className="text-base font-semibold leading-snug">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>}
+        <h2 className="text-[16px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>
+        )}
       </div>
       {action}
     </div>
   );
 }
 
-export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorBanner({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
   return (
-    <div
+    <Alert
       role="alert"
-      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger-text)]"
+      variant="light"
+      color="red"
+      radius={16}
+      className="border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-[var(--danger-text)]"
+      styles={{ body: { width: "100%" }, message: { color: "inherit" } }}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <IconAlert size={16} className="shrink-0" />
-        <span className="min-w-0 break-words">{message}</span>
+      <div className="flex items-center justify-between gap-3 text-[13px]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <IconAlert size={16} className="shrink-0" />
+          <span className="min-w-0 break-words font-medium">{message}</span>
+        </div>
+        {onRetry && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            className="min-h-8 shrink-0 border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)]"
+          >
+            重试
+          </Button>
+        )}
       </div>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="min-h-8 shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]"
-        >
-          重试
-        </button>
-      )}
-    </div>
+    </Alert>
   );
 }
 
@@ -196,23 +259,26 @@ export function EmptyState({
 }) {
   return (
     <div
-      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 px-4 text-center ${
-        compact ? "py-6" : "py-9"
-      }`}
+      className={cn(
+        "rounded-2xl bg-[var(--bg-subtle)]/65 px-5 text-center",
+        compact ? "py-7" : "py-11"
+      )}
     >
       <p className="text-sm font-medium text-[var(--text-secondary)]">{title}</p>
-      {detail && <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{detail}</p>}
-      {action && <div className="mt-3.5 flex justify-center">{action}</div>}
+      {detail && (
+        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">{detail}</p>
+      )}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
 }
 
 export function Skeleton({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div
+    <MantineSkeleton
       aria-hidden="true"
-      data-slot="skeleton"
-      className={cn("ui-skeleton h-4 w-full", className)}
+      radius="md"
+      className={cn("h-4 w-full", className)}
       {...props}
     />
   );
@@ -228,16 +294,16 @@ export function SkeletonList({
   className?: string;
 }) {
   return (
-    <div role="status" aria-busy="true" className={cn("space-y-3 p-4 sm:p-5", className)}>
+    <div role="status" aria-busy="true" className={cn("space-y-3.5 p-5 sm:p-6", className)}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3">
-          <Skeleton className="h-9 w-12 shrink-0 rounded-lg" />
+        <div key={i} className="flex items-center gap-3.5">
+          <MantineSkeleton height={38} width={48} radius="lg" className="shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className={i % 2 === 0 ? "h-4 w-2/3" : "h-4 w-1/2"} />
-            <Skeleton className="h-3 w-5/12" />
+            <MantineSkeleton height={15} width={i % 2 === 0 ? "62%" : "48%"} radius="md" />
+            <MantineSkeleton height={12} width="38%" radius="md" />
           </div>
-          <Skeleton className="h-5 w-14 shrink-0" />
+          <MantineSkeleton height={20} width={52} radius="xl" className="shrink-0" />
         </div>
       ))}
     </div>
@@ -349,27 +415,23 @@ export function MetricStrip({
         ? "grid-cols-2 sm:grid-cols-3"
         : "grid-cols-2 sm:grid-cols-4";
   return (
-    <div
-      className={cn(
-        "grid overflow-hidden rounded-2xl border bg-card shadow-card",
-        cols,
-        className
-      )}
-    >
+    <div className={cn("grid overflow-hidden rounded-[20px] bg-card", cols, className)}>
       {items.map((item, idx) => (
         <div
           key={item.label}
-          className={`px-4 py-3.5 ${
-            idx > 0 ? "border-l border-[var(--border-subtle)]" : ""
-          } ${idx >= 2 ? "max-sm:border-t max-sm:border-[var(--border-subtle)]" : ""} ${
-            idx === 2 ? "max-sm:border-l-0" : ""
-          }`}
+          className={cn(
+            "px-5 py-4",
+            idx > 0 && "border-l border-[var(--border-subtle)]",
+            idx >= 2 && "max-sm:border-t max-sm:border-[var(--border-subtle)]",
+            idx === 2 && "max-sm:border-l-0"
+          )}
         >
           <div className="text-xs font-medium text-[var(--text-muted)]">{item.label}</div>
           <div
-            className={`mt-1 text-[20px] font-semibold leading-tight tabular-nums ${
+            className={cn(
+              "mt-1.5 text-[22px] font-bold leading-tight tracking-tight tabular-nums",
               valueClass[item.tone ?? "default"]
-            }`}
+            )}
           >
             {item.value}
           </div>
@@ -390,37 +452,36 @@ export function ProgressBar({
   tone = "brand",
   className = "",
   label,
+  size = "sm",
 }: {
   value: number;
   max: number;
   tone?: "brand" | "gold" | "emerald" | "amber" | "rose";
   className?: string;
   label?: string;
+  size?: "xs" | "sm" | "md";
 }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
-  const fillClass: Record<string, string> = {
-    brand: "bg-[var(--brand)]",
-    gold: "bg-[#D99B16] dark:bg-[#F3C252]",
-    emerald: "bg-emerald-600 dark:bg-emerald-400",
-    amber: "bg-amber-500 dark:bg-amber-400",
-    rose: "bg-rose-600 dark:bg-rose-400",
+  const colorMap: Record<string, string> = {
+    brand: "appleBlue",
+    gold: "orange",
+    emerald: "green",
+    amber: "orange",
+    rose: "red",
   };
   return (
-    <ProgressPrimitive.Root
-      data-slot="progress"
+    <Progress
       aria-label={label}
-      value={Math.round(pct)}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-track)]", className)}
-    >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className={cn(
-          "h-full w-full rounded-full motion-safe:transition-transform motion-safe:duration-200",
-          fillClass[tone]
-        )}
-        style={{ transform: `translateX(-${100 - pct}%)` }}
-      />
-    </ProgressPrimitive.Root>
+      value={pct}
+      size={size}
+      radius="xl"
+      color={colorMap[tone]}
+      className={cn("w-full bg-[var(--bg-track)]", className)}
+      styles={{
+        root: { backgroundColor: "var(--bg-track)" },
+        section: { transition: "width 240ms cubic-bezier(0.22, 1, 0.36, 1)" },
+      }}
+    />
   );
 }
 
@@ -433,21 +494,32 @@ export function Badge({
   tone?: "neutral" | "indigo" | "brand" | "gold" | "emerald" | "amber" | "rose";
   className?: string;
 }) {
-  const styles: Record<string, string> = {
-    neutral: "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
-    indigo: "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
-    brand: "border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-ink)]",
-    gold: "border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--gold)]",
-    emerald: "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]",
-    amber: "border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)]",
-    rose: "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]",
+  const toneStyles: Record<string, string> = {
+    neutral: "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
+    indigo: "bg-[var(--brand-soft)] text-[var(--brand-ink)] border-transparent",
+    brand: "bg-[var(--brand-soft)] text-[var(--brand-ink)] border-transparent",
+    gold: "bg-[var(--gold-soft)] text-[var(--gold)] border-transparent",
+    emerald: "bg-[var(--ok-soft)] text-[var(--ok-text)] border-transparent",
+    amber: "bg-[var(--warn-soft)] text-[var(--warn-text)] border-transparent",
+    rose: "bg-[var(--danger-soft)] text-[var(--danger-text)] border-transparent",
   };
   return (
-    <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium leading-4 ${styles[tone]} ${className}`}
+    <MantineBadge
+      variant="light"
+      radius={999}
+      size="sm"
+      className={cn(
+        "h-auto shrink-0 border px-2.5 py-0.5 text-[11px] font-semibold leading-4 normal-case",
+        toneStyles[tone],
+        className
+      )}
+      styles={{
+        root: { textTransform: "none" },
+        label: { overflow: "visible" },
+      }}
     >
       {children}
-    </span>
+    </MantineBadge>
   );
 }
 
@@ -456,23 +528,103 @@ export function Modal({
   onClose,
   children,
   className,
+  size = "md",
 }: {
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  size?: string | number;
 }) {
+  const isMobile = useMedia("(max-width: 47.999rem)");
+  const openerRef = useRef<HTMLElement | null>(null);
+  if (
+    openerRef.current === null &&
+    typeof document !== "undefined" &&
+    document.activeElement instanceof HTMLElement
+  ) {
+    openerRef.current = document.activeElement;
+  }
+
+  useEffect(() => {
+    const opener = openerRef.current;
+    return () => {
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  const handleClose = () => {
+    if (!busy) onClose();
+  };
+
+  if (isMobile) {
+    return (
+      <DialogKindContext.Provider value="drawer">
+        <Drawer.Root
+          opened
+          onClose={handleClose}
+          position="bottom"
+          size="auto"
+          closeOnClickOutside={!busy}
+          closeOnEscape={!busy}
+          returnFocus={false}
+          transitionProps={{ duration: 180, transition: "slide-up" }}
+        >
+          <Drawer.Overlay backgroundOpacity={0.38} blur={6} />
+          <Drawer.Content
+            aria-busy={busy || undefined}
+            className={cn(
+              "max-h-[90dvh] rounded-t-[24px] p-5 safe-bottom",
+              className
+            )}
+            styles={{
+              content: {
+                borderRadius: "24px 24px 0 0",
+                maxHeight: "90dvh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+              },
+            }}
+          >
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]"
+            />
+            {children}
+          </Drawer.Content>
+        </Drawer.Root>
+      </DialogKindContext.Provider>
+    );
+  }
+
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <DialogContent className={className} aria-busy={busy || undefined}>
-        {children}
-      </DialogContent>
-    </Dialog>
+    <DialogKindContext.Provider value="modal">
+      <MantineModal.Root
+        opened
+        onClose={handleClose}
+        centered
+        size={size}
+        radius={20}
+        closeOnClickOutside={!busy}
+        closeOnEscape={!busy}
+        returnFocus={false}
+        transitionProps={{ duration: 160, transition: "pop" }}
+      >
+        <MantineModal.Overlay backgroundOpacity={0.34} blur={8} />
+        <MantineModal.Content
+          aria-busy={busy || undefined}
+          className={cn(
+            "max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain p-6",
+            className
+          )}
+        >
+          {children}
+        </MantineModal.Content>
+      </MantineModal.Root>
+    </DialogKindContext.Provider>
   );
 }
 
@@ -486,15 +638,20 @@ export function ModalCloseButton({
   className?: string;
 }) {
   return (
-    <Button
+    <ActionIcon
       ref={buttonRef}
-      variant="ghost"
-      size="icon"
+      variant="subtle"
+      color="gray"
+      radius={999}
+      size={34}
       onClick={onClick}
       aria-label="关闭"
-      className={className}
+      className={cn(
+        "shrink-0 bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+        className
+      )}
     >
-      <IconClose size={19} />
-    </Button>
+      <IconClose size={17} />
+    </ActionIcon>
   );
 }

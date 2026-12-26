@@ -16,7 +16,7 @@ export function SelectionSelectedTab({
 }) {
   return (
     <Card className="overflow-hidden p-0!">
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-5 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
         <span>
           {selectedPage
             ? `已选 ${selectedPage.total} 门 · 共 ${selectedPage.totalCredits.toFixed(1)} 学分`
@@ -26,7 +26,7 @@ export function SelectionSelectedTab({
       {loading ? (
         <SkeletonList rows={4} label="正在加载已选课程…" />
       ) : !selectedPage || selectedPage.items.length === 0 ? (
-        <div className="p-5">
+        <div className="p-6">
           <EmptyState
             compact
             title="暂无已选课程"
@@ -42,11 +42,11 @@ export function SelectionSelectedTab({
           {selectedPage.items.map((c) => (
             <div
               key={`${c.actionId}:${c.courseCode}`}
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
+                  <span className="text-[15px] font-semibold text-[var(--text-primary)]">
                     {c.courseName}
                   </span>
                   {c.lotteryStatus && <Badge tone="brand">{c.lotteryStatus}</Badge>}
@@ -73,13 +73,14 @@ export function SelectionSelectedTab({
                   )}
                 </div>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => onRequestDrop(c)}
-                className="min-h-9 shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 text-xs font-medium text-[var(--danger-text)] transition-[filter] duration-150 hover:brightness-95"
+                className="border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] hover:brightness-95"
               >
                 退课
-              </button>
+              </Button>
             </div>
           ))}
         </div>

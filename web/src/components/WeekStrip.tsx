@@ -16,18 +16,32 @@ export function WeekStrip({
         const date = dates?.[String(weekday)];
         const dayNumber = date && Number(date.split("-").at(-1));
         const hasClass = occupied.has(weekday);
+        const active = day === weekday;
         return (
           <button
             key={label}
             type="button"
             onClick={() => onChange(weekday)}
-            aria-pressed={day === weekday}
+            aria-pressed={active}
             title={date}
-            className="group flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-accent aria-pressed:bg-primary aria-pressed:text-white"
+            className={cn(
+              "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-xs transition-all duration-150",
+              active
+                ? "bg-[var(--brand)] text-white shadow-[0_2px_10px_rgba(0,113,227,0.28)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+            )}
           >
-            <span>{label}</span>
+            <span className={cn("text-[11px] font-medium", active && "text-white/85")}>
+              {label}
+            </span>
             {!!dayNumber && (
-              <time dateTime={date} className="text-base font-semibold leading-tight">
+              <time
+                dateTime={date}
+                className={cn(
+                  "text-[15px] font-semibold leading-tight tabular-nums",
+                  active ? "text-white" : "text-[var(--text-primary)]"
+                )}
+              >
                 {dayNumber}
                 <span className="sr-only">日</span>
               </time>
@@ -36,8 +50,12 @@ export function WeekStrip({
             <span
               aria-hidden="true"
               className={cn(
-                "mt-0.5 size-1 rounded-full",
-                hasClass && "bg-[var(--brand-ink)] group-aria-pressed:bg-white"
+                "mt-0.5 size-1 rounded-full transition-opacity",
+                hasClass
+                  ? active
+                    ? "bg-white"
+                    : "bg-[var(--brand)]"
+                  : "opacity-0"
               )}
             />
           </button>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Modal as MantineModal } from "@mantine/core";
 import { appearances, primaryNav, services, type RouteKey } from "../lib/navigation";
 import type { ThemeMode } from "../lib/transport";
 import { cn } from "../lib/utils";
 import { IconCheck, IconRefresh, IconSearch } from "./Icons";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export interface QuickJumpAction {
   id: string;
@@ -81,6 +81,8 @@ export function QuickJump({
     if (open) {
       setQuery("");
       setActiveIndex(0);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+      return () => window.clearTimeout(timer);
     }
   }, [open]);
 
@@ -164,11 +166,19 @@ export function QuickJump({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex max-w-lg flex-col gap-0 overflow-hidden p-0">
-        <DialogTitle className="sr-only">快速跳转与操作</DialogTitle>
-        <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
-          <IconSearch size={17} className="shrink-0 text-[var(--text-muted)]" />
+    <MantineModal.Root
+      opened={open}
+      onClose={() => setOpen(false)}
+      size={540}
+      radius={20}
+      yOffset="12dvh"
+      transitionProps={{ duration: 150, transition: "pop" }}
+    >
+      <MantineModal.Overlay backgroundOpacity={0.32} blur={10} />
+      <MantineModal.Content className="overflow-hidden p-0!">
+        <MantineModal.Title className="sr-only">快速跳转与操作</MantineModal.Title>
+        <div className="flex items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
+          <IconSearch size={18} className="shrink-0 text-[var(--text-muted)]" />
           <input
             ref={inputRef}
             type="search"
@@ -199,9 +209,9 @@ export function QuickJump({
                 runItem(filtered[clampedIndex]);
               }
             }}
-            className="min-h-8 min-w-0 flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="min-h-8 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
-          <kbd className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-muted)] sm:inline">
+          <kbd className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)] sm:inline">
             Esc
           </kbd>
         </div>
@@ -211,16 +221,16 @@ export function QuickJump({
           id="quick-jump-listbox"
           role="listbox"
           aria-label="快捷跳转列表"
-          className="max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain p-2"
+          className="max-h-[min(56dvh,23rem)] overflow-y-auto overscroll-contain p-2"
         >
           {grouped.length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+            <p className="py-10 text-center text-sm text-[var(--text-muted)]">
               没有匹配的页面或操作
             </p>
           ) : (
             grouped.map(([group, entries]) => (
               <div key={group} className="mb-2 last:mb-0">
-                <div className="px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)]">
+                <div className="px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[var(--text-muted)]">
                   {group}
                 </div>
                 <div className="space-y-0.5">
@@ -236,7 +246,7 @@ export function QuickJump({
                         onMouseEnter={() => setActiveIndex(flatIndex)}
                         onClick={() => runItem(item)}
                         className={cn(
-                          "flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors",
+                          "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors",
                           selected
                             ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                             : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
@@ -266,7 +276,7 @@ export function QuickJump({
             ))
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </MantineModal.Content>
+    </MantineModal.Root>
   );
 }

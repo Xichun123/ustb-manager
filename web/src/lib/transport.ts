@@ -160,11 +160,12 @@ export function applyThemeToDocument(mode: ThemeMode): boolean {
   const root = document.documentElement;
   root.classList.toggle("dark", isDark);
   root.style.colorScheme = isDark ? "dark" : "light";
+  root.setAttribute("data-mantine-color-scheme", isDark ? "dark" : "light");
 
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
     const dark =
       mode === "system" ? (meta.getAttribute("media") ?? "").includes("dark") : isDark;
-    meta.setAttribute("content", dark ? "#0e1522" : "#f3f6fb");
+    meta.setAttribute("content", dark ? "#000000" : "#f5f5f7");
   });
   return isDark;
 }

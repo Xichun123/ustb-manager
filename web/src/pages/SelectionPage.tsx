@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert } from "@mantine/core";
 import {
   api,
   getErrorMessage,
@@ -61,7 +62,7 @@ export function SelectionPage({
   const [time, setTime] = useState<FreeTimeFilter>(ANY_FREE_TIME);
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [sort, setSort] = useState<SelectionSortMode>("default");
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [contextAttempt, setContextAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
@@ -90,7 +91,11 @@ export function SelectionPage({
   });
 
   const activeFilterCount =
-    (college ? 1 : 0) + (category ? 1 : 0) + (campus ? 1 : 0) + (time.freeWeekday > 0 ? 1 : 0);
+    (college ? 1 : 0) +
+    (category ? 1 : 0) +
+    (campus ? 1 : 0) +
+    (time.freeWeekday > 0 ? 1 : 0) +
+    (sort !== "default" ? 1 : 0);
 
   function clearFilters() {
     setCollege("");
@@ -247,7 +252,7 @@ export function SelectionPage({
     courses && courses.pageSize > 0 ? Math.max(1, Math.ceil(courses.total / courses.pageSize)) : 1;
 
   return (
-    <div className="space-y-3.5 lg:space-y-4">
+    <div className="space-y-4 lg:space-y-5">
       <SelectionHeader
         ctx={ctx}
         subTab={subTab}
@@ -275,16 +280,20 @@ export function SelectionPage({
         />
       )}
       {actions.feedback && (
-        <div
+        <Alert
           role="status"
-          className={`rounded-xl border px-3.5 py-2.5 text-sm ${
+          variant="light"
+          color={actions.feedback.ok ? "green" : "orange"}
+          radius={16}
+          className={
             actions.feedback.ok
-              ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]"
-              : "border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)]"
-          }`}
+              ? "border border-[var(--ok-border)] bg-[var(--ok-soft)] px-4 py-3 text-sm text-[var(--ok-text)]"
+              : "border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-3 text-sm text-[var(--warn-text)]"
+          }
+          styles={{ message: { color: "inherit", fontWeight: 500 } }}
         >
           {actions.feedback.text}
-        </div>
+        </Alert>
       )}
 
       {subTab === "browse" && (
@@ -293,28 +302,40 @@ export function SelectionPage({
             <SelectionFilters
               ctx={ctx}
               keyword={keyword}
-              onKeywordChange={(v) => { setKeyword(v); setPage(1); }}
+              onKeywordChange={(v) => {
+                setKeyword(v);
+                setPage(1);
+              }}
               compositionProps={compositionProps}
               college={college}
-              onCollegeChange={(v) => { setCollege(v); setPage(1); }}
+              onCollegeChange={(v) => {
+                setCollege(v);
+                setPage(1);
+              }}
               category={category}
-              onCategoryChange={(v) => { setCategory(v); setPage(1); }}
+              onCategoryChange={(v) => {
+                setCategory(v);
+                setPage(1);
+              }}
               campus={campus}
-              onCampusChange={(v) => { setCampus(v); setPage(1); }}
+              onCampusChange={(v) => {
+                setCampus(v);
+                setPage(1);
+              }}
               time={time}
               onTimeChange={changeTime}
               onlyAvailable={onlyAvailable}
               onOnlyAvailableChange={setOnlyAvailable}
               sort={sort}
               onSortChange={setSort}
-              mobileFiltersOpen={mobileFiltersOpen}
-              onToggleMobileFilters={() => setMobileFiltersOpen((v) => !v)}
+              filtersOpen={filtersOpen}
+              onFiltersOpenChange={setFiltersOpen}
               activeFilterCount={activeFilterCount}
               onClearFilters={clearFilters}
             />
 
             {incomplete ? (
-              <p role="status" className="py-8 text-center text-sm text-[var(--text-muted)]">
+              <p role="status" className="py-10 text-center text-sm text-[var(--text-muted)]">
                 选好起始和结束节次后，自动查询空闲时段的课程。
               </p>
             ) : loading ? (
@@ -324,7 +345,7 @@ export function SelectionPage({
             ) : error ? null : !courses || courses.items.length === 0 ? (
               <EmptyState title="暂无符合条件的可选课程" detail="尝试放宽关键词或筛选条件" />
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <SelectionResults
                   courses={courses}
                   searching={!!queryKeyword}

@@ -101,142 +101,154 @@ export function ProfilePage({
   const direct = effectiveMode === "client-direct";
 
   return (
-    <div className="space-y-5">
-      <h1>我的</h1>
+    <div className="space-y-5 sm:space-y-6">
+      <header>
+        <h1>我的</h1>
+        <p className="mt-1 text-[13px] text-[var(--text-muted)]">账号档案、外观偏好与服务入口</p>
+      </header>
+
+      <Card className="flex items-center gap-4 sm:gap-5">
+        {loading ? (
+          <div role="status" aria-busy="true" className="flex w-full items-center gap-4">
+            <span className="sr-only">正在读取个人档案…</span>
+            <Skeleton className="size-16 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-3.5 w-56 max-w-full" />
+            </div>
+          </div>
+        ) : profile ? (
+          <>
+            <div className="grid size-16 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-lg font-bold text-[var(--brand-ink)] sm:size-[4.5rem] sm:text-xl">
+              {profile.name?.slice(-2) || "我"}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                {profile.name || "已登录学生"}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)] tabular-nums">
+                {[profile.studentId, profile.grade && `${profile.grade} 级`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                {[profile.college, profile.major, profile.className].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="w-full">
+            <ErrorBanner
+              message={profileError || "暂时无法读取个人档案"}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          </div>
+        )}
+      </Card>
+
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-5">
-          <Card className="flex items-center gap-4">
-            {loading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                className="flex w-full items-center gap-4"
-              >
-                <span className="sr-only">正在读取个人档案…</span>
-                <Skeleton className="size-14 shrink-0 rounded-full sm:size-16" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-5 w-32" />
-                  <Skeleton className="h-4 w-44" />
-                  <Skeleton className="h-3.5 w-56 max-w-full" />
-                </div>
-              </div>
-            ) : profile ? (
-              <>
-                <div className="grid size-14 shrink-0 place-items-center rounded-full bg-secondary text-lg font-semibold text-secondary-foreground sm:size-16">
-                  {profile.name?.slice(-2) || "我"}
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-bold">{profile.name || "已登录学生"}</h2>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                    {[profile.studentId, profile.grade && `${profile.grade} 级`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {[profile.college, profile.major, profile.className]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <div className="w-full">
-                <ErrorBanner
-                  message={profileError || "暂时无法读取个人档案"}
-                  onRetry={() => setAttempt((n) => n + 1)}
-                />
-              </div>
-            )}
-          </Card>
-
           <Card>
-            <SectionTitle title="外观设置" />
+            <SectionTitle title="外观设置" subtitle="支持跟随系统自动切换浅色与深色模式" />
             <div
               role="group"
               aria-label="选择外观主题"
-              className="grid grid-cols-3 gap-2 sm:gap-3"
+              className="grid grid-cols-3 gap-2.5 sm:gap-3.5"
             >
-              {appearances.map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={theme === key}
-                  onClick={() => onThemeChange(key)}
-                  className="flex min-w-0 flex-col gap-2 rounded-xl border p-2 text-xs text-[var(--text-secondary)] hover:bg-muted aria-pressed:border-ring aria-pressed:bg-secondary aria-pressed:font-semibold aria-pressed:text-secondary-foreground"
-                >
-                  <span
-                    aria-hidden="true"
+              {appearances.map(({ key, label, icon: Icon }) => {
+                const active = theme === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onThemeChange(key)}
                     className={cn(
-                      "theme-sample",
-                      key === "system"
-                        ? "sample-system"
-                        : key === "light"
-                          ? "sample-light"
-                          : "sample-dark"
+                      "flex min-w-0 flex-col gap-2.5 rounded-2xl border p-2.5 text-xs transition-all duration-150",
+                      active
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)] ring-1 ring-[var(--brand)]/25"
+                        : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     )}
-                  />
-                  <span className="flex w-full items-center justify-center gap-1.5">
-                    <Icon size={15} className="hidden sm:inline" />
-                    {label}
-                    {theme === key && <Check size={14} className="hidden sm:inline" />}
-                  </span>
-                </button>
-              ))}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "theme-sample",
+                        key === "system"
+                          ? "sample-system"
+                          : key === "light"
+                            ? "sample-light"
+                            : "sample-dark"
+                      )}
+                    />
+                    <span className="flex w-full items-center justify-center gap-1.5">
+                      <Icon size={14} className="hidden sm:inline" />
+                      <span>{label}</span>
+                      {active && <Check size={13} className="hidden sm:inline" />}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </Card>
 
           <Card>
             <SectionTitle title="连接与数据保护" />
             <div className="flex items-start gap-3">
-              <ShieldCheck size={20} className="shrink-0 text-[var(--ok-text)]" />
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
+                <ShieldCheck size={18} />
+              </span>
               <div className="text-sm leading-relaxed">
-                <p className="font-semibold">{direct ? "本地直连" : "网页服务"}</p>
-                <p className="mt-1 text-muted-foreground">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  {direct ? "本地直连" : "网页服务"}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
                   {direct
                     ? "当前设备直接连接学校系统，登录凭据加密保存在本机。"
                     : "网页服务加密保存登录状态。退出后会清理当前会话与离线缓存。"}
                 </p>
               </div>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t pt-4">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-4">
               {!direct && onOpenDownload && (
-                <Button
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={onOpenDownload}
-                >
-                  <IconDownload size={16} />
+                <Button variant="outline" className="w-full sm:w-auto" onClick={onOpenDownload}>
+                  <IconDownload size={15} />
                   下载多端客户端
                 </Button>
               )}
               <Button
                 variant="outline"
-                className="w-full text-[var(--danger-text)] sm:w-auto"
+                className="w-full border-[var(--danger-border)] bg-[var(--danger-soft)]/55 text-[var(--danger-text)] hover:bg-[var(--danger-soft)] sm:w-auto"
                 onClick={() => {
                   setLogoutError(null);
                   setConfirmLogout(true);
                 }}
               >
-                <LogOut size={16} />
+                <LogOut size={15} />
                 退出教务登录
               </Button>
             </div>
           </Card>
         </div>
 
-        <Card>
-          <SectionTitle title="教务服务" />
-          <div className="divide-y">
+        <Card className="overflow-hidden p-0!">
+          <div className="border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
+            <SectionTitle title="全部教务服务" />
+          </div>
+          <div className="divide-y divide-[var(--border-subtle)]">
             {services.map(({ key, icon: Icon, label }) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => onNavigate(key)}
-                className="flex min-h-14 w-full items-center gap-3 text-left text-sm font-medium hover:text-secondary-foreground"
+                className="flex min-h-13.5 w-full items-center gap-3.5 px-5 text-left text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]/75 hover:text-[var(--brand-ink)] sm:px-6"
               >
-                <Icon size={19} className="shrink-0 text-secondary-foreground" />
-                {label}
-                <ChevronRight size={16} className="ml-auto text-muted-foreground" />
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-ink)]">
+                  <Icon size={16} />
+                </span>
+                <span>{label}</span>
+                <ChevronRight size={15} className="ml-auto text-[var(--text-muted)]" />
               </button>
             ))}
           </div>

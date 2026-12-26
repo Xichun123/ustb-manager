@@ -105,7 +105,7 @@ export async function loginViaCookie(
 
   await app.open("/");
   await expect(screen.getByText("北科教务")).toBeVisible({ timeout: 10_000 });
-  await screen.getByRole("button", "导入凭证").click();
+  await screen.getByRole("radio", "导入凭证").click();
   await screen.getByRole("textbox").fill(cookie);
   await screen.getByRole("button", "验证并登录").click();
 

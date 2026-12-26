@@ -56,34 +56,46 @@ export function GradeDetails({
 
   return (
     <DetailPanel label={course.courseName} onClose={onClose}>
-      <div className="border-b p-5">
+      <div className="border-b border-[var(--border-subtle)] p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold leading-snug">{course.courseName}</h2>
-            <p className="mt-1.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            <h2 className="text-lg font-bold leading-snug tracking-tight text-[var(--text-primary)]">
+              {course.courseName}
+            </h2>
+            <p className="mt-1.5 flex flex-wrap gap-x-2 text-xs text-[var(--text-muted)]">
               <span>{termLabel(course.term)}</span>
+              <span aria-hidden="true">·</span>
               <span>{course.credit.toFixed(1)} 学分</span>
             </p>
           </div>
           <ModalCloseButton onClick={onClose} />
         </div>
-        <dl className="mt-5 flex flex-wrap items-end justify-between gap-2">
+
+        <dl className="mt-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <dt className="text-xs text-muted-foreground">教务总评成绩</dt>
-            <dd className={`mt-1 text-3xl font-bold ${scoreToneClass(course.score, course.passed)}`}>
+            <dt className="text-xs font-medium text-[var(--text-muted)]">教务总评成绩</dt>
+            <dd
+              className={`mt-1 text-[34px] font-bold leading-none tracking-tight tabular-nums ${scoreToneClass(
+                course.score,
+                course.passed
+              )}`}
+            >
               {course.score || "—"}
             </dd>
           </div>
           {rankDetail && (
             <div className="text-right">
-              <dt className="text-xs text-muted-foreground">单科排名</dt>
-              <dd className="mt-1 text-base font-semibold tabular-nums">{rankDetail}</dd>
+              <dt className="text-xs font-medium text-[var(--text-muted)]">单科排名</dt>
+              <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)] tabular-nums">
+                {rankDetail}
+              </dd>
             </div>
           )}
         </dl>
       </div>
-      <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5">
-        <h3 className="text-sm font-semibold">评分组成明细</h3>
+
+      <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
+        <h3 className="text-[13px] font-semibold text-[var(--text-secondary)]">评分组成明细</h3>
         {error ? (
           <ErrorBanner message={error} onRetry={() => setAttempt((number) => number + 1)} />
         ) : !components ? (
@@ -91,18 +103,20 @@ export function GradeDetails({
         ) : !components.length ? (
           <EmptyState compact title="暂无评分组成明细" />
         ) : (
-          <ul className="space-y-5">
+          <ul className="space-y-4">
             {components.map((part, index) => (
               <li key={index} className="space-y-2 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-1">
-                  <span>
-                    <span>{part.name || "分项"}</span>
-                    {part.weight != null && `（${part.weight}%）`}
+                  <span className="text-[var(--text-primary)]">
+                    <span className="font-medium">{part.name || "分项"}</span>
+                    {part.weight != null && (
+                      <span className="text-xs text-[var(--text-muted)]">（{part.weight}%）</span>
+                    )}
                   </span>
                   <strong className="shrink-0 font-semibold tabular-nums">
                     {part.score ?? "—"}
                     {part.maxScore != null && (
-                      <span className="text-xs font-normal text-muted-foreground">
+                      <span className="text-xs font-normal text-[var(--text-muted)]">
                         {" "}
                         / {part.maxScore}
                       </span>
@@ -110,7 +124,12 @@ export function GradeDetails({
                   </strong>
                 </div>
                 {part.maxScore != null && part.maxScore > 0 && part.score != null && (
-                  <ProgressBar label={part.name || "分项"} value={part.score} max={part.maxScore} />
+                  <ProgressBar
+                    label={part.name || "分项"}
+                    value={part.score}
+                    max={part.maxScore}
+                    size="sm"
+                  />
                 )}
               </li>
             ))}

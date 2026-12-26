@@ -1,10 +1,11 @@
+import { Table } from "@mantine/core";
 import { Badge } from "../../components/UI";
 import { IconChevronRight } from "../../components/Icons";
 import { gradeKey, scoreToneClass } from "../../lib/grades";
 import { termLabel } from "../../lib/schedule";
 import type { GradeItem } from "../../lib/transport";
+import { cn } from "../../lib/utils";
 
-// Rows past this index render lazily (content-visibility) to keep long lists fast.
 const DEFERRED_ROW_INDEX = 12;
 
 interface GradeRowsProps {
@@ -20,29 +21,35 @@ function rankText(item: GradeItem) {
 function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
   return (
     <div className="overflow-x-auto">
-      <table className="grades-table w-full border-collapse text-left text-sm [&_th]:whitespace-nowrap">
-        <thead>
-          <tr className="border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--text-muted)]">
-            <th className="py-2.5 pl-5 pr-3 font-medium">课程名称</th>
-            <th className="px-3 py-2.5 font-medium">性质</th>
-            <th className="px-3 py-2.5 text-right font-medium">学分</th>
-            <th className="px-3 py-2.5 text-right font-medium">单科排名</th>
-            <th className="py-2.5 pl-3 pr-5 text-right font-medium">总评成绩</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-[var(--border-subtle)]">
+      <Table
+        horizontalSpacing="md"
+        verticalSpacing="sm"
+        tabularNums
+        className="grades-table w-full text-left text-sm [&_th]:whitespace-nowrap"
+      >
+        <Table.Thead>
+          <Table.Tr className="border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--text-muted)]">
+            <Table.Th className="py-2.5 pl-5 pr-3 font-medium">课程名称</Table.Th>
+            <Table.Th className="px-3 py-2.5 font-medium">性质</Table.Th>
+            <Table.Th className="px-3 py-2.5 text-right font-medium">学分</Table.Th>
+            <Table.Th className="px-3 py-2.5 text-right font-medium">单科排名</Table.Th>
+            <Table.Th className="py-2.5 pl-3 pr-5 text-right font-medium">总评成绩</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody className="divide-y divide-[var(--border-subtle)]">
           {rows.map((item) => {
             const rowId = gradeKey(item);
             const isActive = activeId === rowId;
             return (
-              <tr
+              <Table.Tr
                 key={rowId}
                 onClick={() => onPick(rowId)}
-                className={`cursor-pointer transition-colors duration-150 ${
-                  isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-hover)]"
-                }`}
+                className={cn(
+                  "cursor-pointer transition-colors duration-150",
+                  isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-subtle)]/75"
+                )}
               >
-                <td className="py-3 pl-5 pr-3">
+                <Table.Td className="py-3.5 pl-5 pr-3">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -55,44 +62,45 @@ function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                      className={`text-left ${
+                      className={cn(
+                        "text-left",
                         isActive
                           ? "font-semibold text-[var(--brand-ink)]"
                           : "font-medium text-[var(--text-primary)]"
-                      }`}
+                      )}
                     >
                       {item.courseName}
                     </button>
                     {item.passed === false && <Badge tone="rose">未通过</Badge>}
                   </div>
                   {item.courseCode && (
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {item.courseCode}
                       {item.examAttempt ? ` · ${item.examAttempt}` : ""}
                     </div>
                   )}
-                </td>
-                <td className="px-3 py-3 text-xs text-[var(--text-secondary)]">
+                </Table.Td>
+                <Table.Td className="px-3 py-3.5 text-xs text-[var(--text-secondary)]">
                   <span className="inline-block w-max max-w-24">{item.courseNature || "—"}</span>
-                </td>
-                <td className="px-3 py-3 text-right text-xs text-[var(--text-secondary)] tabular-nums">
+                </Table.Td>
+                <Table.Td className="px-3 py-3.5 text-right text-xs text-[var(--text-secondary)] tabular-nums">
                   {item.credit.toFixed(1)}
-                </td>
-                <td className="px-3 py-3 text-right text-xs whitespace-nowrap text-[var(--text-secondary)] tabular-nums">
+                </Table.Td>
+                <Table.Td className="px-3 py-3.5 text-right text-xs whitespace-nowrap text-[var(--text-secondary)] tabular-nums">
                   {item.rank != null && item.rank > 0 ? `单科排名 ${item.rank}${rankText(item)}` : "—"}
-                </td>
-                <td className="py-3 pl-3 pr-5 text-right tabular-nums">
+                </Table.Td>
+                <Table.Td className="py-3.5 pl-3 pr-5 text-right tabular-nums">
                   <span
                     className={`text-base font-semibold ${scoreToneClass(item.score, item.passed)}`}
                   >
                     {item.score || "—"}
                   </span>
-                </td>
-              </tr>
+                </Table.Td>
+              </Table.Tr>
             );
           })}
-        </tbody>
-      </table>
+        </Table.Tbody>
+      </Table>
     </div>
   );
 }
@@ -114,16 +122,19 @@ function GradeList({
             key={rowId}
             type="button"
             onClick={() => onPick(rowId)}
-            className={`group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-[background-color] duration-150 ${
-              isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-hover)]"
-            } ${deferred ? "list-row-deferred" : ""}`}
+            className={cn(
+              "group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150",
+              isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-subtle)]/75",
+              deferred && "list-row-deferred"
+            )}
           >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`break-words text-sm font-semibold ${
+                  className={cn(
+                    "break-words text-sm font-semibold",
                     isActive ? "text-[var(--brand-ink)]" : "text-[var(--text-primary)]"
-                  }`}
+                  )}
                 >
                   {item.courseName}
                 </span>
@@ -178,7 +189,6 @@ export function GradeTermSection({
   onPick,
 }: GradeRowsProps & {
   termKey: string;
-  // Index of this section's first row across all sections on the page.
   startIndex: number;
   tableView: boolean;
   showPageScope: boolean;
@@ -190,7 +200,7 @@ export function GradeTermSection({
         tableView && startIndex >= DEFERRED_ROW_INDEX ? "list-row-deferred" : ""
       }`}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
         <span>{termLabel(termKey)}</span>
         <span className="tabular-nums text-[var(--text-muted)]">
           {showPageScope && "本页 "}

@@ -11,22 +11,34 @@ import {
   type DisplayCourse,
 } from "../../lib/schedule";
 import type { ScheduleResult } from "../../lib/transport";
-import { Badge, useMedia } from "../../components/UI";
+import { Badge, ProgressBar, useMedia } from "../../components/UI";
+import { cn } from "../../lib/utils";
 
-function slotStyle(courses: DisplayCourse[]): string {
+function slotStyle(courses: DisplayCourse[]): { box: string; barColor: string | null } {
   const first = courses[0];
   if (!first.origin) {
-    return "border-transparent bg-[var(--course-bg)] text-[var(--course-ink)]";
+    return {
+      box: "border-transparent bg-[var(--course-bg)] text-[var(--course-ink)]",
+      barColor: "var(--course-accent)",
+    };
   }
   const hasMixedOrigins = courses.some((c) => c.origin !== first.origin);
   if (hasMixedOrigins) {
-    return "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]";
+    return {
+      box: "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]",
+      barColor: "#ff3b30",
+    };
   }
   if (first.origin === "已选") {
-    return "border-transparent bg-secondary text-secondary-foreground";
+    return {
+      box: "border-transparent bg-[var(--brand-soft)] text-[var(--brand-ink)]",
+      barColor: "var(--brand)",
+    };
   }
-  // Cart course: uniform dashed border without any one-sided stripe
-  return "border-dashed border-[var(--text-muted)] bg-[var(--bg-subtle)] text-[var(--text-primary)]";
+  return {
+    box: "border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/90 text-[var(--text-primary)]",
+    barColor: null,
+  };
 }
 
 export function ScheduleGrid({
@@ -44,7 +56,6 @@ export function ScheduleGrid({
   personalWeek: boolean;
   onSelect: (courses: DisplayCourse[]) => void;
 }) {
-  // Only run minute-level clock updates for the active personal teaching week.
   const now = useClock(personalWeek);
   const todayISO = localDate(now);
   const currentWeekday = now.getDay() || 7;
@@ -75,13 +86,13 @@ export function ScheduleGrid({
         .sort((a, b) => a.startPeriod - b.startPeriod)
         .find((course) => !courseTiming(course, periods, now).finished);
     return (
-      <div className="p-3">
+      <div className="p-4">
         <div className="mb-4">
           <WeekStrip day={selectedDay} onChange={setSelectedDay} dates={dates} items={scheduledItems} />
         </div>
 
         {daySlots.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 py-10 text-center text-sm text-[var(--text-muted)]">
+          <div className="rounded-2xl bg-[var(--bg-subtle)]/65 py-10 text-center text-sm text-[var(--text-muted)]">
             {WEEKDAYS[selectedDay - 1]}暂无定时排课
           </div>
         ) : (
@@ -89,20 +100,32 @@ export function ScheduleGrid({
             {daySlots.map(({ start, end, courses }) => {
               const startTime = periods[start - 1]?.start;
               const endTime = periods[end - 1]?.end;
+              const style = slotStyle(courses);
               return (
                 <button
                   key={start}
                   data-course={courseTone(courses[0])}
                   type="button"
                   onClick={() => onSelect(courses)}
-                  className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left ${slotStyle(courses)}`}
+                  className={cn(
+                    "relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border py-3.5 pr-3.5 text-left transition-all duration-150 hover:brightness-97 dark:hover:brightness-110",
+                    style.barColor ? "pl-4.5" : "pl-3.5",
+                    style.box
+                  )}
                 >
-                  <div className="w-[5.75rem] shrink-0 text-left text-xs tabular-nums">
+                  {style.barColor && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-2.5 left-1.5 w-[3px] rounded-full"
+                      style={{ backgroundColor: style.barColor }}
+                    />
+                  )}
+                  <div className="w-[5.25rem] shrink-0 text-left text-xs tabular-nums">
                     <div className="font-semibold">
                       第 {start === end ? start : `${start}–${end}`} 节
                     </div>
                     {startTime && endTime && (
-                      <div className="mt-0.5 whitespace-nowrap text-xs">
+                      <div className="mt-0.5 whitespace-nowrap opacity-80">
                         {startTime}–{endTime}
                       </div>
                     )}
@@ -124,19 +147,19 @@ export function ScheduleGrid({
                               <Badge tone="brand">下一节</Badge>
                             )}
                           </div>
-                          <div className="mt-1 text-xs">
+                          <div className="mt-1 text-xs opacity-85">
                             {[c.location, c.teacher, c.weekText].filter(Boolean).join(" · ")}
                           </div>
                           {status?.ongoing && status.duration > 0 && (
-                            <span
-                              aria-hidden="true"
-                              className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-current/15"
-                            >
-                              <span
-                                className="block h-full rounded-full bg-emerald-600 dark:bg-emerald-400 motion-safe:transition-[width] motion-safe:duration-200"
-                                style={{ width: `${status.progress}%` }}
+                            <div className="mt-2">
+                              <ProgressBar
+                                value={status.progress}
+                                max={100}
+                                tone="emerald"
+                                size="xs"
+                                label={`${c.courseName}进度`}
                               />
-                            </span>
+                            </div>
                           )}
                         </div>
                       );
@@ -155,7 +178,7 @@ export function ScheduleGrid({
     <div className="relative">
       <div role="region" aria-label="每周课程表">
         <div className="week-grid grid grid-cols-[2rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
-          <div className="sticky top-0 z-20 flex h-12 items-center justify-center border-r border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-muted)]">
+          <div className="sticky top-0 z-20 flex h-13 items-center justify-center border-r border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md">
             节次
           </div>
           {WEEKDAYS.map((day, idx) => {
@@ -164,21 +187,26 @@ export function ScheduleGrid({
             return (
               <div
                 key={day}
-                className={`sticky top-0 z-20 flex h-12 flex-col items-center justify-center border-b border-[var(--border-subtle)] px-1 text-center ${
-                  idx > 0 ? "border-l border-l-[var(--border-subtle)]/70" : ""
-                } ${isToday ? "bg-[var(--brand-soft)]" : "bg-muted"}`}
+                className={cn(
+                  "sticky top-0 z-20 flex h-13 flex-col items-center justify-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-1 text-center backdrop-blur-md",
+                  idx > 0 && "border-l border-l-[var(--border-subtle)]"
+                )}
               >
                 <span
-                  className={`text-xs font-semibold ${
-                    isToday ? "text-[var(--brand-ink)]" : "text-[var(--text-primary)]"
-                  }`}
+                  className={cn(
+                    "text-[11px] font-semibold",
+                    isToday ? "text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
+                  )}
                 >
                   {day}
                 </span>
                 <span
-                  className={`mt-0.5 text-xs leading-none tabular-nums ${
-                    isToday ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
-                  }`}
+                  className={cn(
+                    "mt-0.5 text-xs leading-none tabular-nums",
+                    isToday
+                      ? "inline-flex items-center justify-center rounded-full bg-[var(--brand)] px-2 py-0.5 font-semibold text-white"
+                      : "font-medium text-[var(--text-primary)]"
+                  )}
                 >
                   {fullDate ? (
                     <>
@@ -193,28 +221,29 @@ export function ScheduleGrid({
             );
           })}
 
-          <div className="schedule-row-track grid auto-rows-[56px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center tabular-nums">
+          <div className="schedule-row-track grid auto-rows-[54px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center tabular-nums">
             {visiblePeriods.map((period) => {
               const isBandBreak = period.number === 4 || period.number === 9;
               return (
                 <div
                   key={period.number}
-                  className={`flex flex-col items-center justify-center gap-0.5 overflow-hidden py-0.5 leading-none ${
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 overflow-hidden py-0.5 leading-none",
                     isBandBreak
-                      ? "border-b-2 border-b-[var(--border-strong)]"
-                      : "border-b border-b-[var(--border-subtle)]/70"
-                  }`}
+                      ? "border-b border-b-[var(--border-strong)]"
+                      : "border-b border-b-[var(--border-subtle)]"
+                  )}
                 >
                   <strong className="text-xs leading-none font-semibold text-[var(--text-primary)]">
                     {period.number}
                   </strong>
                   {period.start && (
-                    <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">
+                    <span className="hidden text-[10px] leading-none text-[var(--text-muted)] sm:block">
                       {period.start}
                     </span>
                   )}
                   {period.end && (
-                    <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">
+                    <span className="hidden text-[10px] leading-none text-[var(--text-muted)] sm:block">
                       {period.end}
                     </span>
                   )}
@@ -234,9 +263,11 @@ export function ScheduleGrid({
             return (
               <div
                 key={day}
-                className={`schedule-row-track relative grid min-w-0 auto-rows-[56px] grid-cols-1 ${
-                  i > 0 ? "border-l border-[var(--border-subtle)]" : ""
-                } ${isToday ? "bg-[var(--brand-soft)]/35" : ""}`}
+                className={cn(
+                  "schedule-row-track relative grid min-w-0 auto-rows-[54px] grid-cols-1",
+                  i > 0 && "border-l border-[var(--border-subtle)]",
+                  isToday && "bg-[var(--brand-soft)]/[0.28]"
+                )}
               >
                 {visiblePeriods.map((period) => {
                   const isBandBreak = period.number === 4 || period.number === 9;
@@ -246,8 +277,8 @@ export function ScheduleGrid({
                       style={{ gridArea: `${period.number} / 1` }}
                       className={
                         isBandBreak
-                          ? "border-b-2 border-b-[var(--border-strong)]"
-                          : "border-b border-b-[var(--border-subtle)]/60"
+                          ? "border-b border-b-[var(--border-strong)]"
+                          : "border-b border-b-[var(--border-subtle)]"
                       }
                     />
                   );
@@ -262,6 +293,7 @@ export function ScheduleGrid({
                   const isOngoing =
                     isActivePersonalToday &&
                     courses.some((course) => courseTiming(course, periods, now).ongoing);
+                  const style = slotStyle(courses);
 
                   return (
                     <button
@@ -283,22 +315,32 @@ export function ScheduleGrid({
                       type="button"
                       onClick={() => onSelect(courses)}
                       style={{ gridArea: `${start} / 1 / ${clampedEnd + 1} / 2` }}
-                      className={`course-slot z-10 m-0.5 flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-lg border p-1.5 text-left text-xs leading-snug transition-[filter] hover:brightness-95 dark:hover:brightness-110 @min-[52rem]:p-2 ${slotStyle(courses)} ${
-                        isOngoing ? "ring-2 ring-[var(--brand)] ring-inset" : ""
-                      }`}
+                      className={cn(
+                        "course-slot relative z-10 m-[3px] flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-[11px] border py-1.5 pr-2 text-left text-xs leading-snug transition-[filter,transform] duration-150 hover:brightness-96 dark:hover:brightness-112 @min-[52rem]:py-2 @min-[52rem]:pr-2.5",
+                        style.barColor ? "pl-2.5 @min-[52rem]:pl-3.5" : "pl-2 @min-[52rem]:pl-2.5",
+                        style.box,
+                        isOngoing && "shadow-[0_2px_10px_rgba(0,113,227,0.16)] ring-1 ring-[var(--brand)]/55 ring-inset"
+                      )}
                     >
+                      {style.barColor && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-1.5 left-1 w-[3px] rounded-full"
+                          style={{ backgroundColor: style.barColor }}
+                        />
+                      )}
                       <span className="block w-full min-w-0">
                         <strong
                           className={
                             span === 1
-                              ? "line-clamp-1"
-                              : "line-clamp-2 text-balance @min-[52rem]:text-sm @min-[52rem]:leading-tight"
+                              ? "line-clamp-1 font-semibold"
+                              : "line-clamp-2 font-semibold text-balance @min-[52rem]:text-[13px] @min-[52rem]:leading-tight"
                           }
                         >
                           {first.courseName}
                         </strong>
                         {multiple && span > 1 && (
-                          <span className="mt-1 block truncate border-t border-current/20 pt-1 font-semibold">
+                          <span className="mt-1 block truncate border-t border-current/15 pt-1 font-semibold">
                             {courses[1].courseName}
                           </span>
                         )}
@@ -315,17 +357,20 @@ export function ScheduleGrid({
                             <span className="block font-semibold">{first.origin}</span>
                           )}
                           <span
-                            className={`slot-location ${span === 1 ? "block truncate" : "line-clamp-2"}`}
+                            className={cn(
+                              "slot-location opacity-85",
+                              span === 1 ? "block truncate" : "line-clamp-2"
+                            )}
                           >
                             {first.location || first.teacher || first.weekText}
                           </span>
                           {span > 1 && !first.origin && first.location && first.teacher && (
-                            <span className="hidden truncate @min-[52rem]:block">
+                            <span className="hidden truncate opacity-75 @min-[52rem]:block">
                               {first.teacher}
                             </span>
                           )}
                           {isOngoing && span > 1 && (
-                            <span className="hidden truncate font-semibold text-[var(--brand-ink)] @min-[44rem]:block">
+                            <span className="mt-0.5 hidden truncate font-semibold text-[var(--brand-ink)] @min-[44rem]:block">
                               上课中
                             </span>
                           )}
@@ -340,13 +385,12 @@ export function ScheduleGrid({
         </div>
       </div>
 
-      {/* Collapsible empty evening periods banner (when periods 10-13 have zero classes) */}
       {canCollapseEvening && (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 px-3 py-1.5 text-center">
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-2 text-center">
           <button
             type="button"
             onClick={() => setShowEmptyEvening((v) => !v)}
-            className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--brand-ink)]"
+            className="text-xs font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--brand-ink)]"
           >
             {showEmptyEvening
               ? `收起晚间空节次（第 10–${periods.length} 节）`

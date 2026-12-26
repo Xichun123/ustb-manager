@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
-import { ErrorBanner, Modal, ModalCloseButton } from "./UI";
+import { ErrorBanner, Modal, ModalCloseButton, ModalTitle } from "./UI";
 
 export interface ConfirmDialogProps {
   title: string;
@@ -37,16 +36,15 @@ export function ConfirmDialog({
   return (
     <Modal
       busy={busy}
+      size={430}
       onClose={() => {
         if (!busy) onCancel();
       }}
-      className="w-full max-w-md space-y-4"
+      className="space-y-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <DialogTitle className="text-lg font-semibold leading-snug text-[var(--text-primary)]">
-            {title}
-          </DialogTitle>
+          <ModalTitle>{title}</ModalTitle>
           {description && (
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
               {description}
@@ -63,7 +61,7 @@ export function ConfirmDialog({
       </div>
 
       {detail && (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-3.5 py-3 text-sm">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-3 text-sm">
           {detail}
         </div>
       )}
@@ -71,7 +69,7 @@ export function ConfirmDialog({
       {note && <p className="text-xs leading-relaxed text-[var(--text-muted)]">{note}</p>}
       {error && <ErrorBanner message={error} />}
 
-      <div className="grid grid-cols-2 gap-3 pt-0.5">
+      <div className="grid grid-cols-2 gap-3 pt-1">
         <Button variant="outline" size="lg" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </Button>

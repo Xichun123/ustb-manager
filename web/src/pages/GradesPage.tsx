@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { NativeSelect } from "@mantine/core";
 import { useCompositionState, useDebouncedValue } from "../lib/useDebounce";
 import {
   extractCourseNatures,
@@ -75,133 +76,134 @@ export function GradesPage({ onSessionExpired }: { onSessionExpired: () => void 
   let sectionStartIndex = 0;
 
   return (
-    <div className="study-pane">
-      <div className="min-w-0 space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1>成绩查询</h1>
-          <select
-            name="gradeTerm"
-            aria-label="筛选成绩学期"
-            value={termCode}
-            onChange={(e) => {
-              setTermCode(e.target.value);
-              setNatureFilter("");
-              setPageNumber(1);
-            }}
-            className="ui-select max-w-full min-w-0 max-sm:max-w-[60%]"
-          >
-            <option value="">全部学期</option>
-            {terms.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </header>
-
-        {summary && <GradesSummaryCard summary={summary} />}
-
-        {summary?.offline && (
-          <OfflineBanner
-            compact
-            message="学分与通过情况来自离线缓存。"
-            onRetry={retry}
-            loading={loading}
-          />
-        )}
-
-        <GradesToolbar
-          keyword={keyword}
-          onKeywordChange={(next) => {
-            setKeyword(next);
+    <div className="space-y-4 sm:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1>成绩查询</h1>
+        <NativeSelect
+          name="gradeTerm"
+          aria-label="筛选成绩学期"
+          size="sm"
+          radius="lg"
+          value={termCode}
+          onChange={(e) => {
+            setTermCode(e.currentTarget.value);
+            setNatureFilter("");
             setPageNumber(1);
           }}
-          compositionProps={compositionProps}
-          countLabel={
-            !loading && !error && page
-              ? natureFilter
-                ? `本页 ${visibleItems.length} 条`
-                : `共 ${page.total} 条`
-              : null
-          }
-          natures={natures}
-          natureFilter={natureFilter}
-          onNatureFilterChange={(nature) => {
-            setNatureFilter(nature);
-            setPicked(undefined);
-          }}
-          sortMode={sortMode}
-          onSortModeChange={setSortMode}
+          data={[
+            { value: "", label: "全部学期" },
+            ...terms.map((t) => ({ value: t.code, label: t.name })),
+          ]}
+          className="min-w-[10.5rem] max-w-full max-sm:max-w-[60%]"
         />
+      </header>
 
-        {error && <ErrorBanner message={error} onRetry={retry} />}
+      <div className="study-pane">
+        <div className="min-w-0 space-y-4 sm:space-y-5">
+          {summary && <GradesSummaryCard summary={summary} />}
 
-        {!error && (
-          <Card className="overflow-hidden p-0!">
-            {loading ? (
-              <SkeletonList rows={6} label="正在加载成绩…" />
-            ) : visibleItems.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  title="暂无符合条件的成绩记录"
-                  action={
-                    (keyword || natureFilter || termCode || sortMode !== "default") && (
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setKeyword("");
-                          setTermCode("");
-                          setSortMode("default");
-                          changePage(1);
-                        }}
-                      >
-                        清除筛选
-                      </Button>
-                    )
-                  }
-                />
-              </div>
-            ) : (
-              <div>
-                {groupedByTerm.map(([termKey, rows]) => {
-                  const startIndex = sectionStartIndex;
-                  sectionStartIndex += rows.length;
-                  return (
-                    <GradeTermSection
-                      key={termKey}
-                      termKey={termKey}
-                      rows={rows}
-                      startIndex={startIndex}
-                      tableView={tableView}
-                      showPageScope={totalPages > 1}
-                      activeId={activeId}
-                      onPick={setPicked}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-        )}
+          {summary?.offline && (
+            <OfflineBanner
+              compact
+              message="学分与通过情况来自离线缓存。"
+              onRetry={retry}
+              loading={loading}
+            />
+          )}
 
-        {!loading && !error && (
-          <PaginationBar
-            page={pageNumber}
-            totalPages={totalPages}
-            label="成绩翻页"
-            onPageChange={changePage}
+          <GradesToolbar
+            keyword={keyword}
+            onKeywordChange={(next) => {
+              setKeyword(next);
+              setPageNumber(1);
+            }}
+            compositionProps={compositionProps}
+            countLabel={
+              !loading && !error && page
+                ? natureFilter
+                  ? `本页 ${visibleItems.length} 条`
+                  : `共 ${page.total} 条`
+                : null
+            }
+            natures={natures}
+            natureFilter={natureFilter}
+            onNatureFilterChange={(nature) => {
+              setNatureFilter(nature);
+              setPicked(undefined);
+            }}
+            sortMode={sortMode}
+            onSortModeChange={setSortMode}
+          />
+
+          {error && <ErrorBanner message={error} onRetry={retry} />}
+
+          {!error && (
+            <Card className="overflow-hidden p-0!">
+              {loading ? (
+                <SkeletonList rows={6} label="正在加载成绩…" />
+              ) : visibleItems.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    title="暂无符合条件的成绩记录"
+                    action={
+                      (keyword || natureFilter || termCode || sortMode !== "default") && (
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setKeyword("");
+                            setTermCode("");
+                            setSortMode("default");
+                            changePage(1);
+                          }}
+                        >
+                          清除筛选
+                        </Button>
+                      )
+                    }
+                  />
+                </div>
+              ) : (
+                <div>
+                  {groupedByTerm.map(([termKey, rows]) => {
+                    const startIndex = sectionStartIndex;
+                    sectionStartIndex += rows.length;
+                    return (
+                      <GradeTermSection
+                        key={termKey}
+                        termKey={termKey}
+                        rows={rows}
+                        startIndex={startIndex}
+                        tableView={tableView}
+                        showPageScope={totalPages > 1}
+                        activeId={activeId}
+                        onPick={setPicked}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {!loading && !error && (
+            <PaginationBar
+              page={pageNumber}
+              totalPages={totalPages}
+              label="成绩翻页"
+              onPageChange={changePage}
+            />
+          )}
+        </div>
+
+        {!loading && !error && detailCourse && (
+          <GradeDetails
+            key={activeId}
+            course={detailCourse}
+            onClose={() => setPicked(null)}
+            onSessionExpired={onSessionExpired}
           />
         )}
       </div>
-
-      {!loading && !error && detailCourse && (
-        <GradeDetails
-          key={activeId}
-          course={detailCourse}
-          onClose={() => setPicked(null)}
-          onSessionExpired={onSessionExpired}
-        />
-      )}
     </div>
   );
 }

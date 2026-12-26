@@ -207,7 +207,7 @@ test.describe("Web Auth & Server Security Contract", () => {
     await expect(screen.getByText("北科教务")).toBeVisible({ timeout: 10_000 });
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
 
-    await screen.getByRole("button", /短信/).click();
+    await screen.getByRole("radio", /短信/).click();
     await screen.getByRole("textbox", /手机号/).fill("10000000000");
     const send = screen.getByRole("button", /发送验证码|获取验证码/);
     await expect(send).toBeVisible();
@@ -217,9 +217,9 @@ test.describe("Web Auth & Server Security Contract", () => {
 
     const failure = screen.getByText("拼图位置有误，请重试");
     await expect(failure).toBeVisible();
-    await screen.getByRole("button", "导入凭证").click();
+    await screen.getByRole("radio", "导入凭证").click();
     await expect(failure).toHaveCount(0);
-    await screen.getByRole("button", "短信登录").click();
+    await screen.getByRole("radio", "短信登录").click();
     await expect(failure).toBeVisible();
     await screen.getByRole("button", "换一张").click();
     await expect(failure).toHaveCount(0);
@@ -238,12 +238,12 @@ test.describe("Web Auth & Server Security Contract", () => {
     await screen.getByRole("button", "仅查看校园网状态").click();
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
-    await screen.getByRole("button", "登录教务").click();
-    await expect(screen.getByRole("button", "导入凭证")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", "登录教务").first().click();
+    await expect(screen.getByRole("radio", "导入凭证")).toBeVisible({ timeout: 8_000 });
 
     // 3. Desktop Cookie login via Ctrl/Meta+Enter shortcut + web-only client download prompt persistence
     await browser.setViewport({ width: 1120, height: 760 });
-    await screen.getByRole("button", "导入凭证").click();
+    await screen.getByRole("radio", "导入凭证").click();
     const cookieBox = screen.getByRole("textbox");
     await cookieBox.fill("SESSION=mock-e2e-session");
     await cookieBox.press("ControlOrMeta+Enter");
@@ -269,6 +269,6 @@ test.describe("Web Auth & Server Security Contract", () => {
 
     await screen.getByRole("button", "退出教务登录").click();
     await screen.getByRole("button", "确认退出").click();
-    await expect(screen.getByRole("button", "导入凭证")).toBeVisible({ timeout: 10_000 });
+    await expect(screen.getByRole("radio", "导入凭证")).toBeVisible({ timeout: 10_000 });
   });
 });

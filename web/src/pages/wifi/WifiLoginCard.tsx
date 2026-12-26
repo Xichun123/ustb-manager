@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ActionIcon, Checkbox, TextInput } from "@mantine/core";
 import type { WifiLoginChallenge } from "../../lib/transport";
 import { canUseSavedPassword, type WifiChannel } from "../../lib/wifi";
 import { Badge, Card } from "../../components/UI";
@@ -75,10 +76,10 @@ export function WifiLoginCard({
       >
         <div className="space-y-3">
           <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
               登录校园网自助服务
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               登录后管理设备，查看月度账单与充值记录。
             </p>
           </div>
@@ -86,7 +87,7 @@ export function WifiLoginCard({
           <div
             role="group"
             aria-label="校园网连接通道"
-            className="line-tabs grid grid-cols-2"
+            className="apple-pills grid w-full grid-cols-2"
           >
             {(["direct", "webvpn"] as const).map((m) => (
               <button
@@ -112,34 +113,32 @@ export function WifiLoginCard({
           </p>
         </div>
 
-        <div className="space-y-3">
-          <div>
-            <label
-              htmlFor="wifi-account"
-              className="block text-xs font-medium text-[var(--text-secondary)]"
-            >
-              上网账号
-            </label>
-            <input
-              id="wifi-account"
-              type="text"
-              name="wifiAccount"
-              aria-label="上网账号"
-              autoComplete="username"
-              spellCheck={false}
-              autoCorrect="off"
-              autoCapitalize="none"
-              enterKeyHint="next"
-              required
-              value={account}
-              onChange={(e) => onAccountChange(e.target.value)}
-              placeholder="学号"
-              className="ui-input mt-1.5 w-full px-3.5 py-2 tabular-nums"
-            />
-          </div>
+        <div className="space-y-3.5">
+          <TextInput
+            id="wifi-account"
+            label="上网账号"
+            name="wifiAccount"
+            aria-label="上网账号"
+            autoComplete="username"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="none"
+            enterKeyHint="next"
+            required
+            withAsterisk={false}
+            size="md"
+            radius="lg"
+            value={account}
+            onChange={(e) => onAccountChange(e.currentTarget.value)}
+            placeholder="学号"
+            styles={{
+              label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "6px" },
+              input: { fontVariantNumeric: "tabular-nums" },
+            }}
+          />
 
           <div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <label
                 htmlFor="wifi-password"
                 className="block text-xs font-medium text-[var(--text-secondary)]"
@@ -159,45 +158,49 @@ export function WifiLoginCard({
                 </div>
               )}
             </div>
-            <div className="relative mt-1.5">
-              <input
-                id="wifi-password"
-                type={showPassword ? "text" : "password"}
-                name="wifiPassword"
-                aria-label="校园网密码"
-                autoComplete="current-password"
-                enterKeyHint={challenge?.captchaRequired ? "next" : "done"}
-                required={!usingSavedPassword}
-                value={password}
-                onChange={(e) => onPasswordChange(e.target.value)}
-                placeholder={
-                  usingSavedPassword
-                    ? "已记住密码（留空直接登录，或输入新密码覆盖）"
-                    : "校园网密码"
-                }
-                className="ui-input w-full py-2 pr-10 pl-3.5"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-              </button>
-            </div>
+            <TextInput
+              id="wifi-password"
+              type={showPassword ? "text" : "password"}
+              name="wifiPassword"
+              aria-label="校园网密码"
+              autoComplete="current-password"
+              enterKeyHint={challenge?.captchaRequired ? "next" : "done"}
+              required={!usingSavedPassword}
+              size="md"
+              radius="lg"
+              value={password}
+              onChange={(e) => onPasswordChange(e.currentTarget.value)}
+              placeholder={
+                usingSavedPassword
+                  ? "已记住密码（留空直接登录，或输入新密码覆盖）"
+                  : "校园网密码"
+              }
+              rightSection={
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size={30}
+                  radius="md"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                  className="text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                >
+                  {showPassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                </ActionIcon>
+              }
+            />
           </div>
 
           {challenge?.captchaRequired && (
             <div>
               <label
                 htmlFor="wifi-captcha"
-                className="block text-xs font-medium text-[var(--text-secondary)]"
+                className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
               >
                 图形验证码
               </label>
-              <div className="mt-1.5 flex items-center gap-2.5">
-                <input
+              <div className="flex items-center gap-2.5">
+                <TextInput
                   id="wifi-captcha"
                   type="text"
                   name="wifiCaptcha"
@@ -207,10 +210,12 @@ export function WifiLoginCard({
                   autoCapitalize="none"
                   enterKeyHint="done"
                   required
+                  size="md"
+                  radius="lg"
                   value={captcha}
-                  onChange={(e) => onCaptchaChange(e.target.value)}
+                  onChange={(e) => onCaptchaChange(e.currentTarget.value)}
                   placeholder="图形验证码"
-                  className="ui-input flex-1 px-3.5 py-2"
+                  className="flex-1"
                 />
                 <button
                   type="button"
@@ -218,7 +223,7 @@ export function WifiLoginCard({
                   disabled={challengeLoading || submitting}
                   aria-label="刷新图形验证码"
                   title="点击刷新验证码"
-                  className="flex h-10 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
+                  className="flex h-[42px] w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
                 >
                   {challenge.captchaBase64 ? (
                     <img
@@ -227,31 +232,33 @@ export function WifiLoginCard({
                       className="h-full w-full object-contain"
                     />
                   ) : (
-                    <span className="text-xs text-slate-500">刷新</span>
+                    <span className="text-xs text-[#6e6e73]">刷新</span>
                   )}
                 </button>
               </div>
             </div>
           )}
 
-          <label
-            htmlFor="wifi-remember"
-            className="flex cursor-pointer items-center gap-2.5 pt-0.5 text-xs text-[var(--text-secondary)] select-none"
-          >
-            <input
-              id="wifi-remember"
-              type="checkbox"
-              name="wifiRemember"
-              checked={remember}
-              onChange={(e) => onRememberChange(e.target.checked)}
-              className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--brand)]"
-            />
-            <span>
-              {runtimeMode === "web-server"
+          <Checkbox
+            id="wifi-remember"
+            name="wifiRemember"
+            size="xs"
+            radius="sm"
+            checked={remember}
+            onChange={(e) => onRememberChange(e.currentTarget.checked)}
+            label={
+              runtimeMode === "web-server"
                 ? "记住密码（加密保存至当前会话，免重复输入）"
-                : "记住密码（本机加密保存，会话过期后自动重连）"}
-            </span>
-          </label>
+                : "记住密码（本机加密保存，会话过期后自动重连）"
+            }
+            styles={{
+              label: {
+                fontSize: "12px",
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+              },
+            }}
+          />
         </div>
 
         <Button size="lg" type="submit" disabled={submitDisabled} className="w-full">

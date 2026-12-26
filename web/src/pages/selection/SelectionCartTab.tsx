@@ -27,7 +27,7 @@ export function SelectionCartTab({
 
   return (
     <Card className="overflow-hidden p-0!">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-5 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
         <span>
           {cartPage
             ? `当前分类购物车共 ${cartPage.total} 门 · ${cartPage.totalCredits.toFixed(1)} 学分`
@@ -55,7 +55,7 @@ export function SelectionCartTab({
       {loading ? (
         <SkeletonList rows={3} label="正在加载购物车…" />
       ) : !hasItems || !cartPage ? (
-        <div className="p-5">
+        <div className="p-6">
           <EmptyState
             compact
             title="购物车为空"
@@ -72,10 +72,10 @@ export function SelectionCartTab({
           {cartPage.items.map((c) => (
             <div
               key={`${c.actionId}:${c.courseCode}`}
-              className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+              className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6"
             >
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
                   {c.courseName}
                 </div>
                 <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">

@@ -16,13 +16,13 @@ export function SelectionAnnouncements({
   return (
     <section
       aria-label="选课通知"
-      className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-card"
+      className="apple-surface overflow-hidden rounded-2xl!"
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-10 w-full items-center gap-2 px-3.5 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        className="flex min-h-11 w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)] sm:px-5"
       >
         <span className="shrink-0 font-semibold text-[var(--brand-ink)]">
           选课通知（{announcements.length} 条）
@@ -39,9 +39,9 @@ export function SelectionAnnouncements({
       </button>
 
       {open && (
-        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-3.5">
+        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-4 sm:px-5">
           {announcements.map((item, idx) => (
-            <li key={`${item.title}-${idx}`} className="space-y-1 py-2.5 text-xs">
+            <li key={`${item.title}-${idx}`} className="space-y-1 py-3 text-xs">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <strong className="font-semibold text-[var(--text-primary)]">
                   {item.title || "选课通知"}

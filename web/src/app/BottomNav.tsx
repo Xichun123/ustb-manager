@@ -1,34 +1,52 @@
-import { primaryNav, type RouteKey } from "../lib/navigation";
+import { getWorkspaceForRoute, WORKSPACES, type RouteKey } from "../lib/navigation";
+import { cn } from "../lib/utils";
 import { prefetchRoute } from "./routes";
 
 export function BottomNav({
   route,
+  authenticated = true,
   onNavigate,
 }: {
   route: RouteKey;
+  authenticated?: boolean;
   onNavigate: (route: RouteKey) => void;
 }) {
+  if (!authenticated) return null;
+  const activeWorkspace = getWorkspaceForRoute(route);
+
   return (
     <nav
       aria-label="底部导航"
-      className="safe-bottom grid shrink-0 grid-cols-5 border-t bg-card select-none md:hidden"
+      className="apple-glass safe-bottom grid shrink-0 grid-cols-4 border-t border-[var(--border-subtle)] select-none md:hidden"
     >
-      {primaryNav.map(({ key, icon: Icon, label }) => (
-        <button
-          key={key}
-          type="button"
-          aria-current={route === key ? "page" : undefined}
-          onMouseEnter={() => prefetchRoute(key)}
-          onFocus={() => prefetchRoute(key)}
-          onClick={() => onNavigate(key)}
-          className="group flex min-h-[62px] flex-col items-center justify-center gap-1 pt-1 text-xs font-medium text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-secondary-foreground"
-        >
-          <span className="grid h-7 w-12 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-secondary">
-            <Icon size={21} />
-          </span>
-          <span className="leading-tight">{label}</span>
-        </button>
-      ))}
+      {WORKSPACES.map((ws) => {
+        const Icon = ws.icon;
+        const active = activeWorkspace?.id === ws.id;
+        return (
+          <button
+            key={ws.id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onMouseEnter={() => prefetchRoute(ws.defaultRoute)}
+            onFocus={() => prefetchRoute(ws.defaultRoute)}
+            onClick={() => onNavigate(ws.defaultRoute)}
+            className={cn(
+              "group flex min-h-[58px] flex-col items-center justify-center gap-0.5 pt-1 text-[11px] font-medium transition-colors",
+              active ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
+            )}
+          >
+            <span
+              className={cn(
+                "grid h-7 w-12 place-items-center rounded-full transition-colors",
+                active && "bg-[var(--brand-soft)]"
+              )}
+            >
+              <Icon size={20} />
+            </span>
+            <span className="leading-tight">{ws.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }

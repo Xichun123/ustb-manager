@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { IconAlert, IconBack, IconCheck } from "../../components/Icons";
 import { Button } from "../../components/ui/button";
-import { Badge } from "../../components/UI";
+import { Badge, ProgressBar } from "../../components/UI";
 import type { Course } from "../../lib/selection";
 import {
   getErrorMessage,
@@ -34,11 +34,7 @@ function CapacityMeter({ selected, capacity }: { selected: number; capacity: num
   const full = capacity > 0 && selected >= capacity;
   const tight = !full && ratio >= 0.85;
   const remaining = Math.max(0, capacity - selected);
-  const barColor = full
-    ? "bg-rose-600 dark:bg-rose-400"
-    : tight
-      ? "bg-amber-500 dark:bg-amber-400"
-      : "bg-[var(--brand)]";
+  const tone = full ? "rose" : tight ? "amber" : "brand";
   const textColor = full
     ? "text-[var(--danger-text)] font-medium"
     : tight
@@ -47,13 +43,13 @@ function CapacityMeter({ selected, capacity }: { selected: number; capacity: num
 
   return (
     <span className={`inline-flex items-center gap-2 text-xs tabular-nums ${textColor}`}>
-      <span
-        aria-hidden="true"
-        className="inline-block h-1.5 w-12 overflow-hidden rounded-full bg-[var(--bg-track)]"
-      >
-        <span
-          className={`block h-full rounded-full ${barColor}`}
-          style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }}
+      <span className="inline-block w-16">
+        <ProgressBar
+          value={selected}
+          max={Math.max(1, capacity)}
+          tone={tone}
+          size="sm"
+          label="课程容量进度"
         />
       </span>
       <span>
@@ -105,7 +101,7 @@ function CourseActions({
     <fieldset
       disabled={busy}
       aria-busy={busy}
-      className="grid min-w-0 grid-cols-3 gap-1.5 disabled:opacity-55 lg:flex lg:shrink-0 [&>button]:min-h-10 [&>button]:px-1 lg:[&>button]:px-3"
+      className="grid min-w-0 grid-cols-3 gap-1.5 disabled:opacity-55 lg:flex lg:shrink-0"
     >
       <legend className="sr-only">{c.courseName}选课操作</legend>
       <Button size="sm" variant="ghost" autoFocus={repeat} onClick={() => onRun("preflight")}>
@@ -167,7 +163,7 @@ export const CourseRow = memo(function CourseRow({
 
   const titleBlock = (
     <span className="flex flex-wrap items-center gap-2">
-      <span className="text-sm font-semibold text-[var(--text-primary)]">{c.courseName}</span>
+      <span className="text-[15px] font-semibold text-[var(--text-primary)]">{c.courseName}</span>
       {c.isSelected && <Badge tone="emerald">已选</Badge>}
       {c.isSelected && c.previousScore && <Badge tone="neutral">曾修读</Badge>}
       {!completed && c.previousScore && c.previousPassed === false && (
@@ -206,13 +202,13 @@ export const CourseRow = memo(function CourseRow({
   };
 
   return (
-    <li className={`py-3.5 text-xs wrap-anywhere ${deferred ? "list-row-deferred" : ""}`}>
+    <li className={`py-4 text-xs wrap-anywhere ${deferred ? "list-row-deferred" : ""}`}>
       {completed && (
         <button
           type="button"
           aria-expanded={open}
           onClick={toggle}
-          className="group flex min-h-10 w-full items-center gap-2.5 rounded-lg text-left text-[var(--text-primary)]"
+          className="group flex min-h-10 w-full items-center gap-2.5 rounded-xl text-left text-[var(--text-primary)]"
         >
           <span className="min-w-0 flex-1">
             {titleBlock}
@@ -234,10 +230,10 @@ export const CourseRow = memo(function CourseRow({
 
       {(!completed || (open && (metaParts.length > 0 || c.capacity != null))) && (
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1 space-y-1.5">
             {!completed && titleBlock}
             {metaParts.length > 0 && (
-              <div className="leading-5 text-[var(--text-secondary)] tabular-nums">
+              <div className="text-[13px] leading-5 text-[var(--text-secondary)] tabular-nums">
                 {completed && (
                   <span className="font-medium text-[var(--text-muted)]">本次开课 · </span>
                 )}
@@ -275,7 +271,7 @@ export const CourseRow = memo(function CourseRow({
       )}
 
       {open && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 p-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-subtle)]/75 p-3.5">
           <div className="space-y-1 leading-5 text-[var(--text-secondary)] tabular-nums">
             {c.courseCode && (
               <p className="font-mono text-xs text-[var(--text-muted)]">课程代码 {c.courseCode}</p>
@@ -326,7 +322,7 @@ export const CourseRow = memo(function CourseRow({
       {actionError && (
         <div
           role="alert"
-          className="mt-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs leading-5 text-[var(--danger-text)]"
+          className="mt-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs leading-5 text-[var(--danger-text)]"
         >
           {actionError}
         </div>
@@ -334,7 +330,7 @@ export const CourseRow = memo(function CourseRow({
       {preflight && !busy && (
         <div
           role="status"
-          className={`mt-2.5 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium leading-5 ${
+          className={`mt-2.5 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-5 ${
             preflight.status === "clear"
               ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]"
               : preflight.status === "conflict"

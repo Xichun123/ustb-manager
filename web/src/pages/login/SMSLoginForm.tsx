@@ -1,3 +1,4 @@
+import { TextInput } from "@mantine/core";
 import { Button } from "../../components/ui/button";
 import type { SMSLoginState } from "./useSMSLogin";
 
@@ -5,56 +6,50 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
   const { challenge, busy, cooldownSec } = sms;
   return (
     <form
-      className="space-y-3.5"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         void sms.verify();
       }}
     >
-      <div>
-        <label
-          htmlFor="login-phone"
-          className="block text-xs font-medium text-[var(--text-secondary)]"
-        >
-          绑定手机号
-        </label>
-        <input
-          id="login-phone"
-          type="tel"
-          autoComplete="tel"
-          enterKeyHint="next"
-          value={sms.phone}
-          onChange={(e) => sms.setPhone(e.target.value)}
-          placeholder="输入统一认证绑定手机号"
-          className="ui-input mt-1.5 w-full px-3.5 py-2"
-        />
-      </div>
+      <TextInput
+        id="login-phone"
+        label="绑定手机号"
+        type="tel"
+        autoComplete="tel"
+        enterKeyHint="next"
+        radius="lg"
+        size="md"
+        value={sms.phone}
+        onChange={(e) => sms.setPhone(e.currentTarget.value)}
+        placeholder="输入统一认证绑定手机号"
+        styles={{
+          label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "6px" },
+        }}
+      />
 
       {!challenge && !busy && (
-        <button
-          type="button"
-          className="min-h-10 text-sm text-[var(--brand-ink)]"
-          onClick={() => void sms.loadPuzzle()}
-        >
+        <Button variant="link" size="sm" onClick={() => void sms.loadPuzzle()}>
           重新加载拼图
-        </button>
+        </Button>
       )}
+
       {challenge && (
-        <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-3">
+        <div className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-3.5">
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <span>拖动滑块对齐缺口后发送短信</span>
             <button
               type="button"
               onClick={() => void sms.loadPuzzle()}
               disabled={busy}
-              className="min-h-9 shrink-0 font-medium text-[var(--brand-ink)] hover:underline"
+              className="min-h-8 shrink-0 font-medium text-[var(--brand-ink)] hover:underline"
             >
               换一张
             </button>
           </div>
           <div
             ref={sms.puzzleBoxRef}
-            className="relative h-32 w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            className="relative h-32 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
           >
             <img
               ref={sms.bgImgRef}
@@ -97,25 +92,23 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
         </div>
       )}
 
-      <div>
-        <label
-          htmlFor="login-sms-code"
-          className="block text-xs font-medium text-[var(--text-secondary)]"
-        >
-          短信验证码
-        </label>
-        <input
-          id="login-sms-code"
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          enterKeyHint="done"
-          value={sms.code}
-          onChange={(e) => sms.setCode(e.target.value)}
-          placeholder="输入 6 位短信验证码"
-          className="ui-input mt-1.5 w-full px-3.5 py-2 tabular-nums"
-        />
-      </div>
+      <TextInput
+        id="login-sms-code"
+        label="短信验证码"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        enterKeyHint="done"
+        radius="lg"
+        size="md"
+        value={sms.code}
+        onChange={(e) => sms.setCode(e.currentTarget.value)}
+        placeholder="输入 6 位短信验证码"
+        styles={{
+          label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "6px" },
+          input: { fontVariantNumeric: "tabular-nums" },
+        }}
+      />
 
       <Button type="submit" size="lg" disabled={busy || !sms.code.trim()} className="w-full">
         登录教务系统

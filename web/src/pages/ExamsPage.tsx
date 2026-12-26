@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, NativeSelect, Tooltip } from "@mantine/core";
 import {
   api,
   getErrorMessage,
@@ -28,7 +29,6 @@ import {
   IconRefresh,
   IconWifiOff,
 } from "../components/Icons";
-
 
 export function ExamsPage({
   onBack,
@@ -139,60 +139,62 @@ export function ExamsPage({
   };
 
   return (
-    <div className="space-y-4 lg:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <SubHeader
         title="考试安排"
         subtitle={subtitle}
         onBack={onBack}
         right={
           <>
-            <select
+            <NativeSelect
               name="examTerm"
               aria-label="选择考试学期"
+              size="sm"
+              radius="lg"
               value={year && semester ? `${year}-${semester}` : ""}
               disabled={terms.length === 0}
               onChange={(e) => {
-                const found = terms.find((t) => `${t.year}-${t.semester}` === e.target.value);
+                const found = terms.find((t) => `${t.year}-${t.semester}` === e.currentTarget.value);
                 if (found) {
                   setYear(found.year);
                   setSemester(found.semester);
                 }
               }}
-              className="ui-select min-w-0 flex-1 sm:w-auto sm:flex-none"
-            >
-              {terms.map((t) => (
-                <option key={t.code} value={`${t.year}-${t.semester}`}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              data={terms.map((t) => ({ value: `${t.year}-${t.semester}`, label: t.name }))}
+              className="min-w-[10.5rem] flex-1 sm:w-auto sm:flex-none"
+            />
             {examsICS && (
               <Button variant="outline" size="sm" onClick={handleExport}>
-                <IconDownload size={15} />
+                <IconDownload size={14} />
                 导出日历
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="刷新考试安排"
-              title="刷新"
-              disabled={loading}
-              onClick={handleRefresh}
-            >
-              <IconRefresh size={16} className={loading ? "motion-safe:animate-spin" : ""} />
-            </Button>
+            <Tooltip label="刷新考试安排">
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="刷新考试安排"
+                disabled={loading}
+                onClick={handleRefresh}
+              >
+                <IconRefresh size={16} className={loading ? "motion-safe:animate-spin" : ""} />
+              </Button>
+            </Tooltip>
           </>
         }
       />
 
       {exportNotice && (
-        <div
+        <Alert
           role="status"
-          className="rounded-xl border border-[var(--ok-border)] bg-[var(--ok-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--ok-text)]"
+          variant="light"
+          color="green"
+          radius={16}
+          className="border border-[var(--ok-border)] bg-[var(--ok-soft)] px-4 py-2.5 text-xs text-[var(--ok-text)]"
+          styles={{ message: { color: "inherit", fontWeight: 500 } }}
         >
           {exportNotice}
-        </div>
+        </Alert>
       )}
 
       {loading ? (
@@ -200,25 +202,25 @@ export function ExamsPage({
           <SkeletonList rows={4} label="正在加载考试安排…" />
         </Card>
       ) : error || sortedExams.length === 0 ? (
-        <div className="flex min-h-[55dvh] flex-col items-center justify-center gap-3 px-6 text-center">
+        <Card className="flex min-h-[42dvh] flex-col items-center justify-center gap-3 px-6 text-center">
           {error ? (
-            <IconWifiOff size={42} className="text-[var(--text-muted)]" />
+            <IconWifiOff size={38} className="text-[var(--text-muted)]" />
           ) : (
-            <IconCalendar size={42} className="text-[var(--text-muted)]" />
+            <IconCalendar size={38} className="text-[var(--text-muted)]" />
           )}
-          <h2 className="font-semibold">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
             {error ? "暂未获取到考试安排" : "当前学期暂无考试安排"}
           </h2>
           <p className="max-w-sm text-sm text-[var(--text-secondary)]" role="status">
             {error || "可切换学期查看其他考试安排"}
           </p>
-          <Button variant="ghost" onClick={handleRefresh} className="text-[var(--brand-ink)]">
+          <Button variant="secondary" size="sm" onClick={handleRefresh}>
             {error ? "重新加载" : "刷新"}
           </Button>
-        </div>
+        </Card>
       ) : (
         <Card className="overflow-hidden p-0!">
-          <ul className="divide-y">
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {sortedExams.map((exam) => {
               const countdown = examCountdown(exam.date);
               const finished = countdown != null && countdown.diffDays < 0;
@@ -227,29 +229,31 @@ export function ExamsPage({
               return (
                 <li
                   key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}`}
-                  className={`flex items-start gap-3 px-4 py-5 transition-opacity sm:items-center sm:gap-5 sm:p-6 ${
-                    finished ? "opacity-65" : ""
+                  className={`flex items-start gap-4 px-5 py-5 transition-opacity sm:items-center sm:gap-5 sm:px-6 ${
+                    finished ? "opacity-60" : ""
                   }`}
                 >
                   <time
                     dateTime={exam.date}
-                    className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-xl px-1 py-2 text-center sm:w-[4.5rem] ${
+                    className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-2xl px-1 py-2.5 text-center sm:w-[4.5rem] ${
                       finished
                         ? "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                        : "bg-secondary text-secondary-foreground"
+                        : "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
                     }`}
                   >
-                    <span className="text-xs font-medium">{examDate.month}</span>
-                    <strong className="mt-0.5 text-xl leading-tight sm:text-2xl">
+                    <span className="text-[11px] font-semibold">{examDate.month}</span>
+                    <strong className="mt-0.5 text-xl font-bold leading-tight tabular-nums sm:text-2xl">
                       {examDate.day}
                     </strong>
                   </time>
 
-                  <div className="grid min-w-0 flex-1 items-center gap-3 md:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[1.2fr_1fr_1fr_auto] lg:gap-5">
+                  <div className="grid min-w-0 flex-1 items-center gap-3 md:grid-cols-[1.2fr_1fr_1fr] lg:grid-cols-[1.25fr_1fr_1fr_auto] lg:gap-5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h2 className="text-base font-semibold">{exam.courseName}</h2>
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                          {exam.courseName}
+                        </h2>
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">
                           {[exam.courseCode, exam.examType].filter(Boolean).join(" · ")}
                         </p>
                       </div>
@@ -261,10 +265,12 @@ export function ExamsPage({
                     </div>
 
                     <div className="flex items-start gap-2 text-sm">
-                      <IconClock size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+                      <IconClock size={15} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
                       <div>
-                        <p className="font-semibold tabular-nums">{exam.time || "时间待定"}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="font-semibold text-[var(--text-primary)] tabular-nums">
+                          {exam.time || "时间待定"}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                           {[exam.weekdayName, exam.week != null && `第 ${exam.week} 周`]
                             .filter(Boolean)
                             .join(" · ")}
@@ -273,10 +279,10 @@ export function ExamsPage({
                     </div>
 
                     <div className="flex items-start gap-2 text-sm">
-                      <IconMapPin size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+                      <IconMapPin size={15} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
                       <div className="min-w-0">
-                        <p className="font-semibold">{place}</p>
-                        <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                        <p className="font-semibold text-[var(--text-primary)]">{place}</p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
                           {exam.seatNumber ? `座位 ${exam.seatNumber}` : "座位待公布"}
                         </p>
                       </div>
