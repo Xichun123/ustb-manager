@@ -49,11 +49,19 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText(/^(早安|上午好|下午好|晚上好)，林知行$/)).toBeVisible({ timeout: 10_000 });
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
 
-    // 2. Today shows credits and course counts, even if the upstream includes ranks.
-    await expect(screen.getByText("118.5")).toBeVisible();
-    await expect(screen.getByText("52 门")).toBeVisible();
-    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    // 2. Today only previews one notice. The sidebar and mobile shortcuts take turns.
     await expect(screen.getByText("第 14 周")).toBeVisible();
+    await expect(screen.getByRole("button", /关于开展2026年度本科教学评优的通知/)).toBeVisible();
+    await expect(screen.getByText(/学业概览|已获学分|已通过课程|最新教务通知|本科教学工作常规通知/)).toHaveCount(0);
+    await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
+    const shortcuts = screen.getByRole("navigation", "教务快捷入口");
+    await expect(shortcuts).toHaveCount(0);
+    await expect(screen.getByRole("button", "考试安排")).toHaveCount(1);
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(shortcuts).toBeVisible();
+    await expect(screen.getByRole("button", "考试安排")).toHaveCount(1);
+    await browser.setViewport({ width: 1120, height: 760 });
+    await expect(shortcuts).toHaveCount(0);
 
     // Today's drill-downs keep the chosen day and return to the same page.
     await screen.getByRole("button", /周一.*有课/).click();
@@ -63,7 +71,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", /关于开展2026年度本科教学评优的通知/).click();
     await expect(screen.getByText("教通知【2026】204号")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
-    await expect(screen.getByText("最新教务通知")).toBeVisible();
+    await expect(screen.getByRole("button", "查看通知")).toBeVisible();
     await expect(screen.getByRole("button", /操作系统原理.*张明远/).last()).toBeVisible();
     await screen.getByRole("button", "学分明细").click();
     await expect(screen.getByText("学分归属")).toBeVisible();

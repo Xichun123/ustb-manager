@@ -66,8 +66,7 @@ export function refreshToday({ update, done, expired }: TodayCallbacks) {
   }
 
   async function refresh() {
-    // BYYT serializes requests for the same session. Give the timetable priority
-    // over the grade report and notifications, which can take much longer.
+    // BYYT serializes requests for the same session. Fetch classes before notices.
     const academic = await api.getAcademicContext();
     if (!active) return;
     // The general academic endpoint can fall back to a previous day for
@@ -87,10 +86,8 @@ export function refreshToday({ update, done, expired }: TodayCallbacks) {
       }
     }
     if (!active) return;
-    await Promise.all([
-      api.getGradeSummary().then((summary) => publish({ summary })).catch(failed),
-      api.getNotices(1, 3).then((notices) => publish({ notices })).catch(failed),
-    ]);
+    const notices = await api.getNotices(1, 3);
+    publish({ notices });
   }
 
   void Promise.all([preview(), refresh().catch(failed)]).then(finish);

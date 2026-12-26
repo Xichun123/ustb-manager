@@ -24,14 +24,14 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await expect(screen.getByText(/^(早安|上午好|下午好|晚上好)，林知行$/)).toBeVisible({ timeout: 12_000 });
     await expect(screen.getByText("体验北科教务客户端")).toHaveCount(0);
     await expect(screen.getByText("第 14 周")).toBeVisible();
-    await expect(screen.getByText("最新教务通知")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", /关于开展2026年度本科教学评优的通知/)).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByText(/学业概览|最新教务通知|已获学分|已通过课程/)).toHaveCount(0);
     await app.screenshot("mac-today");
-    const credits = screen.getByRole("button", /已获学分.*118\.5.*已通过课程.*52 门/);
-    await credits.scrollIntoView({ timeout: 5_000 });
-    await expect(credits).toBeVisible();
     await expect(screen.getByText(/GPA|绩点|排名|教务暂未公布/)).toHaveCount(0);
-    await credits.tap();
+    await screen.getByRole("button", "成绩").tap();
     await expect(screen.getByText("通过 / 未通过")).toBeVisible();
+    await expect(screen.getByText("118.5")).toBeVisible();
+    await expect(screen.getByText("52 / 0 门")).toBeVisible();
     // WKWebView exposes table cells in both row and column accessibility trees.
     const grade = screen.getByRole("button", /数据结构与算法.*单科排名 8 \/ 142/).first();
     await expect(grade).toBeVisible();

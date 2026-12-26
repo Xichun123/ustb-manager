@@ -292,55 +292,29 @@
   .wifi-history th { white-space: nowrap; }
 }
 
-.today-grid, .today-side { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 48rem) {
+  [data-page="today"] { scrollbar-gutter: stable; }
+}
 .campus-feature {
   --sky: #e2efff;
-  min-height: 10.25rem;
+  min-height: 8.5rem;
   background: var(--sky);
   border: 1px solid var(--brand-soft-border);
 }
 .dark .campus-feature { --sky: #192f4e; }
 .campus-feature img {
-  width: 74%;
+  width: min(74%, 34rem);
   object-position: 72% center;
   mask-image: linear-gradient(to right, transparent 3%, rgb(0 0 0 / .06) 42%, black 68%);
 }
 .dark .campus-feature img { filter: brightness(.68) saturate(.8); }
 .campus-copy { width: 61%; }
-.service-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0,1fr));
-  margin-inline: -.5rem;
-}
 .service-shortcuts button:nth-child(2) span { color: var(--ok-text); background: var(--ok-soft); }
 .service-shortcuts button:nth-child(3) span { color: var(--gold); background: var(--gold-soft); }
 .service-shortcuts button:nth-child(4) span { color: #6842ae; background: #efe9ff; }
 .dark .service-shortcuts button:nth-child(4) span { color: #ddccff; background: #352e5b; }
 @media (min-width: 40rem) {
-  .today-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .campus-feature { min-height: 11rem; }
-}
-@media (min-width: 64rem) {
-  .today-grid {
-    grid-template-columns: minmax(0, 1.65fr) minmax(20.5rem, 1fr);
-    grid-template-rows: auto auto auto 1fr;
-    gap: 1.25rem;
-    row-gap: 1rem;
-  }
-  .today-side { display: contents; }
-  .academic-summary { grid-area: 1 / 2; }
-  .agenda { grid-area: 2 / 1 / 5 / 2; }
-  .service-shortcuts {
-    grid-area: 2 / 2;
-    padding: .625rem;
-    margin: 0;
-    background: var(--bg-surface);
-    border-radius: 1rem;
-    border: 1px solid var(--border-subtle);
-    box-shadow: var(--surface-shadow);
-  }
-  .latest-notices { grid-area: 3 / 2; }
-  .latest-notices li:last-child button { padding-bottom: 0; }
+  .campus-feature { min-height: 9rem; }
 }
 
 .login-page { align-items: center; justify-content: flex-start; padding-inline: max(6vw, calc((100vw - 82rem) / 2)); }

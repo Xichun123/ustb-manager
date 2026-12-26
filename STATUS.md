@@ -6,6 +6,7 @@
 
 ## 教务体验与验证边界
 
+- **首页布局**以今日状态和按日课程为主，课程列表下方保留首条通知及学分明细入口。无侧栏时在下方显示教务快捷入口。首页不再请求成绩汇总，累计学分和通过门数可在成绩页查看。见 `web/src/pages/TodayPage.tsx`。
 - **今日首页**先读当前登录账号的本地记录，再向教务更新。只用当天学期信息和对应教学周的个人课表。无有效记录时明确提示暂时无法确认课程。首页各项教务查询把排队和重试计入 6 秒时限，界面最多等待 12 秒便可重试。切换账号后，旧请求不能回写凭证和教务缓存。见 `internal/app/today.go`、`web/src/lib/today.ts` 和对应测试。
 - **成绩**保留学分、课程通过情况、单科成绩、单科排名（教务返回 `pm`/`zrs` 时展示）与评分组成。继续按用户要求从界面和汇总接口隐藏此前多人同为第一名的总专业排名和 GPA，忽略旧缓存中的对应汇总值，仍从 `getgpa` 读取已获学分和通过门数。验收截图见 `build/acceptance/grade-view/`。
 - **课表**支持个人、推荐和购物车三种来源，共用学期、整学期与教学周切换。首页只查个人课表，离线记录按来源、学期和周次隔离。按学期读取 `/component/queryKbjg`，未排时间的课程单列。官网已核实第 13 节时间，晚课及跨节显示用脱敏数据验证。
@@ -27,11 +28,11 @@
 | `core/wifi` | 校园网直连 + HTTPS WebVPN（AES-128-CFB 链接转换）登录、加密记住密码摘要与免验证码自动续期、设备/账单/缴费查询与 CSRF 安全解绑 | `go test -race` 通过（含与 OpenSSL 对齐校验） |
 | `core/storage` | 统一纯 Go SQLite（`modernc.org/sqlite`）+ AES-256-GCM 加密会话存储 + 离线快照与偏好设置 | `go test -race` 通过 |
 | `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
-| `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 19 项测试、类型检查与生产构建通过 |
+| `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 23 项测试、类型检查与生产构建通过 |
 | `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 42 条路径 |
 | 四端直连客户端 | MyGo 本地直连应用（「北科教务」，`slug: ustb-manager`） | 四端构建通过；CI 发版启用 Android 正式签名（别名 `ustbmanager`，SHA-256 见 `.github/workflows/release.yml`）与自动验签 |
 | `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
-| `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web`、`test:mac` 通过。Android 真机待验收 |
+| `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web` 通过。单栏版 macOS 已构建，自动化工具缺少辅助功能权限，待授权后复跑 `test:mac`。Android 真机待验收 |
 
 ## 既有联调覆盖范围
 

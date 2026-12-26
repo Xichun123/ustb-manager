@@ -54,17 +54,28 @@ describe("today refresh", () => {
     expect(view.expired).not.toHaveBeenCalled();
   });
 
-  it("publishes a fresh personal timetable before grades and rejects a delayed cache overwrite", async () => {
+  it("refreshes the timetable and notices without requesting grades or letting a late preview overwrite them", async () => {
     vi.mocked(api.getTodaySnapshot).mockImplementation(() => new Promise((r) => setTimeout(() => r(preview), 100)));
-    vi.mocked(api.getGradeSummary).mockReturnValue(new Promise(() => {}));
     const view = start();
     await vi.advanceTimersByTimeAsync(101);
     expect(api.getSchedule).toHaveBeenCalledWith(term.year, term.semester, 14);
     expect(currentSchedule(view.last())).toBe(schedule);
     expect(view.last().notices).toBeDefined();
+    expect(api.getGradeSummary).not.toHaveBeenCalled();
+    expect(view.done).toHaveBeenCalledWith(false);
+  });
+
+  it("publishes classes before notices arrive and cancels pending updates on leaving", async () => {
+    vi.mocked(api.getNotices).mockImplementation(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ items: [], total: 0, page: 1, pageSize: 3 }), 100);
+    }));
+    const view = start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentSchedule(view.last())).toBe(schedule);
     expect(view.done).not.toHaveBeenCalled();
     view.stop();
     await vi.advanceTimersByTimeAsync(12_000);
+    expect(view.last().notices).toBeUndefined();
     expect(view.done).not.toHaveBeenCalled();
   });
 
@@ -99,7 +110,7 @@ describe("today refresh", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(view.done).toHaveBeenCalledWith(true);
     expect(currentSchedule(view.last())).toBeUndefined();
-    expect(view.last().summary).toBeDefined();
+    expect(view.last().notices).toBeDefined();
     expect(view.expired).not.toHaveBeenCalled();
   });
 

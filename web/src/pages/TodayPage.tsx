@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock3,
   MapPin,
+  Megaphone,
   RefreshCw,
   WifiOff,
 } from "lucide-react";
@@ -61,10 +62,11 @@ export function TodayPage({
   }, [attempt, onSessionExpired, today]);
 
   const load = () => setAttempt((n) => n + 1);
-  const { academic: ctx, summary, notices } = data;
+  const { academic: ctx, notices } = data;
+  const notice = notices?.items?.[0];
   const activeTerm = activeTermFor(ctx);
   const schedule = currentSchedule(data);
-  const cached = ctx?.offline || schedule?.offline || summary?.offline || notices?.offline;
+  const cached = ctx?.offline || schedule?.offline || notices?.offline;
   const weekday = now.getDay() || 7;
   const date = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[weekday - 1]}`;
   const courses = (schedule?.items ?? [])
@@ -104,7 +106,7 @@ export function TodayPage({
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="mx-auto max-w-[60rem] space-y-3 md:space-y-4">
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1>{studentName ? `${greeting}，${studentName}` : "今日概览"}</h1>
@@ -168,10 +170,10 @@ export function TodayPage({
         />
       )}
 
-      <div className="today-grid">
+      <div className="flex flex-col gap-3 md:gap-4">
         <button
           type="button"
-          className="campus-feature group relative flex w-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-2xl p-5 text-left shadow-card sm:p-6"
+          className="campus-feature group relative flex w-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-2xl p-4 text-left shadow-card sm:px-6 md:py-5"
           onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
         >
           <img
@@ -180,7 +182,7 @@ export function TodayPage({
             className="absolute inset-y-0 right-0 h-full object-cover transition-transform duration-200 group-hover:scale-[1.025]"
           />
           {next && time ? (
-            <span className="campus-copy relative flex flex-col items-start gap-2.5">
+            <span className="campus-copy relative flex flex-col items-start gap-1.5">
               <span className="flex w-max max-w-[115%] items-center gap-1.5 text-xs font-semibold text-balance text-secondary-foreground sm:text-sm">
                 <Clock3 size={16} /> {upcomingLabel()}
               </span>
@@ -215,35 +217,21 @@ export function TodayPage({
           )}
         </button>
 
-        <nav aria-label="教务快捷入口" className="service-shortcuts">
-          {services.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onNavigate(key)}
-              className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium hover:bg-muted"
-            >
-              <span className="grid size-10 place-items-center rounded-xl bg-secondary text-secondary-foreground transition-transform group-hover:-translate-y-0.5">
-                <Icon size={21} />
-              </span>
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        <Card className="agenda self-start">
+        <Card className="py-3 sm:py-4">
           <SectionTitle
             title={day === weekday ? "今日课程" : `${WEEKDAYS[day - 1]}课程`}
             action={
-              <div className="flex items-center gap-2">
+              <div className="flex min-h-9 items-center gap-2">
                 {day !== weekday && (
                   <Button variant="secondary" size="sm" onClick={() => setSelectedDay(undefined)}>
                     回到今天
                   </Button>
                 )}
-                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("schedule")}>
-                  周课表 <ArrowRight size={15} />
-                </Button>
+                {next && (
+                  <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("schedule")}>
+                    周课表 <ArrowRight size={15} />
+                  </Button>
+                )}
               </div>
             }
           />
@@ -257,7 +245,7 @@ export function TodayPage({
                     : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
                 </div>
               ) : (
-                <ul className="mt-3.5 border-t pt-1">
+                <ul className="mt-3 border-t pt-1">
                   {dayCourses.map((course, index) => {
                     const slot = timing(course);
                     const highlighted = course === next || slot.ongoing;
@@ -269,7 +257,7 @@ export function TodayPage({
                             type="button"
                             data-course={courseTone(course)}
                             onClick={() => setCourseDetail(course)}
-                            className="group -mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-3 rounded-xl px-1.5 py-3 text-left hover:bg-muted sm:pr-2"
+                            className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-xl px-1.5 py-2 text-left hover:bg-muted sm:gap-3 sm:pr-2"
                           >
                             <span className="w-12 shrink-0 text-xs text-muted-foreground">
                               <strong className="block text-sm font-semibold text-foreground">
@@ -280,7 +268,7 @@ export function TodayPage({
                             <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--course-bg)] text-[var(--course-ink)] sm:grid">
                               {slot.finished ? <Check size={18} /> : <BookOpen size={18} />}
                             </span>
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-1 md:grid md:grid-cols-2 md:items-center md:gap-4">
                               <strong
                                 className={cn(
                                   "block text-sm font-semibold sm:text-base",
@@ -289,13 +277,13 @@ export function TodayPage({
                               >
                                 {course.courseName}
                               </strong>
-                              <span className="mt-1 block text-xs text-muted-foreground">
+                              <span className="mt-1 block text-xs text-muted-foreground md:mt-0 md:text-sm">
                                 {[course.location || "地点待定", course.teacher].filter(Boolean).join(" · ")}
                               </span>
                             </span>
                             <span
                               className={cn(
-                                "shrink-0 text-xs text-muted-foreground",
+                                "shrink-0 text-xs text-muted-foreground md:w-20 md:text-right",
                                 highlighted && "font-semibold text-secondary-foreground"
                               )}
                             >
@@ -325,78 +313,46 @@ export function TodayPage({
           )}
         </Card>
 
-        <div className="today-side">
-          <Card className="academic-summary flex flex-col justify-center">
-            <SectionTitle
-              title="学业概览"
-              action={
-                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("progress")}>
-                  学分明细 <ArrowRight size={15} />
-                </Button>
-              }
-            />
-            {summary ? (
-              <button
-                type="button"
-                onClick={() => onNavigate("grades")}
-                className="grid w-full grid-cols-2 divide-x text-left text-xs text-muted-foreground hover:text-secondary-foreground"
-              >
-                <span>
-                  已获学分
-                  <strong className="mt-1 block text-2xl font-bold text-secondary-foreground sm:text-3xl">
-                    {summary.earnedCredits.toFixed(1)}
-                  </strong>
-                </span>
-                <span className="pl-5">
-                  已通过课程
-                  <ChevronRight size={15} className="float-right" />
-                  <strong className="mt-1 block text-2xl font-bold text-foreground sm:text-3xl">
-                    {summary.passedCourses} 门
-                  </strong>
-                </span>
-              </button>
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                {loading ? "正在读取学分…" : "暂未获取学分记录"}
-              </p>
-            )}
-          </Card>
-          <Card className="latest-notices">
-            <SectionTitle
-              title="最新教务通知"
-              action={
-                <Button variant="link" size="sm" className="px-0" onClick={() => onNavigate("notices")}>
-                  全部通知 <ChevronRight size={15} />
-                </Button>
-              }
-            />
-            {notices?.items?.length ? (
-              <ul className="divide-y">
-                {notices.items.slice(0, 3).map((notice) => (
-                  <li key={notice.id}>
-                    <button
-                      type="button"
-                      onClick={() => setNoticeDetail(notice)}
-                      className="group w-full py-3 text-left"
-                    >
-                      <span className="line-clamp-2 text-sm font-medium leading-relaxed group-hover:text-secondary-foreground">
-                        {notice.title}
-                      </span>
-                      <span className="mt-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span className="truncate">{notice.sender}</span>
-                        <time className="shrink-0">{notice.sentAt?.slice(0, 10)}</time>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                {loading ? "正在读取通知…" : notices ? "暂无教务通知" : "暂时无法获取通知"}
-              </p>
-            )}
-          </Card>
+        <div className="-mt-1 flex items-center justify-between gap-4 px-1 text-sm text-muted-foreground md:-mt-2">
+          {notice ? (
+            <button
+              type="button"
+              className="flex min-h-11 min-w-0 items-center gap-2 rounded-md text-left hover:text-secondary-foreground"
+              onClick={() => setNoticeDetail(notice)}
+            >
+              <Megaphone size={17} className="shrink-0" />
+              <span className="sr-only">教务通知</span>
+              <span className="line-clamp-2 sm:line-clamp-1">{notice.title}</span>
+            </button>
+          ) : (
+            <span role="status">
+              {loading ? "正在读取通知…" : notices ? "暂无教务通知" : "暂时无法获取通知"}
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            className="min-h-11 gap-1 px-0 hover:bg-transparent hover:text-secondary-foreground"
+            onClick={() => onNavigate("progress")}
+          >
+            学分明细 <ChevronRight size={15} />
+          </Button>
         </div>
+
+        <nav aria-label="教务快捷入口" className="service-shortcuts -mx-2 grid grid-cols-5 md:hidden">
+          {services.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onNavigate(key)}
+              className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium hover:bg-muted"
+            >
+              <span className="grid size-10 place-items-center rounded-xl bg-secondary text-secondary-foreground transition-transform group-hover:-translate-y-0.5">
+                <Icon size={21} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </nav>
       </div>
       {courseDetail && schedule && (
         <ScheduleDetails
