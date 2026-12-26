@@ -213,8 +213,16 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("暂无课程明细")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
 
-    // 8. Course selection: dynamic methods, already-selected guardrail, and safe preflight check
+    // 8. Course selection: single-column layout, dynamic methods, already-selected guardrail, and safe preflight check
     await screen.getByRole("button", "选课中心").click();
+    await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", "查看购物车")).toHaveCount(0);
+    await expect(screen.getByText("选课购物车")).toHaveCount(0);
+    await expect(screen.getByText("最近操作")).toBeVisible();
+    await screen.getByRole("button", /全部日志/).click();
+    await expect(screen.getByText("选课操作记录")).toBeVisible();
+    await expect(screen.getByRole("button", "操作日志")).toBeFocused();
+    await screen.getByRole("button", "可选课程").click();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible({ timeout: 8_000 });
     await expect(screen.getByRole("button", /待选课程.*3 门/)).toBeVisible();
     await expect(screen.getByText("未通过")).toBeVisible();
@@ -265,14 +273,17 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
     await browser.setViewport({ width: 1120, height: 680 });
 
-    // Cart submission must stop on a conflict and must not repeat a failed write.
+    // Cart summary follows active selection method; cart submission stops on conflict and never retries a failed write.
     const cart = ["选修课甲", "选修课乙"].map((courseName, i) => ({
       actionId: `mock-action-${i}`, courseName, courseCode: `mock-${i}`, credits: 2,
     }));
     let checks = 0;
     let writes = 0;
-    await browser.route(/\/api\/selection\/cart\?/, route =>
+    await browser.route(/\/api\/selection\/cart\?.*methodCode=bx-b-b/, route =>
       route.fulfill({ json: { total: 2, totalCredits: 4, items: cart } })
+    );
+    await browser.route(/\/api\/selection\/cart\?.*methodCode=xx-b-b/, route =>
+      route.fulfill({ json: { total: 0, totalCredits: 0, items: [] } })
     );
     await browser.route(/\/api\/selection\/preflight$/, route => {
       const blocked = ++checks === 2;
@@ -284,7 +295,13 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
       writes++;
       return route.fulfill({ status: 503, json: { detail: "模拟提交失败" } });
     });
-    await screen.getByRole("button", "购物车").click();
+    await screen.getByRole("button", "专业选修课").click();
+    await expect(screen.getByText("2 门 · 4.0 学分")).toHaveCount(0);
+    await screen.getByRole("button", "专业必修课").click();
+    const cartTab = screen.getByRole("button", /购物车.*2 门 · 4\.0 学分/);
+    await expect(cartTab).toBeVisible();
+    await cartTab.click();
+    await expect(screen.getByText("当前分类购物车共 2 门 · 4.0 学分")).toBeVisible();
     await screen.getByRole("button", "提交购物车").click();
     await screen.getByRole("button", "确认并预检").click();
     await expect(screen.getByText(/模拟时间冲突，购物车未提交/)).toBeVisible();

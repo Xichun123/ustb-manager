@@ -2,7 +2,12 @@
 
 ## 当前状态总览
 
-项目「北科教务」（包名 `com.xichun.ustbmanager`，仓库 `ustb-manager`）使用纯 Go 共享核心和一套 React 前端，交付 macOS、Windows、Linux、Android 四端本地直连客户端及单文件网页服务。已完成全界面 UI/UX 改版、培养方案兜底与学分分组、校园网加密记住密码，并配置 GitHub Actions CI 与五端正式签名发版流水线。
+北科教务的网页与四端客户端共用 Go 核心和 React 前端。单栏首页、全宽课表与单栏选课中心待确认。首页见[桌面有课日](build/acceptance/today-simplified/chrome-tuesday.png)、[桌面无课日](build/acceptance/today-simplified/chrome-empty.png)及[手机上课中](build/acceptance/today-simplified/390-current.png)。
+
+- **上轮界面** 按 Rex 窗格推荐的免费组合接入 shadcn/ui 与 Magic UI。[13 组桌面和手机实测对照](build/acceptance/shadcn-ui/北科教务界面对照.html)可离线打开，今日、课表、成绩可切换改版前后。历史参考见 [37 张设计稿](design/stitch-local/北科教务_Loop精修版/设计索引.md) 和[上轮实测](design/stitch-local/北科教务_Loop实施验收/)。
+- **本地试用** macOS 入口为 `build/darwin-arm64/北科教务.app`。用 Node.js 运行 `design/stitch-local/demo/demo.mjs` 可用内存模拟数据启动网页版。改动前端后须重建 `build/web/ustb-web-darwin`。
+- **验收边界** 单栏首页、全宽课表与单栏选课中心仅本地交付，已用模拟数据在本机 Chrome（1440 × 699）和 8 种网页视口验证。上轮双栏首页通过 macOS 真窗口验收，自动回归覆盖 320 至 1440 像素、横屏、浅深色、键盘、失败重试与缓存恢复，见 [70 个状态的无障碍扫描](build/acceptance/shadcn-ui/accessibility.json)。
+- [其余平台测试包](build/acceptance/shadcn-ui/platforms/)仍为上轮构建，待实机验证。Android 使用调试签名。
 
 ## 教务体验与验证边界
 
@@ -13,10 +18,10 @@
 - **推荐课表**已在官网只读核对两个学年的春秋四个学期。`queryBjkbcxList` 返回的 `xqN_jc` 缺少格号，官网不展示，即便有起止节次也要跳过。保留有完整格号的简写课程，按 `sksj` 拆出名称和周次。新版单独保存推荐课表，避免离线回退到错误结果。见 `core/byyt/schedule_kinds_test.go` 和 `internal/app/service_test.go`。
 - **购物车课表**按学期查询 `queryGwckbcxList`。官网观察时只显示学生与推荐两个标签，购物车接口返回空数组。有课时可在本应用勾选“同时显示已选课”，按来源查看同一时段内各门课的周次。非空购物车及叠加效果仅用脱敏数据验证，未执行真实加课、删课或提交。
 - **学业警示**区分未发布、暂无数据、已发布有警示及明确正常。缺少发布状态、警示标记或正常结论所需的统计依据时不显示“学业正常”。
-- **选课中心**支持空闲时间筛课，每页最多 100 条，按待选、本次已选、已修通过分组。已选优先，未通过和未知成绩留在待选。官网抽查 `queryKxrw.xscj` 与成绩单相符，按课程代码查历次记录。已修课程默认折叠，搜索时展开匹配项，再次选课需确认并预检，成功后刷新列表，写操作不自动重试。截图见 `build/acceptance/selection-history/`。
+- **选课中心**改为单栏布局，取消右侧购物车与操作记录常驻栏；顶部“购物车”标签仅在当前分类非空时显示门数与学分（窄屏显门数），列表底部保留最近操作与“全部日志”入口。支持空闲时间筛课（每页 100 条）、按待选/本次已选/已修通过分组及历次成绩核查，已修默认折叠，再次选课须确认并预检且写操作不自动重试。见 `build/acceptance/selection-single-column/` 与 `build/acceptance/selection-history/`。
 - **培养方案**按模块分页与学分类别展示课程及归属，并由 `cj`/`xscj` 推导已获得/未获得/未通过状态（不回传原始成绩）用于弹窗分组与三态筛选。官网核对 2024 级方案确认 `queryBxkqk` 返回全零且 `queryXflbyq1` 含嵌套类别，故零值总览回退展示 `getgpa` 已获学分/门数与类别达标进度（不对类别学分求和）。见 `core/byyt/progress_courses.go`。
-- **共享前端**以 Stitch 定稿为参考，Loop `CV6H9MoC6yE` 提供 7 份初始补丁。首页按课时显示当前时间，宽屏用居中弹窗查看课程，成绩保留右侧预览。窄屏点击打开底部详情。浅深主题均不使用装饰性单侧色条。手机底栏依次为今日、课表、成绩、校园网、我的。与 `7a7a845` 同数据对照见 `build/acceptance/loop-ui/revision/`。
-- **交互回归**见 `e2e/tests/web.e2e.ts` 和 `mac.e2e.ts`。短信拼图错误保留到手动换图，日课表拉宽可继续查看，购物车从共享前端提交时逐门预检、冲突拦截、失败不重试。Go 接口未改。
+- **共享前端**沿用冷白底、蓝色选中态和无装饰性单侧色条的浅深主题。今日可按日查课、直接读通知和查看学分明细。宽屏用居中弹窗查看课程，成绩保留右侧预览。手机用底部弹层，正文可独立滚动。底栏依次为今日、课表、成绩、校园网、我的。Loop `CV6H9MoC6yE` 提供了 7 份初始补丁。
+- **交互回归**见 `e2e/tests/web.e2e.ts` 和 `e2e/tests/mac.e2e.ts`。登录错误按方式保留，短信拼图提示在手动换图时清除。跨屏课表、购物车逐门预检、冲突拦截与失败后不重试均已验证。
 - Chrome 和 macOS 真窗口模拟断网，切回“今日”约 0.1 秒显示缓存课表，约 6 秒后能重试。截图见 `build/acceptance/today/`，课表叠加和切换见 `build/acceptance/schedules/`。
 
 ## 模块与验证入口
@@ -30,19 +35,17 @@
 | `internal/app` | 客户端与网页端共享业务门面（会话编排、离线快照自动回退） | `go test -race` 通过 |
 | `web/` | React、TypeScript、Vite 和 Tailwind CSS 共享界面，自动切换 MyGo 本地调用与网页请求 | Vitest 23 项测试、类型检查与生产构建通过 |
 | `cmd/web` | 单文件网页服务，内嵌可交互界面，缺少会话密钥拒绝启动 | 实跑与测试通过，导出的 OpenAPI 包含 42 条路径 |
-| 四端直连客户端 | MyGo 本地直连应用（「北科教务」，`slug: ustb-manager`） | 四端构建通过；CI 发版启用 Android 正式签名（别名 `ustbmanager`，SHA-256 见 `.github/workflows/release.yml`）与自动验签 |
+| 四端直连客户端 | MyGo 本地直连应用（`ustb-manager`，包名 `com.xichun.ustbmanager`） | 四端构建通过。CI 发版启用 Android 正式签名（别名 `ustbmanager`，SHA-256 见 `.github/workflows/release.yml`）与自动验签 |
 | `scripts/check_guardrails.py` | 架构与红线自动检查（测试禁直连真实学校、UI 禁内部版本号、禁重型 UI 依赖、禁接入 MCP/AI、选课写操作强制预检与禁重试） | 5/5 项通过，0 违规 |
-| `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web` 通过，覆盖课表按需打开详情及关闭后焦点恢复。含全宽课表的 macOS 应用已构建，自动化工具缺少辅助功能权限，待授权后复跑 `test:mac`。Android 真机待验收 |
+| `e2e/` | 使用隔离脱敏模拟上游和临时数据目录 | `test:web` 通过，覆盖课表按需打开详情及焦点恢复、单栏选课中心与按分类同步购物车摘要。含最新单栏选课的 macOS 应用已构建，自动化工具缺少辅助功能权限，待授权后复跑 `test:mac`。Android 真机待验收 |
 
 ## 既有联调覆盖范围
 
 - 学校真实环境曾只读核对微信扫码、会话恢复和 16 项教务查询，覆盖学期、课表、考试、成绩、通知、培养方案、选课等。通知正文仅从允许的校内来源加载。
-- 界面巡检覆盖横滑、弹窗、宽矮与窄屏、桌面导航及浅深主题。
 - 校内 Dr.COM 网关的余额与流量曾与官网只读对照。校园网自助服务已验证免验证码分支、设备、账单、充值记录及解绑前令牌读取，未执行真实解绑。
-- 当前网页服务与 macOS 应用位于 `build/web/ustb-web-darwin`、`build/darwin-arm64/`，本地 Chrome 1440 × 699 和 macOS 真窗口已用脱敏上游验收。`build/acceptance/loop-ui/platforms/` 是上轮 Windows、Linux 和 Android 测试包，未包含本轮布局修订。未发布。
 
 ## 待完成项
 
-1. 用最新版客户端在真实账号下只读复核首页同步、推荐课表、警示状态、选课分组与修读记录、培养方案明细。本轮新版选课验收使用脱敏模拟数据，未执行真实选课、退课或购物车提交。等真实购物车已有排课时，再核对接口参数、非空返回字段及对照效果。
+1. 后续如获真实账号联调授权，用最新版客户端只读复核首页同步、推荐课表、警示状态、选课分组与修读记录、培养方案明细。等真实购物车已有排课时，再核对接口参数、非空返回字段及对照效果。
 2. 连接安卓真机后按 `AGENTS.md` 验收移动端体验。另需在 Windows 和 Linux 实机验收，并在校外网络环境下验收 WebVPN 通道。
 3. 确认 Vaultwarden 证书备份与 `~/MyResources` 索引同步；线上网页版已迁至 `https://zio.cc.cd/`（`rn` 原生 `ustb-web.service`），并已挂接至 GitHub 仓库主页。

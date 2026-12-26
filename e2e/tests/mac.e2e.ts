@@ -77,6 +77,8 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "关闭").tap();
     await screen.getByRole("button", "选课中心").tap();
     await expect(screen.getByText("分布式系统设计与实践")).toBeVisible();
+    await expect(screen.getByRole("button", "查看购物车")).toHaveCount(0);
+    await expect(screen.getByRole("button", /全部日志/)).toBeVisible();
     await expect(screen.getByRole("combobox", "空闲星期")).toBeVisible();
     await expect(screen.getByText("未通过")).toBeVisible();
     await screen.getByRole("button", /待选课程/).tap();

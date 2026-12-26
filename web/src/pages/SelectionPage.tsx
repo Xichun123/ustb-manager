@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   type SelectionContext,
   type SelectionCoursePage,
   type SelectionLogItem,
 } from "../lib/transport";
-import { Badge, Card, EmptyState, ErrorBanner, Modal, ModalCloseButton, useMedia } from "../components/UI";
+import { Badge, Card, EmptyState, ErrorBanner, Modal, ModalCloseButton } from "../components/UI";
 import { Button } from "../components/ui/button";
 import { DialogTitle } from "../components/ui/dialog";
-import { IconBack, IconFilter, IconSearch } from "../components/Icons";
+import { IconBack, IconChevronRight, IconFilter, IconSearch } from "../components/Icons";
 import { SelectionResults } from "./SelectionResults";
 import type { Course } from "../lib/selection";
 import { termLabel, WEEKDAYS } from "../lib/schedule";
@@ -25,96 +25,44 @@ function logBadgeTone(action?: string): "emerald" | "rose" | "amber" | "neutral"
   return "neutral";
 }
 
-function SelectionSummary({
-  methodCode,
-  onOpen,
-}: {
-  methodCode: string;
-  onOpen: (page: "cart" | "logs") => void;
-}) {
-  const [cart, setCart] = useState<SelectionCoursePage | null>(null);
-  const [logs, setLogs] = useState<SelectionLogItem[] | null>(null);
-  const [cartFailed, setCartFailed] = useState(false);
-  const [logFailed, setLogFailed] = useState(false);
+function RecentOperation({ onOpen }: { onOpen: () => void }) {
+  const [recent, setRecent] = useState<SelectionLogItem>();
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
     let active = true;
-    void api
-      .queryCart(methodCode)
-      .then((data) => {
-        if (active) setCart(data);
-      })
-      .catch(() => {
-        if (active) setCartFailed(true);
-      });
-    void api
-      .querySelectionLogs()
-      .then((data) => {
-        if (active) setLogs(data);
-      })
-      .catch(() => {
-        if (active) setLogFailed(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [methodCode]);
+    void api.querySelectionLogs().then(
+      (logs) => { if (active) setRecent(logs[0]); },
+      () => { if (active) setFailed(true); }
+    );
+    return () => { active = false; };
+  }, []);
 
+  if (!recent && !failed) return null;
   return (
-    <aside aria-label="选课概览" className="sticky top-4 min-w-0 space-y-4 text-sm">
-      <Card>
-        <h2 className="font-semibold">选课购物车</h2>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          {cartFailed
-            ? "暂时无法获取购物车"
-            : cart
-              ? `当前分类 · ${cart.total} 门 · ${cart.totalCredits.toFixed(1)} 学分`
-              : "正在加载…"}
-        </p>
-        <ul className="divide-y divide-[var(--border-subtle)]">
-          {cart?.items.slice(0, 4).map((item) => (
-            <li key={item.actionId} className="py-3">
-              <p className="font-medium">{item.courseName}</p>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                {[item.teacher, item.scheduleTime].filter(Boolean).join(" · ")}
-              </p>
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className="mt-4 min-h-10 w-full rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)]"
-          onClick={() => onOpen("cart")}
-        >
-          查看购物车
-        </button>
-      </Card>
-      <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">最近操作</h2>
-          <button
-            type="button"
-            onClick={() => onOpen("logs")}
-            className="min-h-8 text-xs text-[var(--brand-ink)]"
-          >
-            全部日志
-          </button>
-        </div>
-        {logFailed || !logs?.length ? (
-          <p className="mt-3 text-xs text-[var(--text-muted)]">
-            {logFailed ? "暂时无法获取操作记录" : logs ? "暂无操作记录" : "正在加载…"}
-          </p>
-        ) : (
-          logs.slice(0, 3).map((entry, i) => (
-            <div key={i} className="mt-3 text-[13px]">
-              {entry.courseName || entry.courseCode}
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                {[entry.time, entry.action].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-          ))
-        )}
-      </Card>
-    </aside>
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-sm text-muted-foreground sm:flex-nowrap sm:gap-3">
+      <span className="shrink-0">最近操作</span>
+      {recent ? (
+        <>
+          <span className="order-3 w-full truncate font-medium text-foreground sm:order-none sm:w-auto sm:min-w-0">
+            {recent.courseName || recent.courseCode}
+          </span>
+          <Badge tone={logBadgeTone(recent.action)}>{recent.action || "记录"}</Badge>
+          {recent.time && (
+            <span className="hidden shrink-0 text-xs tabular-nums sm:inline">{recent.time}</span>
+          )}
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 text-xs">暂时无法获取操作记录</span>
+      )}
+      <Button
+        variant="ghost"
+        className="ml-auto min-h-11 shrink-0 gap-1 px-0 hover:bg-transparent hover:text-secondary-foreground"
+        onClick={onOpen}
+      >
+        全部日志 <IconChevronRight size={15} />
+      </Button>
+    </div>
   );
 }
 
@@ -125,10 +73,16 @@ export function SelectionPage({
   onBack: () => void;
   onSessionExpired: () => void;
 }) {
-  const wide = useMedia("(min-width: 80rem)");
   const [ctx, setCtx] = useState<SelectionContext | null>(null);
   const [subTab, setSubTab] = useState<SubTab>("browse");
   const [methodCode, setMethodCode] = useState("");
+  const logsTab = useRef<HTMLButtonElement>(null);
+  const [cartSummary, setCartSummary] = useState<{
+    methodCode: string;
+    total: number;
+    totalCredits: number;
+  } | null>(null);
+  const [cartSummaryFailed, setCartSummaryFailed] = useState(false);
   const [college, setCollege] = useState("");
   const [category, setCategory] = useState("");
   const [campus, setCampus] = useState("");
@@ -246,6 +200,26 @@ export function SelectionPage({
   }, [onSessionExpired, contextAttempt]);
 
   useEffect(() => {
+    if (!ctx || !methodCode || subTab !== "browse") return;
+    let active = true;
+    setCartSummaryFailed(false);
+    void api.queryCart(methodCode).then(
+      (data) => {
+        if (!active) return;
+        setCartSummary({ methodCode, total: data.total, totalCredits: data.totalCredits });
+      },
+      () => {
+        if (!active) return;
+        setCartSummary((prev) => (prev?.methodCode === methodCode ? null : prev));
+        setCartSummaryFailed(true);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [ctx, methodCode, subTab, refresh]);
+
+  useEffect(() => {
     if (!ctx) return;
     if (subTab === "browse" && (!methodCode || incomplete)) {
       setLoading(false);
@@ -276,8 +250,12 @@ export function SelectionPage({
         if (!ignore) setSelectedPage(result);
       } else if (subTab === "cart") {
         setCartPage(null);
+        setCartSummaryFailed(false);
         const result = await api.queryCart(methodCode);
-        if (!ignore) setCartPage(result);
+        if (!ignore) {
+          setCartPage(result);
+          setCartSummary({ methodCode, total: result.total, totalCredits: result.totalCredits });
+        }
       } else {
         const result = await api.querySelectionLogs();
         if (!ignore) setLogs(result);
@@ -286,6 +264,10 @@ export function SelectionPage({
     load()
       .catch((err) => {
         if (ignore) return;
+        if (subTab === "cart") {
+          setCartSummary((prev) => (prev?.methodCode === methodCode ? null : prev));
+          setCartSummaryFailed(true);
+        }
         if (err?.isSessionExpired) return onSessionExpired();
         setError(err?.message ?? String(err));
       })
@@ -379,7 +361,7 @@ export function SelectionPage({
           </div>
         </div>
 
-        <div role="group" aria-label="选课功能切换" className="line-tabs grid w-full grid-cols-4 sm:w-auto">
+        <div role="group" aria-label="选课功能切换" className="line-tabs grid w-full grid-cols-4 sm:flex sm:w-auto">
           {(
             [
               ["browse", "可选课程"],
@@ -388,27 +370,38 @@ export function SelectionPage({
               ["logs", "操作日志"],
             ] as const
           ).map(([k, label]) => {
-            const count =
-              k === "selected" && selectedPage
-                ? selectedPage.total
-                : k === "cart" && cartPage
-                  ? cartPage.total
-                  : null;
+            const activeCart = cartSummary?.methodCode === methodCode ? cartSummary : null;
+            const selectedCount = k === "selected" && selectedPage ? selectedPage.total : 0;
             return (
               <button
                 key={k}
+                ref={k === "logs" ? logsTab : undefined}
                 type="button"
                 aria-pressed={subTab === k}
                 onClick={() => setSubTab(k)}
-                className="gap-1 whitespace-nowrap px-0 sm:px-3.5"
+                className="gap-1 whitespace-nowrap px-0 sm:px-3.5 lg:min-w-21 lg:gap-2"
               >
                 <span>{label}</span>
-                {count != null && count > 0 && (
+                {k === "cart" && activeCart && activeCart.total > 0 ? (
+                  <>
+                    <span className="hidden text-xs text-[var(--brand-ink)] tabular-nums sm:inline">
+                      {activeCart.total} 门 · {activeCart.totalCredits.toFixed(1)} 学分
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="text-xs leading-none text-[var(--brand-ink)] tabular-nums sm:hidden"
+                    >
+                      {activeCart.total}
+                    </span>
+                  </>
+                ) : k === "cart" && cartSummaryFailed && subTab === "browse" ? (
+                  <span className="hidden text-xs text-[var(--warn-text)] sm:inline">暂未同步</span>
+                ) : selectedCount > 0 && (
                   <span
                     aria-hidden="true"
                     className="max-[370px]:hidden text-xs leading-none text-[var(--brand-ink)] tabular-nums"
                   >
-                    {count}
+                    {selectedCount}
                   </span>
                 )}
               </button>
@@ -453,19 +446,19 @@ export function SelectionPage({
             </button>
           ))}
           {subTab === "cart" && (
-            <span className="text-xs text-[var(--text-muted)]">购物车按上方选课方式分类展示</span>
+            <span className="text-xs text-[var(--text-muted)]">购物车按当前选课方式分类展示</span>
           )}
         </div>
       )}
 
       {subTab === "browse" && (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <>
           <div className="min-w-0 space-y-4">
             <Card className="p-3 sm:p-4">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
                 <div className="col-span-full flex min-w-0 items-center gap-2 lg:col-span-1">
                   <div className="relative min-w-0 flex-1">
-                    <IconSearch size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+                    <IconSearch size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground max-[360px]:left-2.5" />
                     <input
                       name="selectionKeyword"
                       aria-label="搜索课程"
@@ -473,7 +466,7 @@ export function SelectionPage({
                       value={keyword}
                       onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
                       placeholder="课程名 / 代码 / 教师"
-                      className="ui-input w-full pr-3 pl-9 max-[360px]:placeholder:text-sm"
+                      className="ui-input w-full pr-3 pl-9 max-[360px]:pr-2 max-[360px]:pl-8 max-[360px]:placeholder:text-xs"
                     />
                   </div>
                   <Button
@@ -649,10 +642,16 @@ export function SelectionPage({
               </div>
             )}
           </div>
-          {wide && methodCode && (
-            <SelectionSummary key={`${methodCode}-${refresh}`} methodCode={methodCode} onOpen={setSubTab} />
+          {methodCode && (
+            <RecentOperation
+              key={refresh}
+              onOpen={() => {
+                setSubTab("logs");
+                logsTab.current?.focus();
+              }}
+            />
           )}
-        </div>
+        </>
       )}
 
       {subTab === "selected" && (
@@ -732,8 +731,8 @@ export function SelectionPage({
 
       {subTab === "cart" && (
         <Card className="overflow-hidden p-0!">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
-            <span>{cartPage ? `当前分类购物车共 ${cartPage.items.length} 门` : "选课购物车"}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] sm:px-5">
+            <span>{cartPage ? `当前分类购物车共 ${cartPage.total} 门 · ${cartPage.totalCredits.toFixed(1)} 学分` : "选课购物车"}</span>
             {cartPage && cartPage.items.length > 0 && (
               <button
                 type="button"
