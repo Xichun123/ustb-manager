@@ -384,25 +384,25 @@ func resolveDataDir(custom string) (string, bool, error) {
 	return "", false, errors.New("无法确定用户专属数据目录，请通过 --data-dir 或 USTB_DATA_DIR 指定私密目录")
 }
 
-func main() {
-	ov := parseLaunchOverrides(os.Args[1:])
+// startService opens the encrypted local store and the shared application facade.
+// The returned function releases them when the app exits.
+func startService(ov launchOverrides) (*app.Service, func(), error) {
 	dataDir, isolated, err := resolveDataDir(ov.dataDir)
 	if err != nil {
-		log.Fatalf("init data directory: %v", err)
+		return nil, nil, fmt.Errorf("init data directory: %w", err)
 	}
 	key, err := loadOrCreateLocalMasterKey(dataDir, isolated)
 	if err != nil {
-		log.Fatalf("init encryption key: %v", err)
+		return nil, nil, fmt.Errorf("init encryption key: %w", err)
 	}
 	box, err := storage.NewCipherBox(key)
 	if err != nil {
-		log.Fatalf("init cipher box: %v", err)
+		return nil, nil, fmt.Errorf("init cipher box: %w", err)
 	}
 	st, err := storage.Open(filepath.Join(dataDir, "ustb.db"), box)
 	if err != nil {
-		log.Fatalf("open local sqlite: %v", err)
+		return nil, nil, fmt.Errorf("open local sqlite: %w", err)
 	}
-	defer st.Close()
 
 	svc := app.NewService(st, app.Options{
 		Mode:              "client-direct",
@@ -414,16 +414,32 @@ func main() {
 		WifiPortalURL:     ov.wifiPortalURL,
 	})
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
-	defer stopCleanup()
 	svc.StartCleanup(cleanupCtx)
-	defer svc.Close()
+	return svc, func() {
+		stopCleanup()
+		_ = svc.Close()
+		_ = st.Close()
+	}, nil
+}
 
-	if theme, err := svc.GetTheme(context.Background()); err == nil {
-		applyNativeTheme(theme)
-	}
+func main() {
+	ov := parseLaunchOverrides(os.Args[1:])
 
-	mygo.Bind(&AppService{svc: svc})
+	// Binding only needs the method set; the key store and database are opened once the app is
+	// actually launching, so generating the TypeScript client never touches local secrets or data.
+	bound := &AppService{}
+	mygo.Bind(bound)
+
+	var shutdown func()
 	mygo.App.WhenReady(func() {
+		svc, stop, err := startService(ov)
+		if err != nil {
+			log.Fatal(err)
+		}
+		bound.svc, shutdown = svc, stop
+		if theme, err := svc.GetTheme(context.Background()); err == nil {
+			applyNativeTheme(theme)
+		}
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:  "北科教务",
 			URL:    "/",
@@ -432,7 +448,11 @@ func main() {
 		})
 	})
 
-	if err := mygo.App.Run(); err != nil {
+	err := mygo.App.Run()
+	if shutdown != nil {
+		shutdown()
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }
