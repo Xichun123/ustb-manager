@@ -1,5 +1,6 @@
-import { BookOpen, CalendarDays, Clock3, Hash, MapPin, UserRound } from "lucide-react";
-import { Badge, DetailPanel, ModalCloseButton } from "../components/UI";
+import { CalendarDays, Clock3, Hash, MapPin, UserRound } from "lucide-react";
+import { Badge, Modal, ModalCloseButton } from "../components/UI";
+import { DialogTitle } from "../components/ui/dialog";
 import { courseTone, periodLabel, type DisplayCourse } from "../lib/schedule";
 import type { ScheduleResult } from "../lib/transport";
 
@@ -8,14 +9,12 @@ export function ScheduleDetails({
   source,
   day,
   periods,
-  modal,
   onClose,
 }: {
   courses: DisplayCourse[];
   source: string;
   day?: string;
   periods: ScheduleResult["periods"];
-  modal?: boolean;
   onClose: () => void;
 }) {
   const first = courses[0];
@@ -24,14 +23,13 @@ export function ScheduleDetails({
   const subtitle = [source, day].filter(Boolean).join(" · ");
 
   return (
-    <DetailPanel label={heading} modal={modal} onClose={onClose}>
+    <Modal onClose={onClose} className="flex flex-col p-0">
       <div
         data-course={courseTone(first)}
-        className="flex items-start justify-between gap-2 bg-[var(--course-bg)] p-5 text-[var(--course-ink)]"
+        className="flex shrink-0 items-start justify-between gap-2 bg-[var(--course-bg)] p-5 text-[var(--course-ink)]"
       >
         <div className="min-w-0">
-          <BookOpen size={23} className="mb-4" />
-          <h2 className="text-xl font-bold leading-snug">{heading}</h2>
+          <DialogTitle className="text-xl font-bold leading-snug">{heading}</DialogTitle>
           <p className="mt-1.5 flex flex-wrap gap-x-1.5 text-xs font-medium">
             <span>{subtitle}</span>
             {single && (
@@ -96,6 +94,6 @@ export function ScheduleDetails({
           );
         })}
       </div>
-    </DetailPanel>
+    </Modal>
   );
 }

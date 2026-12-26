@@ -23,7 +23,6 @@ function slotStyle(courses: DisplayCourse[]): string {
 
 export function ScheduleGrid({
   items,
-  active,
   periods,
   dates,
   mobileView = "grid",
@@ -31,7 +30,6 @@ export function ScheduleGrid({
   onSelect,
 }: {
   items: DisplayCourse[];
-  active?: DisplayCourse[] | null;
   periods: ScheduleResult["periods"];
   dates: ScheduleResult["dates"];
   mobileView?: "grid" | "day";
@@ -220,7 +218,6 @@ export function ScheduleGrid({
                       data-periods={span}
                       data-origin={first.origin}
                       data-multiple={multiple || undefined}
-                      aria-expanded={active?.includes(first) ?? false}
                       aria-label={[
                         ...courses.map((c) =>
                           [c.courseName, c.location, c.teacher, c.origin].filter(Boolean).join(" ")
@@ -230,10 +227,12 @@ export function ScheduleGrid({
                       type="button"
                       onClick={() => onSelect(courses)}
                       style={{ gridArea: `${start} / 1 / ${clampedEnd + 1} / 2` }}
-                      className={`course-slot z-10 m-0.5 flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-lg border p-1.5 text-left text-xs leading-snug transition-[filter] hover:brightness-95 dark:hover:brightness-110 ${slotStyle(courses)}`}
+                      className={`course-slot z-10 m-0.5 flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-lg border p-1.5 text-left text-xs leading-snug transition-[filter] hover:brightness-95 dark:hover:brightness-110 @min-[52rem]:p-2 ${slotStyle(courses)}`}
                     >
                       <span className="block w-full min-w-0">
-                        <strong className={span === 1 ? "line-clamp-1" : "line-clamp-2 text-balance"}>{first.courseName}</strong>
+                        <strong className={span === 1 ? "line-clamp-1" : "line-clamp-2 text-balance @min-[52rem]:text-sm @min-[52rem]:leading-tight"}>
+                          {first.courseName}
+                        </strong>
                         {multiple && span > 1 && (
                           <span className="mt-1 block truncate border-t border-current/20 pt-1 font-semibold">{courses[1].courseName}</span>
                         )}
@@ -244,9 +243,14 @@ export function ScheduleGrid({
                           {courses.length} 条<span className="hidden @min-[48rem]:inline">排课</span>
                         </span>
                       ) : (
-                        <span className="slot-meta block w-full min-w-0">
+                        <span className="block w-full min-w-0">
                           {span > 1 && first.origin && <span className="block font-semibold">{first.origin}</span>}
-                          <span className={span === 1 ? "block truncate" : "line-clamp-2"}>{first.location || first.teacher || first.weekText}</span>
+                          <span className={`slot-location ${span === 1 ? "block truncate" : "line-clamp-2"}`}>
+                            {first.location || first.teacher || first.weekText}
+                          </span>
+                          {span > 1 && !first.origin && first.location && first.teacher && (
+                            <span className="hidden truncate @min-[52rem]:block">{first.teacher}</span>
+                          )}
                         </span>
                       )}
                     </button>

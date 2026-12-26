@@ -346,9 +346,6 @@
 .sample-dark { --sample: #162338; }
 .sample-system { --sample: linear-gradient(115deg, #f7faff 50%, #162338 50%); }
 
-.week-grid .course-slot[aria-expanded="true"] {
-  box-shadow: inset 0 0 0 2px currentColor;
-}
 .week-grid .course-slot { scroll-margin-top: 3.25rem; }
 .week-grid .course-slot:focus-visible { outline-offset: -2px; }
 .week-grid .course-slot[data-periods="1"] { padding-block: .125rem; gap: .125rem; }
@@ -364,7 +361,7 @@
   .week-grid .course-slot[data-multiple] strong { -webkit-line-clamp: 2; }
   .week-grid .course-slot[data-periods="1"] strong { -webkit-line-clamp: 2; }
   .week-grid .course-slot[data-periods="1"][data-multiple] strong { -webkit-line-clamp: 1; }
-  .week-grid .slot-meta span:last-child { display: none; }
+  .week-grid .slot-location { display: none; }
   .week-grid > div { padding-inline: 0; }
 }
 

@@ -3,8 +3,8 @@ import { api, type ScheduleKind, type ScheduleResult, type TermOption } from "..
 import { Button } from "../components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { cn } from "../lib/utils";
-import { Card, ErrorBanner, useMedia } from "../components/UI";
-import { WEEKDAYS, compareCourses, slotsForDay, type DisplayCourse } from "../lib/schedule";
+import { Card, ErrorBanner } from "../components/UI";
+import { WEEKDAYS, compareCourses, type DisplayCourse } from "../lib/schedule";
 import { ScheduleGrid } from "./ScheduleGrid";
 import { ScheduleDetails } from "./ScheduleDetails";
 import { IconChevronDown, IconChevronLeft, IconChevronRight, IconWifiOff } from "../components/Icons";
@@ -92,8 +92,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleResult | null>(null);
   const [kind, setKind] = useState<ScheduleKind>("personal");
-  const wide = useMedia("(min-width: 64rem)");
-  const [picked, setSelected] = useState<DisplayCourse[] | null | undefined>();
+  const [selected, setSelected] = useState<DisplayCourse[]>();
   const [compare, setCompare] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "day">("day");
   const [loading, setLoading] = useState(true);
@@ -179,21 +178,6 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
 
   useEffect(() => setSelected(undefined), [kind, compare, week, allWeeks, year, semester, schedule, overlay.data]);
 
-  // Preview the nearest occupied slot on desktop without opening a modal on mobile.
-  function previewSlot() {
-    if (!wide || loading || error || !schedule) return;
-    const now = new Date();
-    const today = !allWeeks && isCurrentTerm && week === currentWeek ? now.getDay() || 7 : 0;
-    const clock = now.toTimeString().slice(0, 5);
-    const slots = WEEKDAYS.flatMap((_, index) => slotsForDay(displayedItems, index + 1));
-    const next = slots.find(({ courses, end }) => {
-      const day = courses[0].weekday;
-      return day > today || (day === today && periods[end - 1]?.end > clock);
-    });
-    return (next ?? slots[0])?.courses;
-  }
-  const selected = picked === undefined ? previewSlot() : picked;
-
   const selectWeek = (targetWeek: number) => {
     setAllWeeks(false);
     setWeek(targetWeek);
@@ -203,7 +187,7 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
   const awayFromThisWeek = isCurrentTerm && currentWeek != null && (week !== currentWeek || allWeeks);
 
   return (
-    <div className="study-pane">
+    <>
       <div className="@container min-w-0 space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -408,7 +392,6 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
                 </div>
               ) : (
                 <ScheduleGrid
-                  active={selected}
                   items={displayedItems}
                   periods={periods}
                   dates={schedule.dates}
@@ -452,9 +435,9 @@ export function SchedulePage({ onSessionExpired }: { onSessionExpired: () => voi
           source={selected[0].origin ? "课程对照" : SOURCES[kind]}
           periods={periods}
           day={WEEKDAYS[selected[0].weekday - 1]}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelected(undefined)}
         />
       )}
-    </div>
+    </>
   );
 }

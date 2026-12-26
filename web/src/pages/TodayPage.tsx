@@ -356,7 +356,6 @@ export function TodayPage({
       </div>
       {courseDetail && schedule && (
         <ScheduleDetails
-          modal
           courses={[courseDetail]}
           source="个人课表"
           day={WEEKDAYS[courseDetail.weekday - 1]}

@@ -85,17 +85,28 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await screen.getByRole("button", "课表").click();
     await expect(screen.getByText("课程表")).toBeVisible();
     await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible({ timeout: 8_000 });
+    const courseDetails = screen.getByRole("region", "课程详情");
+    await expect(courseDetails).toHaveCount(0);
     await browser.setViewport({ width: 390, height: 844 });
     await screen.getByRole("button", /按日查看|^日$|日视图/).click();
     await browser.setViewport({ width: 1120, height: 680 });
-    await screen.getByRole("button", /操作系统原理/).click();
+    await expect(courseDetails).toHaveCount(0);
+    const firstCourse = screen.getByRole("button", /操作系统原理/);
+    await firstCourse.click();
+    await expect(screen.getByRole("dialog", "操作系统原理")).toBeVisible();
+    await expect(courseDetails).toBeVisible();
     await expect(screen.getByText("授课教师")).toBeVisible();
     await expect(screen.getByText("张明远").last()).toBeVisible();
     await screen.getByRole("button", "关闭").click();
+    await expect(courseDetails).toHaveCount(0);
+    await expect(screen.getByRole("region", "每周课程表")).toBeVisible();
+    await expect(firstCourse).toBeFocused();
 
-    await screen.getByRole("button", /夜间观测/).click();
+    const lateCourse = screen.getByRole("button", /夜间观测/);
+    await lateCourse.click();
     await expect(screen.getByText("21:10–21:55")).toBeVisible();
-    await screen.getByRole("button", "关闭").click();
+    await screen.getByRole("button", "关闭").press("Escape");
+    await expect(lateCourse).toBeFocused();
     await screen.getByRole("button", /自主实践/).click();
     await expect(screen.getByText("未排时间")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
@@ -112,6 +123,7 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     // Dedicated schedule sources share the current term, week and detail controls.
     await screen.getByRole("radio", "推荐课表").click();
     await expect(screen.getByRole("button", /材料力学/)).toBeVisible();
+    await expect(courseDetails).toHaveCount(0);
     await expect(screen.getByRole("button", /专业英语/)).toBeVisible();
     await expect(screen.getByText("体育选修")).toHaveCount(0);
     await screen.getByRole("button", "整学期").click();
@@ -122,6 +134,8 @@ test.describe("Web Full Stack E2E (Go cmd/web + React UI + Sanitized Mock)", () 
     await expect(screen.getByText("教师乙")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
     await screen.getByRole("radio", "购物车课表").click();
+    await expect(screen.getByRole("button", /大学摄影/)).toBeVisible();
+    await expect(courseDetails).toHaveCount(0);
     await screen.getByRole("button", /大学摄影/).click();
     await expect(screen.getByText("08:00–09:35")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
