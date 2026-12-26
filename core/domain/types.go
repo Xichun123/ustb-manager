@@ -56,6 +56,8 @@ type UserRole struct {
 
 // UserProfile represents the authenticated student's profile.
 type UserProfile struct {
+	Offline      bool       `json:"offline,omitempty"`
+	CachedAt     int64      `json:"cachedAt,omitempty"`
 	StudentID    string     `json:"studentId"`
 	Name         string     `json:"name"`
 	NameEN       string     `json:"nameEn,omitempty"`
@@ -91,6 +93,7 @@ type TermOption struct {
 // AcademicContext separates administrative term from date-aware teaching term (including summer semester).
 type AcademicContext struct {
 	Offline            bool   `json:"offline,omitempty"`
+	CachedAt           int64  `json:"cachedAt,omitempty"`
 	Date               string `json:"date"`
 	AdministrativeTerm Term   `json:"administrativeTerm"`
 	TeachingTerm       Term   `json:"teachingTerm"`
@@ -101,6 +104,7 @@ type AcademicContext struct {
 
 // TodaySnapshot is an optional, network-free preview for the signed-in session.
 type TodaySnapshot struct {
+	CachedAt int64            `json:"cachedAt,omitempty"`
 	Academic *AcademicContext `json:"academic,omitempty"`
 	Schedule *ScheduleResult  `json:"schedule,omitempty"`
 	Summary  *GradeSummary    `json:"summary,omitempty"`
@@ -117,6 +121,8 @@ type CalendarDay struct {
 
 // CalendarMonth represents one aligned academic calendar month.
 type CalendarMonth struct {
+	Offline     bool          `json:"offline,omitempty"`
+	CachedAt    int64         `json:"cachedAt,omitempty"`
 	Term        string        `json:"term"`
 	Year        int           `json:"year"`
 	Month       int           `json:"month"`
@@ -162,6 +168,7 @@ type SchedulePeriod struct {
 // ScheduleResult keeps term-wide courses without a slot outside the weekly grid.
 type ScheduleResult struct {
 	Offline     bool              `json:"offline,omitempty"`
+	CachedAt    int64             `json:"cachedAt,omitempty"`
 	Term        string            `json:"term"`
 	TermLabel   string            `json:"termLabel"`
 	Week        *int              `json:"week,omitempty"`
@@ -194,6 +201,8 @@ type GradeItem struct {
 
 // GradePage is a paginated list of grades.
 type GradePage struct {
+	Offline  bool        `json:"offline,omitempty"`
+	CachedAt int64       `json:"cachedAt,omitempty"`
 	Items    []GradeItem `json:"items"`
 	Page     int         `json:"page"`
 	PageSize int         `json:"pageSize"`
@@ -211,6 +220,7 @@ type GradeComponent struct {
 // GradeSummary summarizes earned credits and course outcomes.
 type GradeSummary struct {
 	Offline       bool    `json:"offline,omitempty"`
+	CachedAt      int64   `json:"cachedAt,omitempty"`
 	EarnedCredits float64 `json:"earnedCredits"`
 	PassedCourses int     `json:"passedCourses"`
 	FailedCourses int     `json:"failedCourses"`
@@ -254,6 +264,7 @@ type NoticeItem struct {
 // NoticePage is a paginated list of notices.
 type NoticePage struct {
 	Offline  bool         `json:"offline,omitempty"`
+	CachedAt int64        `json:"cachedAt,omitempty"`
 	Items    []NoticeItem `json:"items"`
 	Page     int          `json:"page"`
 	PageSize int          `json:"pageSize"`
@@ -318,6 +329,8 @@ type ProgressCourse struct {
 }
 
 type ProgressCoursePage struct {
+	Offline  bool             `json:"offline,omitempty"`
+	CachedAt int64            `json:"cachedAt,omitempty"`
 	Items    []ProgressCourse `json:"items"`
 	Page     int              `json:"page"`
 	PageSize int              `json:"pageSize"`
@@ -326,6 +339,8 @@ type ProgressCoursePage struct {
 
 // ProgressSnapshot summarizes training-plan credit and module completion.
 type ProgressSnapshot struct {
+	Offline               bool             `json:"offline,omitempty"`
+	CachedAt              int64            `json:"cachedAt,omitempty"`
 	CutoffTerm            string           `json:"cutoffTerm,omitempty"`
 	RequiredCourses       *int             `json:"requiredCourses,omitempty"`
 	CompletedCourses      *int             `json:"completedCourses,omitempty"`
@@ -352,6 +367,8 @@ type WarningCourse struct {
 
 // AcademicWarning is a read-only academic warning summary.
 type AcademicWarning struct {
+	Offline         bool            `json:"offline,omitempty"`
+	CachedAt        int64           `json:"cachedAt,omitempty"`
 	Term            string          `json:"term"`
 	Status          string          `json:"status"` // unpublished, unavailable, warning, normal
 	HasWarning      bool            `json:"hasWarning"`
@@ -551,6 +568,8 @@ type WifiPaymentRecord struct {
 
 // WifiDashboard aggregates all campus network self-service data.
 type WifiDashboard struct {
+	Offline       bool                `json:"offline,omitempty"`
+	CachedAt      int64               `json:"cachedAt,omitempty"`
 	Mode          string              `json:"mode"`
 	Account       WifiAccount         `json:"account"`
 	OnlineDevices []WifiOnlineDevice  `json:"onlineDevices"`

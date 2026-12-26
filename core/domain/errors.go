@@ -36,6 +36,20 @@ func (e *UpstreamError) Unwrap() error {
 	return e.Err
 }
 
+// Is allows errors.Is to recognize well-known HTTP/upstream error statuses even when Err is unset.
+func (e *UpstreamError) Is(target error) bool {
+	if e == nil {
+		return false
+	}
+	switch target {
+	case ErrSessionExpired:
+		return e.StatusCode == 401 || e.Code == "401"
+	case ErrRateLimited:
+		return e.StatusCode == 429 || e.Code == "429"
+	}
+	return false
+}
+
 // IsSessionExpired returns true if err indicates an expired school session.
 func IsSessionExpired(err error) bool {
 	return errors.Is(err, ErrSessionExpired)
@@ -49,4 +63,19 @@ func IsRateLimited(err error) bool {
 // IsUnavailable returns true if err indicates transient network or 5xx unavailability.
 func IsUnavailable(err error) bool {
 	return errors.Is(err, ErrUnavailable)
+}
+
+// IsInvalidInput returns true if err indicates malformed or rejected caller input.
+func IsInvalidInput(err error) bool {
+	return errors.Is(err, ErrInvalidInput)
+}
+
+// IsCourseConflict returns true if err indicates a course-selection time conflict.
+func IsCourseConflict(err error) bool {
+	return errors.Is(err, ErrCourseConflict)
+}
+
+// IsCourseBlocked returns true if err indicates a course-selection rule block.
+func IsCourseBlocked(err error) bool {
+	return errors.Is(err, ErrCourseBlocked)
 }
