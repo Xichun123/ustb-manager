@@ -43,7 +43,7 @@ const ROUTE_SET = new Set<string>([
   ...services.map((item) => item.key),
 ]);
 
-export function isRouteKey(value: string): value is RouteKey {
+function isRouteKey(value: string): value is RouteKey {
   return ROUTE_SET.has(value);
 }
 

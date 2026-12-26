@@ -7,7 +7,7 @@ import {
   type CalendarMonth,
   type TermOption,
 } from "../lib/transport";
-import { sessionCache } from "../lib/cache";
+import { SHARED_CACHE_KEYS, sessionCache } from "../lib/cache";
 import { localDate, WEEKDAYS } from "../lib/schedule";
 import {
   buildCalendarWeekRows,
@@ -19,8 +19,6 @@ import { SubHeader } from "../components/SubHeader";
 import { Button } from "../components/ui/button";
 import { IconChevronLeft, IconChevronRight } from "../components/Icons";
 
-const TERMS_CACHE_KEY = "academic:terms";
-const CONTEXT_CACHE_KEY = "academic:context:today";
 
 export function CalendarPage({
   onBack,
@@ -52,9 +50,9 @@ export function CalendarPage({
     async function load() {
       if (!termCode) {
         const [list, context] = await Promise.all([
-          sessionCache.getOrLoad(TERMS_CACHE_KEY, 5 * 60_000, () => api.getTerms(), { signal }),
+          sessionCache.getOrLoad(SHARED_CACHE_KEYS.terms, 5 * 60_000, () => api.getTerms(), { signal }),
           sessionCache.getOrLoad(
-            CONTEXT_CACHE_KEY,
+            SHARED_CACHE_KEYS.todayContext,
             2 * 60_000,
             () => api.getAcademicContext(""),
             { signal }

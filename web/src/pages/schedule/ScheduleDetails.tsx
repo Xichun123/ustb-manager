@@ -1,13 +1,13 @@
 import { CalendarDays, Clock3, Hash, MapPin, UserRound } from "lucide-react";
-import { Badge, CopyButton, Modal, ModalCloseButton } from "../components/UI";
-import { DialogTitle } from "../components/ui/dialog";
+import { Badge, CopyButton, Modal, ModalCloseButton } from "../../components/UI";
+import { DialogTitle } from "../../components/ui/dialog";
 import {
   courseTone,
   formatCourseCopyText,
   periodLabel,
   type DisplayCourse,
-} from "../lib/schedule";
-import type { ScheduleResult } from "../lib/transport";
+} from "../../lib/schedule";
+import type { ScheduleResult } from "../../lib/transport";
 
 export function ScheduleDetails({
   courses,

@@ -184,7 +184,7 @@ const TERM_REGULAR_MONTHS: Record<string, readonly number[]> = {
   "3": [7, 8],
 };
 
-export function regularMonthsForTerm(termCode: string): readonly number[] | null {
+function regularMonthsForTerm(termCode: string): readonly number[] | null {
   const match = /^\d{4}-\d{4}-?([123])$/.exec(termCode.trim());
   if (!match) return null;
   return TERM_REGULAR_MONTHS[match[1]] ?? null;
@@ -215,7 +215,7 @@ export function formatCreditNumber(value: number): string {
   return Number(value.toFixed(2)).toString();
 }
 
-export function isCategoryMet(category: CreditCategory): boolean {
+function isCategoryMet(category: CreditCategory): boolean {
   if (category.requiredCredits == null || category.requiredCredits <= 0) return false;
   return (category.completedCredits ?? 0) >= category.requiredCredits;
 }

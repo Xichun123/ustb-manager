@@ -15,14 +15,6 @@ describe("sessionCache", () => {
     clock += 5_000;
     expect(cache.get("terms:all")).toBeUndefined();
     expect(cache.size()).toBe(0);
-
-    cache.set("terms:a", 1, 10_000);
-    cache.set("terms:b", 2, 10_000);
-    cache.set("academic:ctx", 3, 10_000);
-    cache.invalidate("terms:");
-    expect(cache.get("terms:a")).toBeUndefined();
-    expect(cache.get("terms:b")).toBeUndefined();
-    expect(cache.get("academic:ctx")).toBe(3);
   });
 
   it("deduplicates concurrent in-flight requests and isolates caller aborts", async () => {

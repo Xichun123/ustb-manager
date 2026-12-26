@@ -3,7 +3,7 @@ import type { ExamItem, ScheduleCourse, SchedulePeriod } from "./transport";
 const CRLF = "\r\n";
 const TZID = "Asia/Shanghai";
 
-export const DEFAULT_USTB_PERIODS: readonly SchedulePeriod[] = [
+const DEFAULT_USTB_PERIODS: readonly SchedulePeriod[] = [
   { number: 1, start: "08:00", end: "08:45" },
   { number: 2, start: "08:50", end: "09:35" },
   { number: 3, start: "09:55", end: "10:40" },

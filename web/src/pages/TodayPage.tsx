@@ -40,7 +40,7 @@ import { OfflineBanner } from "../components/OfflineBanner";
 import { Button } from "../components/ui/button";
 import { WeekStrip } from "../components/WeekStrip";
 import { NoticeDetails } from "./NoticeDetails";
-import { ScheduleDetails } from "./ScheduleDetails";
+import { ScheduleDetails } from "./schedule/ScheduleDetails";
 
 export function TodayPage({
   studentName,

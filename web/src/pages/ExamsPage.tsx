@@ -7,7 +7,7 @@ import {
   type ExamItem,
   type TermOption,
 } from "../lib/transport";
-import { sessionCache } from "../lib/cache";
+import { SHARED_CACHE_KEYS, sessionCache } from "../lib/cache";
 import { buildExamsICS, downloadICS } from "../lib/ics";
 import {
   examCountdown,
@@ -29,8 +29,6 @@ import {
   IconWifiOff,
 } from "../components/Icons";
 
-const TERMS_CACHE_KEY = "academic:terms";
-const CONTEXT_CACHE_KEY = "academic:context:today";
 
 export function ExamsPage({
   onBack,
@@ -69,12 +67,12 @@ export function ExamsPage({
     async function load() {
       if (!year || !semester) {
         const [list, context] = await Promise.all([
-          sessionCache.getOrLoad(TERMS_CACHE_KEY, 5 * 60_000, () => api.getTerms(), {
+          sessionCache.getOrLoad(SHARED_CACHE_KEYS.terms, 5 * 60_000, () => api.getTerms(), {
             signal,
             force,
           }),
           sessionCache.getOrLoad(
-            CONTEXT_CACHE_KEY,
+            SHARED_CACHE_KEYS.todayContext,
             2 * 60_000,
             () => api.getAcademicContext(""),
             { signal, force }

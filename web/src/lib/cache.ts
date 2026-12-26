@@ -12,7 +12,6 @@ export interface SessionCache {
     loader: () => Promise<T>,
     options?: CacheLoadOptions
   ): Promise<T>;
-  invalidate(prefix?: string): void;
   clearAll(): void;
   size(): number;
 }
@@ -82,19 +81,6 @@ export function createSessionCache(now: () => number = () => Date.now()): Sessio
     inflight.clear();
   }
 
-  function invalidate(prefix?: string): void {
-    if (!prefix) {
-      clearAll();
-      return;
-    }
-    for (const key of entries.keys()) {
-      if (key.startsWith(prefix)) entries.delete(key);
-    }
-    for (const key of inflight.keys()) {
-      if (key.startsWith(prefix)) inflight.delete(key);
-    }
-  }
-
   function getOrLoad<T>(
     key: string,
     ttlMs: number,
@@ -153,10 +139,16 @@ export function createSessionCache(now: () => number = () => Date.now()): Sessio
     return entries.size;
   }
 
-  return { get, set, getOrLoad, invalidate, clearAll, size };
+  return { get, set, getOrLoad, clearAll, size };
 }
 
 export const sessionCache = createSessionCache();
+
+/** Session cache keys shared by several pages. */
+export const SHARED_CACHE_KEYS = {
+  terms: "academic:terms",
+  todayContext: "academic:context:today",
+} as const;
 
 export function getOrLoad<T>(
   key: string,
@@ -165,10 +157,6 @@ export function getOrLoad<T>(
   options?: CacheLoadOptions
 ): Promise<T> {
   return sessionCache.getOrLoad(key, ttlMs, loader, options);
-}
-
-export function invalidateCache(prefix?: string): void {
-  sessionCache.invalidate(prefix);
 }
 
 export function clearSessionCache(): void {

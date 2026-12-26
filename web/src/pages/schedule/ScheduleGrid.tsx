@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { WeekStrip } from "../components/WeekStrip";
-import { useClock } from "../lib/useClock";
+import { WeekStrip } from "../../components/WeekStrip";
+import { useClock } from "../../lib/useClock";
 import {
   WEEKDAYS,
   courseTiming,
@@ -9,9 +9,9 @@ import {
   localDate,
   slotsByWeekday,
   type DisplayCourse,
-} from "../lib/schedule";
-import type { ScheduleResult } from "../lib/transport";
-import { Badge, useMedia } from "../components/UI";
+} from "../../lib/schedule";
+import type { ScheduleResult } from "../../lib/transport";
+import { Badge, useMedia } from "../../components/UI";
 
 function slotStyle(courses: DisplayCourse[]): string {
   const first = courses[0];

@@ -38,7 +38,7 @@ export function scoreToneClass(score?: string, passed?: boolean): string {
   return "text-[var(--text-primary)]";
 }
 
-export function scoreSortValue(item: Pick<GradeItem, "score" | "scoreNumeric">): number | null {
+function scoreSortValue(item: Pick<GradeItem, "score" | "scoreNumeric">): number | null {
   if (typeof item.scoreNumeric === "number" && Number.isFinite(item.scoreNumeric)) {
     return item.scoreNumeric;
   }

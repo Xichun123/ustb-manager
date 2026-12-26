@@ -2,6 +2,12 @@ import type { ScheduleCourse, ScheduleKind, SchedulePeriod, ScheduleResult } fro
 
 export const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
+export const SCHEDULE_SOURCES = {
+  personal: "个人课表",
+  recommended: "推荐课表",
+  cart: "购物车课表",
+} satisfies Record<ScheduleKind, string>;
+
 export function termLabel(term?: string) {
   if (!term) return "";
   const match = /^(\d{4}-\d{4})-?([123])$/.exec(term.trim());
