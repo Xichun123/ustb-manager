@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -199,6 +200,7 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 		}
 	}
 	type qrPollOut struct{ Body *domain.QRPollResult }
+	var qrCompleteMu sync.Mutex
 	registerOp(api, huma.Operation{OperationID: "poll-qr-login", Method: http.MethodPost, Path: "/api/auth/qr/poll"},
 		func(ctx context.Context, in *qrPollIn) (*qrPollOut, error) {
 			workKey, hadExisting, provisionalRaw, err := sm.beginAuth(ctx)
@@ -210,14 +212,17 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 				return nil, mapErr(err)
 			}
 			if res != nil && res.Status == "confirmed" {
-				if !hadExisting {
-					if err := sm.completeAuth(ctx, workKey, false, provisionalRaw); err != nil {
-						return nil, mapErr(err)
-					}
-				} else if st, stErr := svc.AuthStatus(ctx, workKey); stErr == nil && st != nil && st.Authenticated {
-					if err := sm.completeAuth(ctx, workKey, true, ""); err != nil {
-						return nil, mapErr(err)
-					}
+				qrCompleteMu.Lock()
+				st, stErr := svc.AuthStatus(ctx, workKey)
+				var completeErr error
+				if stErr != nil {
+					completeErr = stErr
+				} else if st != nil && st.Authenticated {
+					completeErr = sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw)
+				}
+				qrCompleteMu.Unlock()
+				if completeErr != nil {
+					return nil, mapErr(completeErr)
 				}
 			}
 			return &qrPollOut{Body: res}, nil

@@ -222,6 +222,7 @@ export function isCategoryMet(category: CreditCategory): boolean {
 
 export function isModuleMet(mod: ProgressModule): boolean {
   if (mod.passed === true) return true;
+  if (mod.passed === false) return false;
   if (mod.requiredCredits != null && mod.requiredCredits > 0) {
     return (mod.completedCredits ?? 0) >= mod.requiredCredits;
   }
@@ -244,7 +245,9 @@ export function filterUnmetModules(modules: readonly ProgressModule[]): Progress
     const ownRequired = mod.requiredCredits != null && mod.requiredCredits > 0;
     const ownMet =
       mod.passed === true ||
-      (ownRequired && (mod.completedCredits ?? 0) >= (mod.requiredCredits ?? 0));
+      (mod.passed !== false &&
+        ownRequired &&
+        (mod.completedCredits ?? 0) >= (mod.requiredCredits ?? 0));
     const keep = mod.children?.length ? !ownMet || filteredChildren.length > 0 : !ownMet;
     if (keep) {
       result.push({ ...mod, children: filteredChildren });

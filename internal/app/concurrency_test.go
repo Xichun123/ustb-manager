@@ -507,6 +507,235 @@ func TestConcurrentPollQRLoginRunsCompleteQROnce(t *testing.T) {
 	}
 }
 
+func TestConcurrentPollQRLoginDifferentSessionKeysDoesNotConfirmUnactivatedSession(t *testing.T) {
+	var completeCalls atomic.Int32
+	completeStarted := make(chan struct{})
+	completeRelease := make(chan struct{})
+	var startOnce sync.Once
+
+	byytSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/login/code":
+			http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "qr-sess-distinct", Path: "/"})
+			fmt.Fprint(w, `{"code":200}`)
+		case "/UserManager/queryxsxx":
+			fmt.Fprint(w, `{"XH":"U202600002","XM":"并发扫码同学"}`)
+		case "/user/me":
+			fmt.Fprint(w, `{"role":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer byytSrv.Close()
+
+	sisSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/connect/qrpage":
+			fmt.Fprint(w, `<script>var sid = "mock1234567890abcdef1234567890cd";</script>`)
+		case "/connect/qrimg":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a})
+		case "/connect/state":
+			fmt.Fprint(w, `{"code":1,"data":"qr-auth-code-2"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer sisSrv.Close()
+
+	var ssoSrv *httptest.Server
+	ssoSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/idp/authCenter/authenticate":
+			http.Redirect(w, r, "/ac/#/index?lck=mocklck1234567891", http.StatusFound)
+		case "/idp/authn/queryAuthMethods":
+			fmt.Fprint(w, `{"code":200,"data":{}}`)
+		case "/idp/authn/getMicroQr":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "200",
+				"data": map[string]string{
+					"appId":       "app1",
+					"returnUrl":   ssoSrv.URL + "/idp/authCenter/thirdPartyAuthEngine?thirdPartyAuthCode=microQr&lck=mocklck1234567891",
+					"url":         sisSrv.URL + "/connect/qrpage",
+					"randomToken": "rand2",
+				},
+			})
+		case "/idp/authCenter/thirdPartyAuthEngine":
+			completeCalls.Add(1)
+			startOnce.Do(func() { close(completeStarted) })
+			<-completeRelease
+			dest := url.QueryEscape(byytSrv.URL + "/oauth/login/code?code=ok&state=null")
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprintf(w, `<script>var actionType="GET";var locationValue="%s";</script>`, dest)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ssoSrv.Close()
+
+	st := newTestStore(t)
+	svc := NewService(st, Options{
+		SSOBaseURL:  ssoSrv.URL,
+		SISBaseURL:  sisSrv.URL,
+		BYYTBaseURL: byytSrv.URL,
+	})
+	defer svc.Close()
+
+	ctx := t.Context()
+	ch, err := svc.StartQRLogin(ctx)
+	if err != nil {
+		t.Fatalf("StartQRLogin: %v", err)
+	}
+
+	type pollOutcome struct {
+		key string
+		res *domain.QRPollResult
+		err error
+	}
+	keys := []string{"qr-anon-1", "qr-anon-2", "qr-anon-3"}
+	outCh := make(chan pollOutcome, len(keys))
+
+	// Launch first poll and wait until it holds item.mu inside CompleteQR.
+	go func() {
+		res, pErr := svc.PollQRLogin(ctx, keys[0], ch.ChallengeID)
+		outCh <- pollOutcome{key: keys[0], res: res, err: pErr}
+	}()
+	<-completeStarted
+
+	// Launch concurrent polls with distinct sessionKeys while item is still in qrPool.
+	for _, k := range keys[1:] {
+		key := k
+		go func() {
+			res, pErr := svc.PollQRLogin(ctx, key, ch.ChallengeID)
+			outCh <- pollOutcome{key: key, res: res, err: pErr}
+		}()
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(completeRelease)
+
+	confirmedCount := 0
+	expiredCount := 0
+	for range keys {
+		o := <-outCh
+		if o.err != nil {
+			t.Fatalf("PollQRLogin(%s) error: %v", o.key, o.err)
+		}
+		stResp, stErr := svc.AuthStatus(ctx, o.key)
+		if stErr != nil {
+			t.Fatalf("AuthStatus(%s): %v", o.key, stErr)
+		}
+		switch o.res.Status {
+		case "confirmed":
+			confirmedCount++
+			if !stResp.Authenticated {
+				t.Fatalf("session %s got confirmed without authenticated storage row", o.key)
+			}
+		case "expired":
+			expiredCount++
+			if stResp.Authenticated {
+				t.Fatalf("session %s got expired despite being authenticated", o.key)
+			}
+		default:
+			t.Fatalf("unexpected status for %s: %+v", o.key, o.res)
+		}
+	}
+	if confirmedCount != 1 || expiredCount != len(keys)-1 {
+		t.Fatalf("expected 1 confirmed and %d expired, got confirmed=%d expired=%d", len(keys)-1, confirmedCount, expiredCount)
+	}
+	if got := completeCalls.Load(); got != 1 {
+		t.Fatalf("expected CompleteQR once, got %d", got)
+	}
+}
+
+func TestWifiGenActiveStaysBoundedAndIsolatedAcrossSessions(t *testing.T) {
+	reloginStarted := make(chan struct{})
+	reloginRelease := make(chan struct{})
+	var reloginOnce sync.Once
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Self/login/":
+			http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "CH_ISO", Path: "/"})
+			fmt.Fprint(w, `<form><input type="hidden" name="checkcode" value="4321"><div class="form-group hide" id="randomDiv"></div></form>`)
+		case "/Self/login/verify":
+			reloginOnce.Do(func() { close(reloginStarted) })
+			<-reloginRelease
+			http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_ISO_NEW", Path: "/"})
+			w.WriteHeader(http.StatusOK)
+		case "/Self/dashboard":
+			if !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID=SID_ISO_NEW") {
+				http.Redirect(w, r, "/Self/login/", http.StatusFound)
+				return
+			}
+			fmt.Fprint(w, `<script>window.user=(function(u){return u;})({"userName":"U_A","leftMoney":15.0,"useFlow":80,"userStatus":"正常","packageName":"校园网"});</script>`)
+		default:
+			fmt.Fprint(w, `{"rows":[]}`)
+		}
+	}))
+	defer srv.Close()
+
+	st := newTestStore(t)
+	ctx := t.Context()
+	if err := st.SaveSession(ctx, &storage.StoredSession{
+		TokenHash:       "user-a",
+		WifiCookie:      "SID_ISO_OLD",
+		WifiMode:        "direct",
+		WifiAccount:     "U_A",
+		WifiPasswordMD5: wifi.HashPassword("pw"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveSession(ctx, &storage.StoredSession{
+		TokenHash:   "user-b-0",
+		ByytCookies: map[string]string{"SESSION": "b0"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewService(st, Options{WifiDirectBaseURL: srv.URL})
+	defer svc.Close()
+
+	// Start silent relogin for user-a, then rotate & mutate many unrelated sessions for user-b.
+	dashErrCh := make(chan error, 1)
+	go func() {
+		_, err := svc.GetWifiDashboard(ctx, "user-a", 2026)
+		dashErrCh <- err
+	}()
+	<-reloginStarted
+
+	prevKey := "user-b-0"
+	for i := 1; i <= 200; i++ {
+		nextKey := fmt.Sprintf("user-b-%d", i)
+		if err := svc.RotateSession(ctx, prevKey, nextKey); err != nil {
+			close(reloginRelease)
+			t.Fatalf("RotateSession %d: %v", i, err)
+		}
+		prevKey = nextKey
+	}
+	_ = svc.LogoutWifi(ctx, prevKey)
+	_ = svc.ForgetWifiCredentials(ctx, prevKey)
+	close(reloginRelease)
+
+	if err := <-dashErrCh; err != nil {
+		t.Fatalf("unrelated session mutations must not abort user-a silent WiFi relogin: %v", err)
+	}
+
+	// Wait briefly for detached single-flight goroutine to release its tracker ref.
+	deadline := time.Now().Add(time.Second)
+	for {
+		svc.wifiGenMu.Lock()
+		n := len(svc.wifiGenActive)
+		svc.wifiGenMu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected wifiGenActive to return to 0 after idle, got %d", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestPoolsEvictionRotateSessionAndCleanupLifecycle(t *testing.T) {
 	nowVal := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
 	var nowMu sync.Mutex

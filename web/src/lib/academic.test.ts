@@ -9,6 +9,7 @@ import {
   formatCreditNumber,
   formatExamCopyText,
   formatExamPlace,
+  isModuleMet,
   resolveMonthForTerm,
   sortExams,
   summarizeExams,
@@ -163,6 +164,28 @@ describe("training progress deficit and unmet filters", () => {
     const unmet = filterUnmetModules(modules);
     expect(unmet.map((m) => m.id)).toEqual(["m2"]);
     expect(unmet[0].children.map((c) => c.id)).toEqual(["m2b"]);
+
+    // Module with passed=false (e.g. credits reached but required courses still unmet) must stay visible.
+    const creditFullButUnpassed: ProgressModule[] = [
+      {
+        id: "m-req-unpassed",
+        name: "必修未满门数",
+        requiredCredits: 20,
+        completedCredits: 22,
+        passed: false,
+        children: [],
+      },
+      {
+        id: "m-no-flag-met",
+        name: "无标志按学分达标",
+        requiredCredits: 10,
+        completedCredits: 10,
+        children: [],
+      },
+    ];
+    expect(isModuleMet(creditFullButUnpassed[0])).toBe(false);
+    expect(isModuleMet(creditFullButUnpassed[1])).toBe(true);
+    expect(filterUnmetModules(creditFullButUnpassed).map((m) => m.id)).toEqual(["m-req-unpassed"]);
 
     const overview = computeProgressOverview(
       {

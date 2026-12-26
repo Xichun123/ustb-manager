@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"ustb-manager/core/domain"
@@ -14,16 +15,43 @@ import (
 
 const wifiPortalNegativeCacheTTL = 30 * time.Second
 
-func (s *Service) wifiGen(sessionKey string) uint64 {
+func (s *Service) acquireWifiGen(sessionKey string) (uint64, func()) {
 	s.wifiGenMu.Lock()
-	g := s.wifiGenMap[sessionKey]
+	t := s.wifiGenActive[sessionKey]
+	if t == nil {
+		t = &wifiGenTracker{gen: s.wifiGenSeq.Add(1)}
+		s.wifiGenActive[sessionKey] = t
+	}
+	t.refs++
+	gen := t.gen
 	s.wifiGenMu.Unlock()
-	return g
+
+	var once sync.Once
+	return gen, func() {
+		once.Do(func() {
+			s.wifiGenMu.Lock()
+			t.refs--
+			if t.refs == 0 && s.wifiGenActive[sessionKey] == t {
+				delete(s.wifiGenActive, sessionKey)
+			}
+			s.wifiGenMu.Unlock()
+		})
+	}
+}
+
+func (s *Service) isWifiGenCurrent(sessionKey string, startGen uint64) bool {
+	s.wifiGenMu.Lock()
+	t := s.wifiGenActive[sessionKey]
+	ok := t != nil && t.gen == startGen
+	s.wifiGenMu.Unlock()
+	return ok
 }
 
 func (s *Service) bumpWifiGen(sessionKey string) {
 	s.wifiGenMu.Lock()
-	s.wifiGenMap[sessionKey]++
+	if t, ok := s.wifiGenActive[sessionKey]; ok {
+		t.gen = s.wifiGenSeq.Add(1)
+	}
 	s.wifiGenMu.Unlock()
 }
 
@@ -155,6 +183,7 @@ func (s *Service) LogoutWifi(ctx context.Context, sessionKey string) error {
 	if err != nil && !errors.Is(err, errSkipUpdate) {
 		return err
 	}
+	s.bumpWifiGen(sessionKey)
 	return s.store.DeleteSnapshot(ctx, sessionKey, "wifi_dashboard")
 }
 
@@ -176,6 +205,7 @@ func (s *Service) ForgetWifiCredentials(ctx context.Context, sessionKey string) 
 	if err != nil && !errors.Is(err, errSkipUpdate) {
 		return err
 	}
+	s.bumpWifiGen(sessionKey)
 	return nil
 }
 
@@ -202,7 +232,9 @@ func (s *Service) reloginWifiSingleFlight(
 	s.wifiReloginCall[flightKey] = call
 	s.wifiReloginMu.Unlock()
 
+	_, releaseFlight := s.acquireWifiGen(sessionKey)
 	go func() {
+		defer releaseFlight()
 		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
 		defer cancel()
 
@@ -250,7 +282,7 @@ func (s *Service) executeSilentWifiRelogin(
 			return "", "", loginErr
 		}
 		_ = s.store.UpdateSession(ctx, sessionKey, func(cur *storage.StoredSession) (*storage.StoredSession, error) {
-			if s.wifiGen(sessionKey) != startGen || cur == nil {
+			if !s.isWifiGenCurrent(sessionKey, startGen) || cur == nil {
 				return nil, errSkipUpdate
 			}
 			if !strings.EqualFold(cur.WifiAccount, account) || cur.WifiPasswordMD5 != passwordMD5 {
@@ -264,7 +296,7 @@ func (s *Service) executeSilentWifiRelogin(
 
 	stale := false
 	err := s.store.UpdateSession(ctx, sessionKey, func(cur *storage.StoredSession) (*storage.StoredSession, error) {
-		if s.wifiGen(sessionKey) != startGen || cur == nil || strings.TrimSpace(cur.WifiCookie) == "" {
+		if !s.isWifiGenCurrent(sessionKey, startGen) || cur == nil || strings.TrimSpace(cur.WifiCookie) == "" {
 			stale = true
 			return nil, errSkipUpdate
 		}
@@ -289,7 +321,9 @@ func (s *Service) executeSilentWifiRelogin(
 // GetWifiDashboard fetches live campus network telemetry with single-flight automatic silent re-login
 // (when credentials are remembered and no captcha is required) and offline fallback on transient unavailability.
 func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year int) (*domain.WifiDashboard, error) {
-	startGen := s.wifiGen(sessionKey)
+	startGen, releaseGen := s.acquireWifiGen(sessionKey)
+	defer releaseGen()
+
 	sess, err := s.store.LoadSession(ctx, sessionKey)
 	if err != nil {
 		return nil, err
@@ -300,7 +334,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 
 	dash, err := s.wifiClient.FetchDashboard(ctx, sess.WifiCookie, sess.WifiMode, year)
 	if err == nil {
-		if s.wifiGen(sessionKey) == startGen {
+		if s.isWifiGenCurrent(sessionKey, startGen) {
 			_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
 		}
 		return dash, nil
@@ -311,7 +345,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 		if reloginErr == nil {
 			dash, err = s.wifiClient.FetchDashboard(ctx, newCookie, newMode, year)
 			if err == nil {
-				if s.wifiGen(sessionKey) == startGen {
+				if s.isWifiGenCurrent(sessionKey, startGen) {
 					_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
 				}
 				return dash, nil
@@ -321,7 +355,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 		}
 	}
 
-	if domain.IsUnavailable(err) && s.wifiGen(sessionKey) == startGen {
+	if domain.IsUnavailable(err) && s.isWifiGenCurrent(sessionKey, startGen) {
 		var cached domain.WifiDashboard
 		if found, updatedAt, cErr := s.store.LoadSnapshot(ctx, sessionKey, "wifi_dashboard", &cached); cErr == nil && found {
 			cached.Offline = true

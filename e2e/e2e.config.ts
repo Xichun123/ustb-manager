@@ -37,6 +37,7 @@ export default {
           ...(process.env.USTB_SSO_BASE_URL ? [`--sso-url=${process.env.USTB_SSO_BASE_URL}`] : []),
           ...(process.env.USTB_SIS_BASE_URL ? [`--sis-url=${process.env.USTB_SIS_BASE_URL}`] : []),
           ...(process.env.USTB_WIFI_DIRECT_URL ? [`--wifi-direct-url=${process.env.USTB_WIFI_DIRECT_URL}`] : []),
+          ...(process.env.USTB_WIFI_WEBVPN_URL ? [`--wifi-webvpn-url=${process.env.USTB_WIFI_WEBVPN_URL}`] : []),
           ...(process.env.USTB_WIFI_PORTAL_URL ? [`--wifi-portal-url=${process.env.USTB_WIFI_PORTAL_URL}`] : []),
         ],
       },

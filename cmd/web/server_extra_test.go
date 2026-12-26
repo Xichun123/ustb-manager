@@ -10,9 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -421,5 +423,306 @@ func TestWebServerEnvParsingAndMalformedCookieRejection(t *testing.T) {
 	}
 	if tok, _ := storage.RandomToken(); !isValidSessionToken(tok) {
 		t.Fatalf("RandomToken should be accepted")
+	}
+}
+
+func TestWebServerMultipleXForwardedForHeadersPreventSpoofing(t *testing.T) {
+	mock := newTestMockUpstream(t)
+	st := newTestStore(t)
+	svc := app.NewService(st, app.Options{Mode: "web-server", BYYTBaseURL: mock.URL, DisableLocalWifiPortal: true})
+	t.Cleanup(func() { _ = svc.Close() })
+
+	opts := defaultTestOpts(st)
+	opts.TrustedProxies = parseTrustedProxies("127.0.0.1,10.0.0.0/8")
+	opts.AuthRateLimit = rateLimitSpec{RatePerMinute: 6, Burst: 2}
+	handler, _, _ := newServerHandler(svc, opts, nil)
+
+	// Direct unit check on multi-header X-Forwarded-For parsing.
+	probeReq := httptest.NewRequest(http.MethodGet, "/api/runtime", nil)
+	probeReq.RemoteAddr = "127.0.0.1:43210"
+	probeReq.Header.Add("X-Forwarded-For", "198.51.100.1")
+	probeReq.Header.Add("X-Forwarded-For", "203.0.113.77, 10.0.0.9")
+	if got := opts.TrustedProxies.clientIP(probeReq); got != "203.0.113.77" {
+		t.Fatalf("expected rightmost untrusted IP across multiple XFF headers (203.0.113.77), got %q", got)
+	}
+
+	// Attacker rotates the first spoofed XFF header while proxy appends a second XFF header;
+	// all requests still map to 203.0.113.77 and trip the burst=2 limit on the 3rd attempt.
+	for i := 0; i < 3; i++ {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+		req.RemoteAddr = "127.0.0.1:43210"
+		req.Header.Add("X-Forwarded-For", fmt.Sprintf("1.2.3.%d", i+1))
+		req.Header.Add("X-Forwarded-For", "203.0.113.77, 10.0.0.9")
+		handler.ServeHTTP(rec, req)
+		if i < 2 && rec.Code != http.StatusOK {
+			t.Fatalf("multi-XFF attempt %d expected 200, got %d", i+1, rec.Code)
+		}
+		if i == 2 && rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("multi-XFF spoof should hit 429 on 3rd attempt, got %d", rec.Code)
+		}
+	}
+}
+
+func TestIPRateLimiterLRUEvictionAndFullTableLatency(t *testing.T) {
+	curTime := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time { return curTime }
+
+	// 1. Small-table LRU semantics: promoting oldest IP preserves it when full table evicts.
+	small := newIPRateLimiter(rateLimitSpec{RatePerMinute: 60, Burst: 10}, nowFn)
+	small.maxBuckets = 10
+	for i := 0; i < 10; i++ {
+		curTime = curTime.Add(time.Second)
+		if ok, _ := small.allow(fmt.Sprintf("ip-%d", i)); !ok {
+			t.Fatalf("unexpected deny for ip-%d", i)
+		}
+	}
+	// Promote ip-0 to MRU so ip-1 becomes LRU tail.
+	curTime = curTime.Add(time.Second)
+	small.allow("ip-0")
+	curTime = curTime.Add(time.Second)
+	small.allow("ip-10")
+
+	if _, ok := small.buckets["ip-0"]; !ok {
+		t.Fatal("expected recently touched ip-0 to survive LRU eviction")
+	}
+	if _, ok := small.buckets["ip-1"]; ok {
+		t.Fatal("expected least-recently-used ip-1 to be evicted")
+	}
+	if len(small.buckets) != small.order.Len() {
+		t.Fatalf("bucket map (%d) and LRU list (%d) diverged", len(small.buckets), small.order.Len())
+	}
+
+	// Idle tail purge drops expired buckets while keeping freshly touched ones.
+	curTime = curTime.Add(rateBucketIdleTTL + time.Minute)
+	small.allow("ip-fresh")
+	small.purgeIdle(curTime)
+	if len(small.buckets) != 1 || small.order.Len() != 1 {
+		t.Fatalf("expected only ip-fresh after purgeIdle, got map=%d list=%d", len(small.buckets), small.order.Len())
+	}
+
+	// 2. Full 16384-bucket random-IP flood eviction must execute in O(k) milliseconds, not O(N^2).
+	full := newIPRateLimiter(rateLimitSpec{RatePerMinute: 60, Burst: 5}, nowFn)
+	for i := 0; i < maxRateLimitBuckets; i++ {
+		ip := fmt.Sprintf("10.%d.%d.%d", (i>>16)&0xff, (i>>8)&0xff, i&0xff)
+		full.allow(ip)
+	}
+	if len(full.buckets) != maxRateLimitBuckets || full.order.Len() != maxRateLimitBuckets {
+		t.Fatalf("expected full table %d, got map=%d list=%d", maxRateLimitBuckets, len(full.buckets), full.order.Len())
+	}
+
+	start := time.Now()
+	full.allow("198.51.100.250")
+	elapsed := time.Since(start)
+
+	wantLen := maxRateLimitBuckets - (maxRateLimitBuckets / 10) + 1
+	if len(full.buckets) != wantLen || full.order.Len() != wantLen {
+		t.Fatalf("expected post-eviction size %d, got map=%d list=%d", wantLen, len(full.buckets), full.order.Len())
+	}
+	if elapsed > 200*time.Millisecond {
+		t.Fatalf("full-table LRU eviction took too long (%v), expected O(k) ms-level latency", elapsed)
+	}
+}
+
+func TestWebServerConcurrentQRPollNeverIssuesEmptySessionCookie(t *testing.T) {
+	var completeCalls atomic.Int32
+	var completeGateMu sync.Mutex
+	var completeStarted chan struct{}
+	var completeRelease chan struct{}
+	var gateOnce sync.Once
+
+	resetGate := func() {
+		completeGateMu.Lock()
+		completeStarted = make(chan struct{})
+		completeRelease = make(chan struct{})
+		gateOnce = sync.Once{}
+		completeGateMu.Unlock()
+	}
+
+	byytSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/login/code":
+			http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "qr-web-ok", Path: "/"})
+			fmt.Fprint(w, `{"code":200}`)
+		case "/UserManager/queryxsxx":
+			fmt.Fprint(w, `{"XH":"U202500099","XM":"网页扫码同学"}`)
+		case "/user/me":
+			fmt.Fprint(w, `{"role":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer byytSrv.Close()
+
+	sisSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/connect/qrpage":
+			fmt.Fprint(w, `<script>var sid = "mockabcdef1234567890abcdef123456";</script>`)
+		case "/connect/qrimg":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a})
+		case "/connect/state":
+			fmt.Fprint(w, `{"code":1,"data":"qr-web-code"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer sisSrv.Close()
+
+	var ssoSrv *httptest.Server
+	ssoSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/idp/authCenter/authenticate":
+			http.Redirect(w, r, "/ac/#/index?lck=mocklckabcdef1234", http.StatusFound)
+		case "/idp/authn/queryAuthMethods":
+			fmt.Fprint(w, `{"code":200,"data":{}}`)
+		case "/idp/authn/getMicroQr":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "200",
+				"data": map[string]string{
+					"appId":       "app1",
+					"returnUrl":   ssoSrv.URL + "/idp/authCenter/thirdPartyAuthEngine?thirdPartyAuthCode=microQr&lck=mocklckabcdef1234",
+					"url":         sisSrv.URL + "/connect/qrpage",
+					"randomToken": "rand-web",
+				},
+			})
+		case "/idp/authCenter/thirdPartyAuthEngine":
+			completeCalls.Add(1)
+			completeGateMu.Lock()
+			started := completeStarted
+			release := completeRelease
+			gateOnce.Do(func() { close(started) })
+			completeGateMu.Unlock()
+			<-release
+			dest := url.QueryEscape(byytSrv.URL + "/oauth/login/code?code=ok&state=null")
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprintf(w, `<script>var actionType="GET";var locationValue="%s";</script>`, dest)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ssoSrv.Close()
+
+	st := newTestStore(t)
+	svc := app.NewService(st, app.Options{
+		Mode:                   "web-server",
+		SSOBaseURL:             ssoSrv.URL,
+		SISBaseURL:             sisSrv.URL,
+		BYYTBaseURL:            byytSrv.URL,
+		DisableLocalWifiPortal: true,
+	})
+	t.Cleanup(func() { _ = svc.Close() })
+
+	opts := defaultTestOpts(st)
+	opts.AuthRateLimit = rateLimitSpec{}
+	opts.APIRateLimit = rateLimitSpec{}
+	handler, _, _ := newServerHandler(svc, opts, nil)
+
+	startChallenge := func() string {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/auth/qr/start", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST /api/auth/qr/start expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var ch domain.QRChallenge
+		if err := json.Unmarshal(rec.Body.Bytes(), &ch); err != nil || ch.ChallengeID == "" {
+			t.Fatalf("unexpected QR challenge: %v / %+v", err, ch)
+		}
+		return ch.ChallengeID
+	}
+
+	type pollResult struct {
+		code   int
+		status string
+		cookie *http.Cookie
+	}
+	doPoll := func(chID string, existingCookie *http.Cookie) pollResult {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/qr/poll", bytes.NewBufferString(fmt.Sprintf(`{"challengeId":%q}`, chID)))
+		req.Header.Set("Content-Type", "application/json")
+		if existingCookie != nil {
+			req.AddCookie(existingCookie)
+		}
+		handler.ServeHTTP(rec, req)
+		var out domain.QRPollResult
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return pollResult{
+			code:   rec.Code,
+			status: out.Status,
+			cookie: findCookie(rec.Result().Cookies(), sessionCookieName),
+		}
+	}
+
+	// Case 1: Anonymous concurrent double-poll (no existing ustb_session cookie).
+	// Exactly one response may issue a valid authenticated cookie; the concurrent peer must NEVER emit an empty session cookie.
+	resetGate()
+	ch1 := startChallenge()
+	resCh1 := make(chan pollResult, 2)
+	go func() { resCh1 <- doPoll(ch1, nil) }()
+	<-completeStarted
+	go func() { resCh1 <- doPoll(ch1, nil) }()
+	time.Sleep(20 * time.Millisecond)
+	close(completeRelease)
+
+	var anonCookies []*http.Cookie
+	confirmedAnon := 0
+	for i := 0; i < 2; i++ {
+		r := <-resCh1
+		if r.code != http.StatusOK {
+			t.Fatalf("anonymous poll expected 200, got %d", r.code)
+		}
+		if r.status == "confirmed" {
+			confirmedAnon++
+		}
+		if r.cookie != nil {
+			anonCookies = append(anonCookies, r.cookie)
+		}
+	}
+	if confirmedAnon != 1 || len(anonCookies) != 1 {
+		t.Fatalf("anonymous concurrent poll expected 1 confirmed & 1 Set-Cookie, got confirmed=%d cookies=%d", confirmedAnon, len(anonCookies))
+	}
+	recProfile1 := httptest.NewRecorder()
+	reqProfile1 := httptest.NewRequest(http.MethodGet, "/api/profile", nil)
+	reqProfile1.AddCookie(anonCookies[0])
+	handler.ServeHTTP(recProfile1, reqProfile1)
+	if recProfile1.Code != http.StatusOK {
+		t.Fatalf("issued anonymous QR session cookie failed /api/profile: %d", recProfile1.Code)
+	}
+
+	// Case 2: Concurrent double-poll WITH an existing cookie (session rotation).
+	// Exactly one response rotates and emits Set-Cookie; the second never emits an empty rotated cookie.
+	resetGate()
+	ch2 := startChallenge()
+	existingTok := "existing_pre_login_session_token_1234567890"
+	existingCk := &http.Cookie{Name: sessionCookieName, Value: existingTok}
+	resCh2 := make(chan pollResult, 2)
+	go func() { resCh2 <- doPoll(ch2, existingCk) }()
+	<-completeStarted
+	go func() { resCh2 <- doPoll(ch2, existingCk) }()
+	time.Sleep(20 * time.Millisecond)
+	close(completeRelease)
+
+	var rotCookies []*http.Cookie
+	for i := 0; i < 2; i++ {
+		r := <-resCh2
+		if r.code != http.StatusOK {
+			t.Fatalf("existing-cookie poll expected 200, got %d", r.code)
+		}
+		if r.cookie != nil {
+			rotCookies = append(rotCookies, r.cookie)
+		}
+	}
+	if len(rotCookies) != 1 || rotCookies[0].Value == existingTok {
+		t.Fatalf("existing-cookie concurrent poll expected exactly 1 rotated Set-Cookie, got %+v", rotCookies)
+	}
+	recProfile2 := httptest.NewRecorder()
+	reqProfile2 := httptest.NewRequest(http.MethodGet, "/api/profile", nil)
+	reqProfile2.AddCookie(rotCookies[0])
+	handler.ServeHTTP(recProfile2, reqProfile2)
+	if recProfile2.Code != http.StatusOK {
+		t.Fatalf("rotated QR session cookie failed /api/profile: %d", recProfile2.Code)
+	}
+	if got := completeCalls.Load(); got != 2 {
+		t.Fatalf("expected exactly 2 CompleteQR calls across 2 challenges, got %d", got)
 	}
 }

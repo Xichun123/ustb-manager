@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ustb-manager/core/byyt"
@@ -31,14 +32,20 @@ type Options struct {
 }
 
 type qrPending struct {
-	client          *sso.Client
-	challenge       *domain.QRChallenge
-	completedResult *domain.QRPollResult
+	client              *sso.Client
+	challenge           *domain.QRChallenge
+	completedResult     *domain.QRPollResult
+	completedSessionKey string
 }
 
 type smsPending struct {
 	client    *sso.Client
 	challenge *domain.SMSChallenge
+}
+
+type wifiGenTracker struct {
+	gen  uint64
+	refs int
 }
 
 type wifiReloginFlight struct {
@@ -62,8 +69,9 @@ type Service struct {
 	wifiPool    *challengePool[*wifi.ChallengeState]
 	wifiClient  *wifi.Client
 
+	wifiGenSeq      atomic.Uint64
 	wifiGenMu       sync.Mutex
-	wifiGenMap      map[string]uint64
+	wifiGenActive   map[string]*wifiGenTracker
 	wifiReloginMu   sync.Mutex
 	wifiReloginCall map[string]*wifiReloginFlight
 
@@ -118,7 +126,7 @@ func NewService(store *storage.Store, opts Options) *Service {
 		cleanupInterval: defaultCleanupInterval,
 		sessionGate:     newSessionGate(),
 		wifiClient:      wc,
-		wifiGenMap:      make(map[string]uint64),
+		wifiGenActive:   make(map[string]*wifiGenTracker),
 		wifiReloginCall: make(map[string]*wifiReloginFlight),
 	}
 	nowFn := func() time.Time { return s.now() }
@@ -235,6 +243,8 @@ func (s *Service) RotateSession(ctx context.Context, oldKey, newKey string) erro
 	if err := s.store.RotateSessionKey(ctx, oldKey, newKey); err != nil {
 		return err
 	}
+	s.bumpWifiGen(oldKey)
+	s.bumpWifiGen(newKey)
 	return nil
 }
 

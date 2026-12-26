@@ -71,7 +71,7 @@ func (s *Service) PollQRLogin(ctx context.Context, sessionKey, challengeID strin
 	defer item.mu.Unlock()
 
 	if item.consumed {
-		if item.value.completedResult != nil {
+		if item.value.completedResult != nil && item.value.completedSessionKey == sessionKey {
 			res := *item.value.completedResult
 			return &res, nil
 		}
@@ -105,6 +105,7 @@ func (s *Service) PollQRLogin(ctx context.Context, sessionKey, challengeID strin
 
 	completed := *res
 	item.value.completedResult = &completed
+	item.value.completedSessionKey = sessionKey
 	item.consumed = true
 	s.qrPool.delete(challengeID)
 	return res, nil

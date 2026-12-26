@@ -199,22 +199,22 @@ export function ScheduleGrid({
               return (
                 <div
                   key={period.number}
-                  className={`flex flex-col items-center justify-center leading-tight ${
+                  className={`flex flex-col items-center justify-center gap-0.5 overflow-hidden py-0.5 leading-none ${
                     isBandBreak
                       ? "border-b-2 border-b-[var(--border-strong)]"
                       : "border-b border-b-[var(--border-subtle)]/70"
                   }`}
                 >
-                  <strong className="text-xs font-semibold text-[var(--text-primary)]">
+                  <strong className="text-xs leading-none font-semibold text-[var(--text-primary)]">
                     {period.number}
                   </strong>
                   {period.start && (
-                    <span className="mt-0.5 hidden text-xs leading-tight text-muted-foreground sm:block">
+                    <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">
                       {period.start}
                     </span>
                   )}
                   {period.end && (
-                    <span className="hidden text-xs leading-tight text-muted-foreground sm:inline">
+                    <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">
                       {period.end}
                     </span>
                   )}

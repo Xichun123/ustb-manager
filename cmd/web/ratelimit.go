@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/list"
 	"context"
 	"math"
 	"net"
@@ -96,7 +97,8 @@ func (tp *trustedProxies) clientIP(r *http.Request) string {
 		return remoteIP.String()
 	}
 
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+	if xffValues := r.Header.Values("X-Forwarded-For"); len(xffValues) > 0 {
+		xff := strings.Join(xffValues, ",")
 		parts := strings.Split(xff, ",")
 		for i := len(parts) - 1; i >= 0; i-- {
 			candidate := strings.TrimSpace(parts[i])
@@ -124,15 +126,19 @@ func (tp *trustedProxies) clientIP(r *http.Request) string {
 }
 
 type tokenBucket struct {
+	ip       string
 	tokens   float64
 	lastSeen time.Time
+	elem     *list.Element
 }
 
 type ipRateLimiter struct {
-	spec    rateLimitSpec
-	now     func() time.Time
-	mu      sync.Mutex
-	buckets map[string]*tokenBucket
+	spec       rateLimitSpec
+	now        func() time.Time
+	maxBuckets int
+	mu         sync.Mutex
+	order      *list.List
+	buckets    map[string]*tokenBucket
 }
 
 func newIPRateLimiter(spec rateLimitSpec, nowFn func() time.Time) *ipRateLimiter {
@@ -140,10 +146,19 @@ func newIPRateLimiter(spec rateLimitSpec, nowFn func() time.Time) *ipRateLimiter
 		nowFn = time.Now
 	}
 	return &ipRateLimiter{
-		spec:    spec,
-		now:     nowFn,
-		buckets: make(map[string]*tokenBucket),
+		spec:       spec,
+		now:        nowFn,
+		maxBuckets: maxRateLimitBuckets,
+		order:      list.New(),
+		buckets:    make(map[string]*tokenBucket),
 	}
+}
+
+func (l *ipRateLimiter) limit() int {
+	if l.maxBuckets > 0 {
+		return l.maxBuckets
+	}
+	return maxRateLimitBuckets
 }
 
 func (l *ipRateLimiter) allow(ip string) (bool, time.Duration) {
@@ -159,13 +174,15 @@ func (l *ipRateLimiter) allow(ip string) (bool, time.Duration) {
 
 	b, ok := l.buckets[ip]
 	if !ok {
-		if len(l.buckets) >= maxRateLimitBuckets {
+		if len(l.buckets) >= l.limit() {
 			l.evictLocked(now)
 		}
 		b = &tokenBucket{
+			ip:       ip,
 			tokens:   maxTokens,
 			lastSeen: now,
 		}
+		b.elem = l.order.PushFront(b)
 		l.buckets[ip] = b
 	} else {
 		elapsed := now.Sub(b.lastSeen).Seconds()
@@ -173,6 +190,7 @@ func (l *ipRateLimiter) allow(ip string) (bool, time.Duration) {
 			b.tokens = math.Min(maxTokens, b.tokens+elapsed*ratePerSec)
 			b.lastSeen = now
 		}
+		l.order.MoveToFront(b.elem)
 	}
 
 	if b.tokens >= 1.0 {
@@ -191,46 +209,40 @@ func (l *ipRateLimiter) purgeIdle(now time.Time) {
 	if l == nil {
 		return
 	}
-	cutoff := now.Add(-rateBucketIdleTTL)
 	l.mu.Lock()
-	for k, b := range l.buckets {
-		if b.lastSeen.Before(cutoff) {
-			delete(l.buckets, k)
-		}
-	}
+	l.purgeIdleLocked(now.Add(-rateBucketIdleTTL))
 	l.mu.Unlock()
 }
 
-func (l *ipRateLimiter) evictLocked(now time.Time) {
-	cutoff := now.Add(-rateBucketIdleTTL)
-	for k, b := range l.buckets {
-		if b.lastSeen.Before(cutoff) {
-			delete(l.buckets, k)
+func (l *ipRateLimiter) purgeIdleLocked(cutoff time.Time) {
+	for el := l.order.Back(); el != nil; {
+		prev := el.Prev()
+		b := el.Value.(*tokenBucket)
+		if !b.lastSeen.Before(cutoff) {
+			break
 		}
+		l.order.Remove(el)
+		delete(l.buckets, b.ip)
+		el = prev
 	}
-	if len(l.buckets) < maxRateLimitBuckets {
+}
+
+func (l *ipRateLimiter) evictLocked(now time.Time) {
+	l.purgeIdleLocked(now.Add(-rateBucketIdleTTL))
+	limit := l.limit()
+	if len(l.buckets) < limit {
 		return
 	}
-	// Evict oldest ~10% buckets to stay strictly bounded under random-IP floods.
-	target := maxRateLimitBuckets / 10
+	// Evict oldest ~10% buckets in O(k) from the LRU tail to stay strictly bounded under random-IP floods.
+	target := limit / 10
 	if target < 1 {
 		target = 1
 	}
-	for i := 0; i < target; i++ {
-		var oldestKey string
-		var oldestTime time.Time
-		first := true
-		for k, b := range l.buckets {
-			if first || b.lastSeen.Before(oldestTime) {
-				oldestKey = k
-				oldestTime = b.lastSeen
-				first = false
-			}
-		}
-		if first {
-			break
-		}
-		delete(l.buckets, oldestKey)
+	for i := 0; i < target && l.order.Len() > 0; i++ {
+		oldest := l.order.Back()
+		b := oldest.Value.(*tokenBucket)
+		l.order.Remove(oldest)
+		delete(l.buckets, b.ip)
 	}
 }
 

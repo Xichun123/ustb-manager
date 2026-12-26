@@ -191,19 +191,22 @@ export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
   useEffect(() => {
     if (tab !== "qr" || !qr?.challengeId || qrLoading || qrExpired) return;
     let active = true;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let pollController: AbortController | null = null;
 
     const schedule = (delay: number) => {
+      if (!active) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
+        timer = null;
         void tick();
       }, delay);
     };
 
     const tick = async () => {
-      if (!active) return;
-      pollController?.abort();
+      if (!active || inFlight) return;
+      inFlight = true;
       const controller = new AbortController();
       pollController = controller;
       try {
@@ -226,12 +229,17 @@ export function LoginPage({ onSuccess, onOpenWifi }: LoginPageProps) {
         setQRError(getErrorMessage(e, "登录未能完成，请刷新二维码重试"));
         setQrStatusText("登录未能完成，请刷新二维码重试");
         return;
+      } finally {
+        if (pollController === controller) {
+          pollController = null;
+        }
+        inFlight = false;
       }
       if (active) schedule(1800);
     };
 
     const onVisible = () => {
-      if (!document.hidden && active) {
+      if (!document.hidden && active && !inFlight) {
         schedule(150);
       }
     };

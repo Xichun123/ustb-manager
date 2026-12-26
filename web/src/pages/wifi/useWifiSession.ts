@@ -136,7 +136,9 @@ export function useWifiSession(defaultAccount = "") {
         setDash(null);
         const showErr = !expired;
         if (showErr) setError(getErrorMessage(e, "读取校园网状态失败，请重试"));
-        await loadCaptcha(opts?.modeOverride ?? preferModeRef.current, showErr);
+        setLoading(false);
+        setRefreshing(false);
+        void loadCaptcha(opts?.modeOverride ?? preferModeRef.current, showErr);
       } finally {
         if (mountedRef.current && req === dashboardSeq.current) {
           setLoading(false);
@@ -213,7 +215,7 @@ export function useWifiSession(defaultAccount = "") {
     } catch (e) {
       if (!mountedRef.current) return;
       setError(getErrorMessage(e, "校园网登录失败，请检查账号或验证码"));
-      await loadCaptcha(preferModeRef.current, true);
+      void loadCaptcha(preferModeRef.current, true);
     } finally {
       if (mountedRef.current) setSubmitting(false);
     }
@@ -262,7 +264,7 @@ export function useWifiSession(defaultAccount = "") {
       await api.logoutWifi();
       if (!mountedRef.current) return;
       setDash(null);
-      await loadCaptcha(preferModeRef.current);
+      void loadCaptcha(preferModeRef.current);
     } catch (cause) {
       if (mountedRef.current) setError(getErrorMessage(cause, "退出校园网失败"));
     }

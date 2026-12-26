@@ -36,7 +36,7 @@ import {
 const MAX_WEEK = 25;
 const WEEK_NUMBERS = Array.from({ length: MAX_WEEK }, (_, idx) => idx + 1);
 const TERMS_CACHE_KEY = "academic:terms";
-const ACADEMIC_CTX_CACHE_KEY = "academic:context";
+const ACADEMIC_CTX_CACHE_KEY = "academic:context:today";
 const TERMS_TTL_MS = 5 * 60_000;
 const ACADEMIC_CTX_TTL_MS = 2 * 60_000;
 

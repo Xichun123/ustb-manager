@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { loginFast } from "./helpers/auth";
 
 test.describe("Web Campus WiFi & Mobile Layout", () => {
-  test("P0-3: switching to WebVPN works immediately while direct probe hangs", async ({
+  test("P0-3: first off-campus visit to #wifi switches to WebVPN immediately while direct probe hangs", async ({
     app,
     browser,
     screen,
@@ -25,21 +25,16 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
           json: {
             token: "mock-webvpn-token",
             mode: "webvpn",
-            captchaRequired: false,
+            captchaRequired: true,
+            captchaBase64:
+              "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
           },
         });
         return;
       }
       directHits++;
-      // Let initial mount render WifiLoginCard quickly, then hang the next direct probe
-      // so we deterministically verify mid-flight channel switching to WebVPN.
-      if (directHits === 1) {
-        await route.fulfill({
-          status: 503,
-          json: { detail: "校内直连暂不可达" },
-        });
-        return;
-      }
+      // Hang from the very first direct probe (simulating off-campus timeout) to verify
+      // WifiLoginCard renders immediately without being blocked behind the page skeleton.
       await Promise.race([directHold, new Promise((r) => setTimeout(r, 8_000))]);
       try {
         await route.abort();
@@ -51,9 +46,8 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
     try {
       await app.open("/#wifi");
       await expect(screen.getByRole("heading", "登录校园网自助服务")).toBeVisible({
-        timeout: 8_000,
+        timeout: 4_000,
       });
-      await screen.getByRole("button", "校内直连").click();
       await expect(
         screen.getByText(/正在连接校内直连通道… 若在校外可直接切换至「校外 WebVPN」/)
       ).toBeVisible({ timeout: 4_000 });
@@ -66,12 +60,16 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
       await expect(screen.getByText("在校外通过学校的加密通道访问自助服务。")).toBeVisible({
         timeout: 3_000,
       });
+      await expect(screen.getByRole("textbox", "图形验证码")).toBeVisible({
+        timeout: 3_000,
+      });
       expect(Date.now() - switchStart).toBeLessThan(3_000);
-      expect(directHits).toBe(2);
+      expect(directHits).toBe(1);
       expect(webvpnHits).toBe(1);
 
       await screen.getByRole("textbox", "上网账号").fill("U202400001");
       await screen.getByPlaceholder("校园网密码").fill("mock-pass");
+      await screen.getByRole("textbox", "图形验证码").fill("1234");
       await expect(screen.getByRole("button", "登录校园网自助服务")).toBeEnabled();
     } finally {
       releaseDirect?.();
