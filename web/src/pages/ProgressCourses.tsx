@@ -1,12 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type ProgressCoursePage } from "../lib/transport";
-import { Badge, EmptyState, ErrorBanner, DetailPanel, ModalCloseButton } from "../components/UI";
+import {
+  api,
+  getErrorMessage,
+  isAbortError,
+  isSessionExpiredError,
+  type ProgressCourse,
+  type ProgressCoursePage,
+} from "../lib/transport";
+import {
+  Badge,
+  DetailPanel,
+  EmptyState,
+  ErrorBanner,
+  ModalCloseButton,
+  SkeletonList,
+} from "../components/UI";
+import { PaginationBar } from "../components/PaginationBar";
 
 export type CourseGroup = { kind: "category" | "module"; id: string; name: string };
 type EarnedFilter = "all" | "unearned" | "earned";
-type CourseRow = ProgressCoursePage["items"][number];
 
-function sumCredits(courses: CourseRow[]): number {
+function sumCredits(courses: ProgressCourse[]): number {
   const total = courses.reduce((acc, c) => acc + (c.credits ?? 0), 0);
   return Number(total.toFixed(2));
 }
@@ -15,7 +29,7 @@ function CourseItemRow({
   course,
   groupKind,
 }: {
-  course: CourseRow;
+  course: ProgressCourse;
   groupKind: CourseGroup["kind"];
 }) {
   const isEarned = course.earned === true;
@@ -75,7 +89,7 @@ function CourseSection({
 }: {
   title: string;
   dotClass: string;
-  courses: CourseRow[];
+  courses: ProgressCourse[];
   groupKind: CourseGroup["kind"];
 }) {
   const credits = sumCredits(courses);
@@ -126,23 +140,28 @@ export function ProgressCourses({
   }, [group]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setData(null);
     setError("");
     setFilter("all");
     if (listRef.current) listRef.current.scrollTop = 0;
+
     api
-      .getProgressCourses({ kind: group.kind, id: group.id, page })
+      .getProgressCourses({ kind: group.kind, id: group.id, page }, { signal: controller.signal })
       .then((rows) => {
-        if (active) setData(rows);
+        if (!controller.signal.aborted) setData(rows);
       })
       .catch((err) => {
-        if (!active) return;
-        if (err?.isSessionExpired) return onSessionExpired();
-        setError(err?.message || "课程明细暂时无法加载");
+        if (controller.signal.aborted || isAbortError(err)) return;
+        if (isSessionExpiredError(err)) {
+          onSessionExpired();
+          return;
+        }
+        setError(getErrorMessage(err, "课程明细暂时无法加载"));
       });
+
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [group, page, retry, onSessionExpired]);
 
@@ -151,9 +170,9 @@ export function ProgressCourses({
 
   const { unearnedItems, earnedItems, unknownItems, hasEarnedInfo } = useMemo(() => {
     const items = data?.items ?? [];
-    const unearned: CourseRow[] = [];
-    const earned: CourseRow[] = [];
-    const unknown: CourseRow[] = [];
+    const unearned: ProgressCourse[] = [];
+    const earned: ProgressCourse[] = [];
+    const unknown: ProgressCourse[] = [];
     for (const c of items) {
       if (c.earned === false) unearned.push(c);
       else if (c.earned === true) earned.push(c);
@@ -183,30 +202,26 @@ export function ProgressCourses({
   })();
 
   return (
-    <DetailPanel
-      label={`${group.name}课程明细`}
-      onClose={onClose}
-    >
-      {/* Header */}
+    <DetailPanel label={`${group.name}课程明细`} onClose={onClose}>
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
         <div className="min-w-0">
           <h2 className="break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
             {group.name}
           </h2>
-          <div
-            className="mt-1 text-xs text-[var(--text-muted)] tabular-nums"
-            aria-live="polite"
-          >
+          <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums" aria-live="polite">
             {subtitle}
           </div>
         </div>
         <ModalCloseButton onClick={onClose} buttonRef={closeRef} />
       </div>
 
-      {/* Earned / Unearned Filter Bar */}
       {data && hasEarnedInfo && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 px-5 py-2.5">
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs font-medium tabular-nums">
+          <div
+            role="group"
+            aria-label="按学分获得状态筛选"
+            className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs font-medium tabular-nums"
+          >
             {(
               [
                 { id: "all", label: `全部 (${data.items.length})` },
@@ -219,6 +234,7 @@ export function ProgressCourses({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => handleFilterChange(opt.id)}
                   className={`min-h-8 rounded-lg px-3 whitespace-nowrap transition-colors duration-150 ${
                     active
@@ -234,7 +250,6 @@ export function ProgressCourses({
         </div>
       )}
 
-      {/* Scrollable Course List (generous bottom padding avoids mid-line clipping!) */}
       <div
         ref={listRef}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2 pb-4"
@@ -247,9 +262,7 @@ export function ProgressCourses({
             <ErrorBanner message={error} onRetry={() => setRetry((n) => n + 1)} />
           </div>
         ) : !data ? (
-          <p role="status" className="py-12 text-center text-sm text-[var(--text-muted)]">
-            正在加载课程明细…
-          </p>
+          <SkeletonList rows={5} label="正在加载课程明细…" className="px-0 py-3" />
         ) : !data.items.length ? (
           <div className="py-4">
             <EmptyState compact title="暂无课程明细" />
@@ -324,32 +337,18 @@ export function ProgressCourses({
         )}
       </div>
 
-      {/* Pagination Footer */}
       {group.kind === "module" && (page > 1 || (data && data.total > data.pageSize)) && (
-        <nav
-          aria-label="模块课程翻页"
-          className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-5 py-2.5 text-xs font-medium"
-        >
-          <button
-            type="button"
-            className="min-h-8.5 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] disabled:opacity-40"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            上一页
-          </button>
-          <span className="whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-            第 {page} / {totalPages} 页
-          </span>
-          <button
-            type="button"
-            className="min-h-8.5 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] disabled:opacity-40"
-            disabled={!data || page * data.pageSize >= data.total}
-            onClick={() => setPage(page + 1)}
-          >
-            下一页
-          </button>
-        </nav>
+        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-5 py-2.5">
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            label="模块课程翻页"
+            scrollToTop={false}
+            formatStatus={(p, t) => `第 ${p} / ${t} 页`}
+            onPageChange={(next) => setPage(next)}
+            className="justify-between"
+          />
+        </div>
       )}
     </DetailPanel>
   );

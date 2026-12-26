@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import { api, type NoticeArticle, type NoticePage } from "../lib/transport";
-import { Badge, DetailPanel, ModalCloseButton } from "../components/UI";
+import {
+  api,
+  getErrorMessage,
+  isAbortError,
+  isSessionExpiredError,
+  type NoticeArticle,
+  type NoticeItem,
+} from "../lib/transport";
+import { Badge, DetailPanel, ModalCloseButton, SkeletonList } from "../components/UI";
 import { Button } from "../components/ui/button";
 import { IconExternal } from "../components/Icons";
 
@@ -15,10 +22,12 @@ export function NoticeDetails({
   active,
   modal,
   onClose,
+  onSessionExpired,
 }: {
-  active: NoticePage["items"][number];
+  active: NoticeItem;
   modal?: boolean;
   onClose: () => void;
+  onSessionExpired?: () => void;
 }) {
   const url = active.content ? undefined : active.externalUrl;
   const [article, setArticle] = useState<NoticeArticle | null>(null);
@@ -28,24 +37,29 @@ export function NoticeDetails({
 
   useEffect(() => {
     if (!url) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setArticleLoading(true);
     setArticleError(undefined);
     void api
-      .getNoticeArticle(url)
+      .getNoticeArticle(url, { signal: controller.signal })
       .then((response) => {
-        if (!cancelled) setArticle(response);
+        if (!controller.signal.aborted) setArticle(response);
       })
       .catch((error) => {
-        if (!cancelled) setArticleError(error instanceof Error ? error.message : String(error));
+        if (controller.signal.aborted || isAbortError(error)) return;
+        if (isSessionExpiredError(error)) {
+          onSessionExpired?.();
+          return;
+        }
+        setArticleError(getErrorMessage(error, "暂时无法加载通知原文"));
       })
       .finally(() => {
-        if (!cancelled) setArticleLoading(false);
+        if (!controller.signal.aborted) setArticleLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [url, attempt]);
+  }, [url, attempt, onSessionExpired]);
 
   return (
     <DetailPanel
@@ -70,7 +84,7 @@ export function NoticeDetails({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-6">
         {articleLoading ? (
-          <div className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载通知原文…</div>
+          <SkeletonList rows={4} label="正在加载通知原文…" className="px-0 py-2" />
         ) : articleError ? (
           <div className="rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] px-4 py-3 text-xs leading-relaxed text-[var(--warn-text)]">
             {articleError}

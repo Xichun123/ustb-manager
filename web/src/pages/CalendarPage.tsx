@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  getErrorMessage,
+  isAbortError,
+  isSessionExpiredError,
+  type CalendarMonth,
+  type TermOption,
+} from "../lib/transport";
+import { sessionCache } from "../lib/cache";
+import { localDate, WEEKDAYS } from "../lib/schedule";
+import {
+  buildCalendarWeekRows,
+  calendarWeekRangeText,
+  resolveMonthForTerm,
+} from "../lib/academic";
+import { Card, EmptyState, ErrorBanner, Skeleton } from "../components/UI";
+import { SubHeader } from "../components/SubHeader";
+import { Button } from "../components/ui/button";
+import { IconChevronLeft, IconChevronRight } from "../components/Icons";
+
+const TERMS_CACHE_KEY = "academic:terms";
+const CONTEXT_CACHE_KEY = "academic:context:today";
+
+export function CalendarPage({
+  onBack,
+  onSessionExpired,
+}: {
+  onBack: () => void;
+  onSessionExpired: () => void;
+}) {
+  const [terms, setTerms] = useState<TermOption[]>([]);
+  const [termCode, setTermCode] = useState("");
+  const [currentTermCode, setCurrentTermCode] = useState("");
+  const currentMonth = new Date().getMonth() + 1;
+  const [month, setMonth] = useState(currentMonth);
+  const [cal, setCal] = useState<CalendarMonth | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    const seq = ++requestSeq.current;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    setLoading(true);
+    setError(null);
+    setCal(null);
+
+    async function load() {
+      if (!termCode) {
+        const [list, context] = await Promise.all([
+          sessionCache.getOrLoad(TERMS_CACHE_KEY, 5 * 60_000, () => api.getTerms(), { signal }),
+          sessionCache.getOrLoad(
+            CONTEXT_CACHE_KEY,
+            2 * 60_000,
+            () => api.getAcademicContext(""),
+            { signal }
+          ),
+        ]);
+        if (signal.aborted || seq !== requestSeq.current) return;
+        const code =
+          context?.teachingTerm?.code || context?.administrativeTerm?.code || list[0]?.code;
+        if (!code) throw new Error("暂时无法获取学期，请稍后重试");
+        setTerms(list);
+        setCurrentTermCode(code);
+        setTermCode(code);
+        return;
+      }
+
+      const result = await api.getCalendarMonth(termCode, month, { signal });
+      if (signal.aborted || seq !== requestSeq.current) return;
+      setCal(result);
+      setLoading(false);
+    }
+
+    void load().catch((cause) => {
+      if (signal.aborted || seq !== requestSeq.current || isAbortError(cause)) return;
+      if (isSessionExpiredError(cause)) {
+        onSessionExpired();
+        return;
+      }
+      setError(getErrorMessage(cause, "校历加载失败，请重试"));
+      setLoading(false);
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [termCode, month, attempt, onSessionExpired]);
+
+  const todayISO = localDate(new Date());
+  const weekRows = useMemo(() => buildCalendarWeekRows(cal), [cal]);
+  const hasWeeks = weekRows.some((row) => row.weekNo != null);
+  const weekRangeText = useMemo(() => calendarWeekRangeText(weekRows, cal), [weekRows, cal]);
+
+  const awayFromCurrentMonth =
+    month !== currentMonth || (currentTermCode !== "" && termCode !== currentTermCode);
+
+  const handleTermChange = (nextCode: string) => {
+    setTermCode(nextCode);
+    setMonth((prev) => resolveMonthForTerm(nextCode, prev, currentTermCode || undefined));
+  };
+
+  const handleJumpTodayMonth = () => {
+    if (currentTermCode) setTermCode(currentTermCode);
+    setMonth(currentMonth);
+  };
+
+  return (
+    <div className="space-y-4 lg:space-y-5">
+      <SubHeader
+        title="月度校历"
+        subtitle={weekRangeText}
+        onBack={onBack}
+        right={
+          <>
+            <select
+              name="calendarTerm"
+              aria-label="选择校历学期"
+              value={termCode}
+              disabled={terms.length === 0}
+              onChange={(e) => handleTermChange(e.target.value)}
+              className="ui-select w-full min-w-0 sm:w-auto"
+            >
+              {terms.map((t) => (
+                <option key={t.code} value={t.code}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex flex-1 items-center rounded-xl border bg-card p-0.5 shadow-xs sm:flex-none">
+              <button
+                type="button"
+                aria-label="上一月"
+                disabled={month <= 1}
+                onClick={() => setMonth((m) => Math.max(1, m - 1))}
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-accent disabled:opacity-35"
+              >
+                <IconChevronLeft size={15} />
+              </button>
+              <select
+                name="calendarMonth"
+                aria-label="选择校历月份"
+                value={month}
+                onChange={(e) => setMonth(Number(e.target.value))}
+                className="h-10 flex-1 cursor-pointer appearance-none bg-transparent px-3 text-center text-sm font-semibold tabular-nums"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    {m} 月
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="下一月"
+                disabled={month >= 12}
+                onClick={() => setMonth((m) => Math.min(12, m + 1))}
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-accent disabled:opacity-35"
+              >
+                <IconChevronRight size={15} />
+              </button>
+            </div>
+
+            {awayFromCurrentMonth && (
+              <Button variant="secondary" size="sm" onClick={handleJumpTodayMonth}>
+                本月
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {error ? (
+        <ErrorBanner message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : (
+        <Card className="overflow-hidden p-0!">
+          {loading ? (
+            <div role="status" aria-busy="true" className="space-y-3 p-4 sm:p-5">
+              <span className="sr-only">正在加载校历…</span>
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <Skeleton key={i} className="h-6" />
+                ))}
+              </div>
+              {Array.from({ length: 5 }, (_, row) => (
+                <div key={row} className="grid grid-cols-7 gap-2">
+                  {Array.from({ length: 7 }, (_, col) => (
+                    <Skeleton key={col} className="h-14 rounded-lg" />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : weekRows.length === 0 ? (
+            <div className="p-5">
+              <EmptyState title="所选月份暂无校历数据" detail="可切换学期或月份查看" />
+            </div>
+          ) : (
+            <table
+              className="month-grid w-full table-fixed border-collapse text-center text-sm"
+              aria-label={weekRangeText}
+            >
+              <thead>
+                <tr className="bg-muted text-xs text-muted-foreground">
+                  {hasWeeks && (
+                    <th scope="col" className="w-12 sm:w-20">
+                      周次
+                    </th>
+                  )}
+                  {WEEKDAYS.map((weekday) => (
+                    <th key={weekday} scope="col">
+                      <span className="hidden sm:inline">{weekday}</span>
+                      <span className="sm:hidden">{weekday.slice(1)}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {weekRows.map((row, index) => (
+                  <tr key={index}>
+                    {hasWeeks && (
+                      <th scope="row" className="bg-muted text-xs text-[var(--text-secondary)]">
+                        {row.weekNo == null ? (
+                          "—"
+                        ) : (
+                          <>
+                            <span className="hidden sm:inline">第 </span>
+                            {row.weekNo} 周
+                          </>
+                        )}
+                      </th>
+                    )}
+                    {row.days.map((day, weekday) => (
+                      <td key={weekday} aria-current={day?.date === todayISO ? "date" : undefined}>
+                        {day && <time dateTime={day.date}>{day.day}</time>}
+                        {day?.date === todayISO && (
+                          <span className="mt-1 block text-xs font-semibold text-secondary-foreground">
+                            今日
+                          </span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
