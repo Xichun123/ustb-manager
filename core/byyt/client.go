@@ -8,16 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"golang.org/x/net/html"
 
 	"ustb-manager/core/domain"
 )
@@ -25,8 +22,12 @@ import (
 const (
 	DefaultBaseURL     = "https://byyt.ustb.edu.cn"
 	DefaultRoleCode    = "01"
-	maxShortCacheSize  = 16
+	maxShortCacheSize  = 64
+	maxReadConcurrency = 3
 	maxNoticePlainRune = 4000
+	maxJSONBodyBytes   = 4 * 1024 * 1024
+	defaultPageSizeCap = 200
+	maxNoticePageSize  = 100
 )
 
 // CookieProvider supplies and updates upstream BYYT cookies without tying core/byyt to a specific storage engine.
@@ -79,9 +80,13 @@ type cacheEntry struct {
 }
 
 type flightCall struct {
-	done chan struct{}
-	val  any
-	err  error
+	done        chan struct{}
+	val         any
+	err         error
+	waiters     int
+	completed   bool
+	invalidated bool
+	cancel      context.CancelFunc
 }
 
 // Client is the single HTTP boundary for USTB BYYT endpoints.
@@ -91,19 +96,25 @@ type Client struct {
 	cookies    CookieProvider
 	now        func() time.Time
 
-	// Preserve session ordering while allowing a queued read to time out.
-	requestSlot chan struct{}
+	// Optional DNS lookup hook used by unit tests to verify private-IP SSRF blocking without real network calls.
+	noticeLookupIP func(ctx context.Context, host string) ([]net.IPAddr, error)
 
-	// Keep pre-write list results (including in-flight reads) out of subsequent selections.
+	// Bounded read concurrency with exclusive write scheduling.
+	limiter *sessionLimiter
+	// Serializes multi-step course selection write flows (preflight -> write).
+	selectionWriteSlot chan struct{}
+
+	// Keep pre-write list/schedule results out of subsequent selections.
 	selectionRevision atomic.Uint64
 
-	sfMu       sync.Mutex
-	inflight   map[string]*flightCall
-	cacheOrder *list.List
-	cacheMap   map[string]*list.Element
+	sfMu             sync.Mutex
+	inflight         map[string]*flightCall
+	cacheOrder       *list.List
+	cacheMap         map[string]*list.Element
+	lastScheduleWeek map[string]string
 }
 
-// NewClient creates a BYYT client with redirect blocking, single-flight coalescing, and bounded LRU short cache.
+// NewClient creates a BYYT client with redirect blocking, ref-counted single-flight coalescing, and bounded LRU short cache.
 func NewClient(baseURL string, cookies CookieProvider, httpClient *http.Client) *Client {
 	if strings.TrimSpace(baseURL) == "" {
 		baseURL = DefaultBaseURL
@@ -118,23 +129,49 @@ func NewClient(baseURL string, cookies CookieProvider, httpClient *http.Client) 
 		return http.ErrUseLastResponse
 	}
 	return &Client{
-		baseURL:     strings.TrimRight(baseURL, "/"),
-		requestSlot: make(chan struct{}, 1),
-		httpClient:  &cloned,
-		cookies:     cookies,
-		now:         time.Now,
-		inflight:    make(map[string]*flightCall),
-		cacheOrder:  list.New(),
-		cacheMap:    make(map[string]*list.Element),
+		baseURL:            strings.TrimRight(baseURL, "/"),
+		limiter:            newSessionLimiter(maxReadConcurrency),
+		selectionWriteSlot: make(chan struct{}, 1),
+		httpClient:         &cloned,
+		cookies:            cookies,
+		now:                time.Now,
+		inflight:           make(map[string]*flightCall),
+		cacheOrder:         list.New(),
+		cacheMap:           make(map[string]*list.Element),
+		lastScheduleWeek:   make(map[string]string),
 	}
 }
 
 // ClearShortCache drops all short-lived query cache entries (e.g. on memory pressure or logout).
 func (c *Client) ClearShortCache() {
+	c.selectionRevision.Add(1)
 	c.sfMu.Lock()
 	defer c.sfMu.Unlock()
+	for _, call := range c.inflight {
+		call.invalidated = true
+	}
 	c.cacheOrder.Init()
 	c.cacheMap = make(map[string]*list.Element)
+	c.lastScheduleWeek = make(map[string]string)
+}
+
+func (c *Client) bumpSelectionRevision() {
+	c.selectionRevision.Add(1)
+	c.sfMu.Lock()
+	c.lastScheduleWeek = make(map[string]string)
+	c.sfMu.Unlock()
+}
+
+func (c *Client) acquireSelectionWrite(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case c.selectionWriteSlot <- struct{}{}:
+		return func() { <-c.selectionWriteSlot }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 type requestOptions struct {
@@ -148,10 +185,15 @@ type requestOptions struct {
 	unwrapContent   bool
 	singleFlightKey string
 	cacheTTL        time.Duration
-	retryAttempts   int // strictly 1 for all write operations
+	bypassCache     bool
+	exclusive       bool // true for write endpoints
+	retryAttempts   int  // strictly 1 for all write operations
 }
 
 func (c *Client) doJSON(ctx context.Context, opt requestOptions) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	attempts := opt.retryAttempts
 	if attempts < 1 {
 		attempts = 1
@@ -159,11 +201,14 @@ func (c *Client) doJSON(ctx context.Context, opt requestOptions) (any, error) {
 	if attempts > 3 {
 		attempts = 3
 	}
+	if opt.exclusive {
+		attempts = 1
+	}
 
-	exec := func() (any, error) {
+	exec := func(callCtx context.Context) (any, error) {
 		var lastErr error
 		for i := 0; i < attempts; i++ {
-			val, err := c.doOnce(ctx, opt)
+			val, err := c.doOnce(callCtx, opt)
 			if err == nil {
 				return val, nil
 			}
@@ -172,8 +217,8 @@ func (c *Client) doJSON(ctx context.Context, opt requestOptions) (any, error) {
 				return nil, err
 			}
 			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			case <-callCtx.Done():
+				return nil, callCtx.Err()
 			case <-time.After(time.Duration(i+1) * 200 * time.Millisecond):
 			}
 		}
@@ -181,40 +226,67 @@ func (c *Client) doJSON(ctx context.Context, opt requestOptions) (any, error) {
 	}
 
 	if opt.singleFlightKey == "" {
-		return exec()
+		return exec(ctx)
 	}
 
 	c.sfMu.Lock()
-	if val, ok := c.getCachedLocked(opt.singleFlightKey); ok {
-		c.sfMu.Unlock()
-		return val, nil
-	}
-	if call, ok := c.inflight[opt.singleFlightKey]; ok {
-		c.sfMu.Unlock()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-call.done:
-			return call.val, call.err
+	if !opt.bypassCache {
+		if val, ok := c.getCachedLocked(opt.singleFlightKey); ok {
+			c.sfMu.Unlock()
+			return val, nil
 		}
 	}
-	call := &flightCall{done: make(chan struct{})}
-	c.inflight[opt.singleFlightKey] = call
-	c.sfMu.Unlock()
+	call, exists := c.inflight[opt.singleFlightKey]
+	if !exists {
+		flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		call = &flightCall{
+			done:    make(chan struct{}),
+			waiters: 1,
+			cancel:  cancel,
+		}
+		c.inflight[opt.singleFlightKey] = call
+		c.sfMu.Unlock()
 
-	val, err := exec()
-	call.val = val
-	call.err = err
-	close(call.done)
-
-	c.sfMu.Lock()
-	delete(c.inflight, opt.singleFlightKey)
-	if err == nil && opt.cacheTTL > 0 {
-		c.setCachedLocked(opt.singleFlightKey, val, opt.cacheTTL)
+		go func() {
+			defer cancel()
+			val, err := exec(flightCtx)
+			c.sfMu.Lock()
+			call.val = val
+			call.err = err
+			call.completed = true
+			if c.inflight[opt.singleFlightKey] == call {
+				delete(c.inflight, opt.singleFlightKey)
+			}
+			if err == nil && opt.cacheTTL > 0 && !call.invalidated {
+				c.setCachedLocked(opt.singleFlightKey, val, opt.cacheTTL)
+			}
+			close(call.done)
+			c.sfMu.Unlock()
+		}()
+	} else {
+		call.waiters++
+		c.sfMu.Unlock()
 	}
-	c.sfMu.Unlock()
 
-	return val, err
+	select {
+	case <-call.done:
+		return call.val, call.err
+	case <-ctx.Done():
+		c.sfMu.Lock()
+		call.waiters--
+		var cancelFn context.CancelFunc
+		if call.waiters == 0 && !call.completed {
+			cancelFn = call.cancel
+			if c.inflight[opt.singleFlightKey] == call {
+				delete(c.inflight, opt.singleFlightKey)
+			}
+		}
+		c.sfMu.Unlock()
+		if cancelFn != nil {
+			cancelFn()
+		}
+		return nil, ctx.Err()
+	}
 }
 
 func (c *Client) getCachedLocked(key string) (any, bool) {
@@ -257,12 +329,10 @@ func (c *Client) setCachedLocked(key string, val any, ttl time.Duration) {
 }
 
 func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
-	select {
-	case c.requestSlot <- struct{}{}:
-		defer func() { <-c.requestSlot }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := c.limiter.acquire(ctx, opt.exclusive); err != nil {
+		return nil, err
 	}
+	defer c.limiter.release(opt.exclusive)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -327,7 +397,7 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 		}
 		return nil, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
 	}
-	defer resp.Body.Close()
+	defer drainAndClose(resp.Body)
 
 	// Rotate cookies only on successful 2xx responses; never clear cookies on transient 5xx.
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && c.cookies != nil {
@@ -347,6 +417,9 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 		(resp.StatusCode >= 300 && resp.StatusCode < 400 && (strings.Contains(loc, "authentication") || strings.Contains(loc, "sso.ustb") || strings.Contains(loc, "login"))) {
 		return nil, domain.ErrSessionExpired
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, domain.ErrRateLimited
+	}
 	if resp.StatusCode >= 500 {
 		return nil, fmt.Errorf("%w (HTTP %d)", domain.ErrUnavailable, resp.StatusCode)
 	}
@@ -357,18 +430,21 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 		}
 	}
 
-	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, maxJSONBodyBytes+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
 	}
+	if len(rawBody) > maxJSONBodyBytes {
+		return nil, &domain.UpstreamError{StatusCode: resp.StatusCode, Message: "教务系统响应体积超出限制"}
+	}
 
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	if strings.Contains(ct, "text/html") {
+	if strings.Contains(ct, "text/html") || looksLikeHTML(rawBody) {
 		lower := strings.ToLower(string(rawBody))
-		if strings.Contains(lower, "authentication") || strings.Contains(lower, "统一身份认证") || strings.Contains(lower, "login") {
+		if looksLikeLoginHTML(lower) {
 			return nil, domain.ErrSessionExpired
 		}
 		return nil, &domain.UpstreamError{StatusCode: resp.StatusCode, Message: "教务系统返回了意外的网页内容"}
@@ -383,6 +459,9 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 
 	var decoded any
 	if err := json.Unmarshal(rawBody, &decoded); err != nil {
+		if looksLikeLoginHTML(strings.ToLower(string(rawBody))) {
+			return nil, domain.ErrSessionExpired
+		}
 		return nil, &domain.UpstreamError{StatusCode: resp.StatusCode, Message: "教务系统返回了无法解析的 JSON", Err: err}
 	}
 
@@ -399,14 +478,21 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 			return nil, domain.ErrSessionExpired
 		}
 		if codeStr := asString(m["code"]); codeStr != "" && codeStr != "200" && codeStr != "0" && codeStr != "1" {
-			if codeStr == "401" {
+			switch codeStr {
+			case "401":
 				return nil, domain.ErrSessionExpired
-			}
-			if codeStr == "429" {
+			case "429":
 				return nil, domain.ErrRateLimited
-			}
-			if codeStr == "500" && msg != "" {
-				return nil, &domain.UpstreamError{StatusCode: 500, Code: codeStr, Message: msg}
+			case "403":
+				if msg == "" {
+					msg = "教务系统拒绝访问该资源"
+				}
+				return nil, &domain.UpstreamError{StatusCode: http.StatusForbidden, Code: codeStr, Message: msg}
+			case "500":
+				if msg == "" {
+					msg = "教务系统内部错误 (500)"
+				}
+				return nil, &domain.UpstreamError{StatusCode: http.StatusInternalServerError, Code: codeStr, Message: msg}
 			}
 		}
 		if opt.unwrapContent {
@@ -417,132 +503,4 @@ func (c *Client) doOnce(ctx context.Context, opt requestOptions) (any, error) {
 	}
 
 	return decoded, nil
-}
-
-func formatCookieHeader(cookies map[string]string) string {
-	if len(cookies) == 0 {
-		return ""
-	}
-	parts := make([]string, 0, len(cookies))
-	for k, v := range cookies {
-		if k != "" && v != "" {
-			parts = append(parts, k+"="+v)
-		}
-	}
-	return strings.Join(parts, "; ")
-}
-
-func asMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return nil
-}
-
-func asSlice(v any) []any {
-	if s, ok := v.([]any); ok {
-		return s
-	}
-	return nil
-}
-
-func asString(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return strings.TrimSpace(x)
-	case float64:
-		if x == float64(int64(x)) {
-			return strconv.FormatInt(int64(x), 10)
-		}
-		return strconv.FormatFloat(x, 'f', -1, 64)
-	case bool:
-		if x {
-			return "true"
-		}
-		return "false"
-	default:
-		return strings.TrimSpace(fmt.Sprint(x))
-	}
-}
-
-func asFloatPtr(v any) *float64 {
-	s := asString(v)
-	if s == "" {
-		return nil
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return nil
-	}
-	return &f
-}
-
-func asIntPtr(v any) *int {
-	f := asFloatPtr(v)
-	if f == nil {
-		return nil
-	}
-	n := int(*f)
-	return &n
-}
-
-func asBoolFlagPtr(v any) *bool {
-	s := asString(v)
-	if s == "1" || strings.EqualFold(s, "true") {
-		t := true
-		return &t
-	}
-	if s == "0" || strings.EqualFold(s, "false") {
-		f := false
-		return &f
-	}
-	return nil
-}
-
-var multiSpaceRe = regexp.MustCompile(`[ \t\r]+`)
-var multiNewlineRe = regexp.MustCompile(`\n{3,}`)
-
-// stripHTMLToPlainText converts notice HTML to compact plain text with a rune cap so we never retain duplicate HTML.
-func stripHTMLToPlainText(raw string) string {
-	if strings.TrimSpace(raw) == "" {
-		return ""
-	}
-	doc, err := html.Parse(strings.NewReader(raw))
-	if err != nil {
-		return truncateRunes(strings.TrimSpace(raw), maxNoticePlainRune)
-	}
-	var b strings.Builder
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode {
-			switch n.Data {
-			case "script", "style":
-				return
-			case "br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4":
-				if b.Len() > 0 {
-					b.WriteByte('\n')
-				}
-			}
-		}
-		if n.Type == html.TextNode {
-			text := multiSpaceRe.ReplaceAllString(n.Data, " ")
-			b.WriteString(text)
-		}
-		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
-			walk(ch)
-		}
-	}
-	walk(doc)
-	cleaned := strings.TrimSpace(multiNewlineRe.ReplaceAllString(b.String(), "\n\n"))
-	return truncateRunes(cleaned, maxNoticePlainRune)
-}
-
-func truncateRunes(s string, max int) string {
-	runes := []rune(s)
-	if len(runes) <= max {
-		return s
-	}
-	return string(runes[:max]) + "…"
 }

@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ustb-manager/core/domain"
@@ -16,48 +19,48 @@ import (
 
 func buildSelectionBaseForm(term *domain.SelectionTermInfo, methodCode string, overrides map[string]string) url.Values {
 	form := url.Values{
-		"cxsfmt":          {"1"},
-		"p_pylx":          {"1"},
-		"mxpylx":          {"1"},
-		"p_sfgldjr":       {"0"},
-		"p_sfredis":       {"0"},
-		"p_sfsyxkgwc":     {"0"},
-		"p_xktjz":         {""},
-		"p_chaxunxh":      {""},
-		"p_gjz":           {""},
-		"p_skjs":          {""},
-		"p_xn":            {""},
-		"p_xq":            {""},
-		"p_xnxq":          {""},
-		"p_dqxn":          {""},
-		"p_dqxq":          {""},
-		"p_dqxnxq":        {""},
-		"p_xkfsdm":        {methodCode},
-		"p_xiaoqu":        {""},
-		"p_kkyx":          {""},
-		"p_kclb":          {""},
-		"p_xkxs":          {""},
-		"p_dyc":           {""},
-		"p_kkxnxq":        {""},
-		"p_id":            {""},
-		"p_sfhlctkc":      {"0"},
-		"p_sfhllrlkc":     {"0"},
-		"p_kxsj_xqj":      {""},
-		"p_kxsj_ksjc":     {""},
-		"p_kxsj_jsjc":     {""},
-		"p_kcdm_js":       {""},
-		"p_kcdm_cxrw":     {""},
+		"cxsfmt":           {"1"},
+		"p_pylx":           {"1"},
+		"mxpylx":           {"1"},
+		"p_sfgldjr":        {"0"},
+		"p_sfredis":        {"0"},
+		"p_sfsyxkgwc":      {"0"},
+		"p_xktjz":          {""},
+		"p_chaxunxh":       {""},
+		"p_gjz":            {""},
+		"p_skjs":           {""},
+		"p_xn":             {""},
+		"p_xq":             {""},
+		"p_xnxq":           {""},
+		"p_dqxn":           {""},
+		"p_dqxq":           {""},
+		"p_dqxnxq":         {""},
+		"p_xkfsdm":         {methodCode},
+		"p_xiaoqu":         {""},
+		"p_kkyx":           {""},
+		"p_kclb":           {""},
+		"p_xkxs":           {""},
+		"p_dyc":            {""},
+		"p_kkxnxq":         {""},
+		"p_id":             {""},
+		"p_sfhlctkc":       {"0"},
+		"p_sfhllrlkc":      {"0"},
+		"p_kxsj_xqj":       {""},
+		"p_kxsj_ksjc":      {""},
+		"p_kxsj_jsjc":      {""},
+		"p_kcdm_js":        {""},
+		"p_kcdm_cxrw":      {""},
 		"p_kcdm_cxrw_zckc": {""},
-		"p_kc_gjz":        {""},
-		"p_xzcxtjz_nj":    {""},
-		"p_xzcxtjz_yx":    {""},
-		"p_xzcxtjz_zy":    {""},
-		"p_xzcxtjz_zyfx":  {""},
-		"p_xzcxtjz_bj":    {""},
-		"p_sfxsgwckb":     {"1"},
-		"p_skyy":          {""},
-		"p_sfmxzj":        {""},
-		"p_chaxunxkfsdm":  {""},
+		"p_kc_gjz":         {""},
+		"p_xzcxtjz_nj":     {""},
+		"p_xzcxtjz_yx":     {""},
+		"p_xzcxtjz_zy":     {""},
+		"p_xzcxtjz_zyfx":   {""},
+		"p_xzcxtjz_bj":     {""},
+		"p_sfxsgwckb":      {"1"},
+		"p_skyy":           {""},
+		"p_sfmxzj":         {""},
+		"p_chaxunxkfsdm":   {""},
 	}
 	if term != nil {
 		form.Set("p_xn", term.Year)
@@ -73,20 +76,28 @@ func buildSelectionBaseForm(term *domain.SelectionTermInfo, methodCode string, o
 	return form
 }
 
-// GetSelectionTerm fetches the active course-selection term parameters from BYYT.
+// GetSelectionTerm fetches the active course-selection term parameters from BYYT (cached 5m with single-flight).
 func (c *Client) GetSelectionTerm(ctx context.Context) (*domain.SelectionTermInfo, error) {
 	raw, err := c.doJSON(ctx, requestOptions{
-		method:        http.MethodPost,
-		path:          "/Xsxk/queryXkdqXnxq",
-		form:          buildSelectionBaseForm(nil, "", map[string]string{"cxsfmt": "0"}),
-		retryAttempts: 2,
+		method:          http.MethodPost,
+		path:            "/Xsxk/queryXkdqXnxq",
+		form:            buildSelectionBaseForm(nil, "", map[string]string{"cxsfmt": "0"}),
+		singleFlightKey: "selection:term",
+		cacheTTL:        5 * time.Minute,
+		retryAttempts:   2,
 	})
 	if err != nil {
 		return nil, err
 	}
 	m := asMap(raw)
+	if m == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回选课学期信息"}
+	}
 	year := asString(m["p_xn"])
 	semester := asString(m["p_xq"])
+	if year == "" && semester == "" {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回有效选课学期"}
+	}
 	compact := firstNonEmpty(asString(m["p_xnxq"]), year+semester)
 	termCode := ""
 	if year != "" && semester != "" {
@@ -103,6 +114,28 @@ func (c *Client) GetSelectionTerm(ctx context.Context) (*domain.SelectionTermInf
 	}, nil
 }
 
+// querySelectedRaw shares /Xsxk/queryYxkc between GetSelectionContext and QuerySelectedCourses
+// with revision-scoped caching so selection writes immediately invalidate stale data.
+func (c *Client) querySelectedRaw(ctx context.Context, term *domain.SelectionTermInfo) (map[string]any, error) {
+	sfKey := fmt.Sprintf("selection:yxkc:%d:%s:%s", c.selectionRevision.Load(), term.Year, term.Semester)
+	raw, err := c.doJSON(ctx, requestOptions{
+		method:          http.MethodPost,
+		path:            "/Xsxk/queryYxkc",
+		form:            buildSelectionBaseForm(term, "yixuan", nil),
+		singleFlightKey: sfKey,
+		cacheTTL:        15 * time.Second,
+		retryAttempts:   2,
+	})
+	if err != nil {
+		return nil, err
+	}
+	m := asMap(raw)
+	if m == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回已选课与选课配置"}
+	}
+	return m, nil
+}
+
 // GetSelectionContext returns dynamically configured selection methods, filters, and announcements.
 func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionContext, error) {
 	term, err := c.GetSelectionTerm(ctx)
@@ -110,16 +143,58 @@ func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionCont
 		return nil, err
 	}
 
-	yxRaw, err := c.doJSON(ctx, requestOptions{
-		method:        http.MethodPost,
-		path:          "/Xsxk/queryYxkc",
-		form:          buildSelectionBaseForm(term, "yixuan", nil),
-		retryAttempts: 2,
-	})
-	if err != nil {
-		return nil, err
+	var (
+		yxMap      map[string]any
+		yxErr      error
+		colleges   []domain.FilterOption
+		colErr     error
+		categories []domain.FilterOption
+		catErr     error
+		campuses   []domain.FilterOption
+		campErr    error
+		annRaw     any
+		annErr     error
+		wg         sync.WaitGroup
+	)
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		yxMap, yxErr = c.querySelectedRaw(ctx, term)
+	}()
+	go func() {
+		defer wg.Done()
+		colleges, colErr = c.fetchFilterOptions(ctx, "/component/queryKkyx", url.Values{"nodataqx": {"1"}}, nil, false, []string{"YXDM", "DM", "dm"}, []string{"YXMC", "MC", "mc"})
+	}()
+	go func() {
+		defer wg.Done()
+		categories, catErr = c.fetchFilterOptions(ctx, "/component/queryKclb", url.Values{"pylb": {"1"}}, nil, true, []string{"KCLBDM", "DM", "dm"}, []string{"KCLBMC", "MC", "mc"})
+	}()
+	go func() {
+		defer wg.Done()
+		campuses, campErr = c.fetchFilterOptions(ctx, "/component/queryXiaoqu", nil, url.Values{"pylx": {"3"}}, true, []string{"XQDM", "DM", "dm"}, []string{"XQMC", "MC", "mc"})
+	}()
+	go func() {
+		defer wg.Done()
+		annRaw, annErr = c.doJSON(ctx, requestOptions{
+			method:          http.MethodPost,
+			path:            "/Xsxk/queryXkggZx",
+			form:            url.Values{"xn": {term.Year}, "xq": {term.Semester}},
+			allowEmpty:      true,
+			singleFlightKey: "selection:announcements:" + term.Year + ":" + term.Semester,
+			cacheTTL:        2 * time.Minute,
+			retryAttempts:   1,
+		})
+	}()
+	wg.Wait()
+
+	if yxErr != nil {
+		return nil, yxErr
 	}
-	yxMap := asMap(yxRaw)
+	for _, subErr := range []error{colErr, catErr, campErr, annErr} {
+		if errors.Is(subErr, domain.ErrSessionExpired) {
+			return nil, subErr
+		}
+	}
 
 	methods := make([]domain.SelectionMethod, 0)
 	for _, item := range asSlice(yxMap["xkgzszList"]) {
@@ -139,19 +214,8 @@ func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionCont
 		})
 	}
 
-	colleges := c.fetchFilterOptions(ctx, "/component/queryKkyx", url.Values{"nodataqx": {"1"}}, nil, false, []string{"YXDM", "DM", "dm"}, []string{"YXMC", "MC", "mc"})
-	categories := c.fetchFilterOptions(ctx, "/component/queryKclb", url.Values{"pylb": {"1"}}, nil, true, []string{"KCLBDM", "DM", "dm"}, []string{"KCLBMC", "MC", "mc"})
-	campuses := c.fetchFilterOptions(ctx, "/component/queryXiaoqu", nil, url.Values{"pylx": {"3"}}, true, []string{"XQDM", "DM", "dm"}, []string{"XQMC", "MC", "mc"})
-
 	announcements := make([]domain.SelectionAnnouncement, 0)
-	annRaw, err := c.doJSON(ctx, requestOptions{
-		method:        http.MethodPost,
-		path:          "/Xsxk/queryXkggZx",
-		form:          url.Values{"xn": {term.Year}, "xq": {term.Semester}},
-		allowEmpty:    true,
-		retryAttempts: 1,
-	})
-	if err == nil {
+	if annErr == nil {
 		var rows []any
 		if arr := asSlice(annRaw); len(arr) > 0 {
 			rows = arr
@@ -184,7 +248,7 @@ func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionCont
 	}
 	if len(periodNumbers) == 0 && term.Year != "" && term.Semester != "" {
 		periods, err := c.schedulePeriods(ctx, term.Year, term.Semester)
-		if err == domain.ErrSessionExpired {
+		if errors.Is(err, domain.ErrSessionExpired) {
 			return nil, err
 		}
 		for _, p := range periods {
@@ -203,18 +267,20 @@ func (c *Client) GetSelectionContext(ctx context.Context) (*domain.SelectionCont
 	}, nil
 }
 
-func (c *Client) fetchFilterOptions(ctx context.Context, path string, form url.Values, query url.Values, unwrap bool, codeKeys, nameKeys []string) []domain.FilterOption {
+func (c *Client) fetchFilterOptions(ctx context.Context, path string, form url.Values, query url.Values, unwrap bool, codeKeys, nameKeys []string) ([]domain.FilterOption, error) {
 	raw, err := c.doJSON(ctx, requestOptions{
-		method:        http.MethodPost,
-		path:          path,
-		form:          form,
-		query:         query,
-		unwrapContent: unwrap,
-		allowEmpty:    true,
-		retryAttempts: 1,
+		method:          http.MethodPost,
+		path:            path,
+		form:            form,
+		query:           query,
+		unwrapContent:   unwrap,
+		allowEmpty:      true,
+		singleFlightKey: "selection:filter:" + path,
+		cacheTTL:        30 * time.Minute,
+		retryAttempts:   1,
 	})
 	if err != nil {
-		return []domain.FilterOption{}
+		return []domain.FilterOption{}, err
 	}
 	out := make([]domain.FilterOption, 0)
 	for _, item := range asSlice(raw) {
@@ -228,7 +294,7 @@ func (c *Client) fetchFilterOptions(ctx context.Context, path string, form url.V
 			out = append(out, domain.FilterOption{Code: code, Name: name})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // QueryAvailableCourses queries available courses with single-flight coalescing and 2s LRU cache against rate limits.
@@ -249,6 +315,9 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 	}
 	if q.PageSize < 1 {
 		q.PageSize = 50
+	}
+	if q.PageSize > defaultPageSizeCap {
+		q.PageSize = defaultPageSizeCap
 	}
 	if q.Facing == "" {
 		q.Facing = "0"
@@ -288,6 +357,9 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 
 	m := asMap(raw)
 	kxrw := asMap(m["kxrwList"])
+	if kxrw == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回可选课程列表"}
+	}
 	rows := asSlice(kxrw["list"])
 	items := make([]domain.SelectionCourse, 0, len(rows))
 	totalCredits := 0.0
@@ -323,7 +395,7 @@ func (c *Client) QueryAvailableCourses(ctx context.Context, term *domain.Selecti
 	}, nil
 }
 
-// QuerySelectedCourses lists already selected courses for the term.
+// QuerySelectedCourses lists already selected courses for the term (reusing revision-scoped /Xsxk/queryYxkc cache).
 func (c *Client) QuerySelectedCourses(ctx context.Context, term *domain.SelectionTermInfo) (*domain.SelectionCoursePage, error) {
 	if term == nil {
 		var err error
@@ -332,16 +404,10 @@ func (c *Client) QuerySelectedCourses(ctx context.Context, term *domain.Selectio
 			return nil, err
 		}
 	}
-	raw, err := c.doJSON(ctx, requestOptions{
-		method:        http.MethodPost,
-		path:          "/Xsxk/queryYxkc",
-		form:          buildSelectionBaseForm(term, "yixuan", nil),
-		retryAttempts: 2,
-	})
+	m, err := c.querySelectedRaw(ctx, term)
 	if err != nil {
 		return nil, err
 	}
-	m := asMap(raw)
 	rows := asSlice(m["yxkcList"])
 	items := make([]domain.SelectionCourse, 0, len(rows))
 	totalCredits := 0.0
@@ -365,7 +431,7 @@ func (c *Client) QuerySelectedCourses(ctx context.Context, term *domain.Selectio
 	}, nil
 }
 
-// QueryCart lists courses currently in the selection cart.
+// QueryCart lists courses currently in the selection cart (always live, never stale-cached).
 func (c *Client) QueryCart(ctx context.Context, term *domain.SelectionTermInfo, methodCode string) (*domain.SelectionCoursePage, error) {
 	if term == nil {
 		var err error
@@ -384,7 +450,14 @@ func (c *Client) QueryCart(ctx context.Context, term *domain.SelectionTermInfo, 
 		return nil, err
 	}
 	m := asMap(raw)
-	rows := asSlice(m["gwcList"])
+	if m == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回购物车列表"}
+	}
+	rawList, hasList := m["gwcList"]
+	if !hasList || (rawList != nil && asSlice(rawList) == nil) {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统购物车格式异常"}
+	}
+	rows := asSlice(rawList)
 	items := make([]domain.SelectionCourse, 0, len(rows))
 	totalCredits := 0.0
 	for _, row := range rows {
@@ -424,11 +497,14 @@ func (c *Client) QuerySelectionLogs(ctx context.Context, term *domain.SelectionT
 	if err != nil {
 		return nil, err
 	}
-	rows := asSlice(raw)
-	if len(rows) == 0 {
-		if m := asMap(raw); m != nil {
-			rows = asSlice(m["list"])
-		}
+	var rows []any
+	if arr := asSlice(raw); arr != nil {
+		rows = arr
+	} else if m := asMap(raw); m != nil {
+		rows = asSlice(m["list"])
+	}
+	if rows == nil {
+		return nil, &domain.UpstreamError{StatusCode: 200, Message: "教务系统未返回选课日志"}
 	}
 	out := make([]domain.SelectionLogItem, 0, len(rows))
 	for _, row := range rows {
@@ -512,8 +588,13 @@ func (c *Client) SelectCourse(ctx context.Context, term *domain.SelectionTermInf
 	if actionID == "" {
 		return nil, domain.ErrInvalidInput
 	}
+	unlock, err := c.acquireSelectionWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	if term == nil {
-		var err error
 		term, err = c.GetSelectionTerm(ctx)
 		if err != nil {
 			return nil, err
@@ -523,7 +604,7 @@ func (c *Client) SelectCourse(ctx context.Context, term *domain.SelectionTermInf
 	if err != nil {
 		return nil, err
 	}
-	if !pf.Allowed {
+	if !pf.Allowed || pf.Code != "1" {
 		return &domain.SelectionActionResult{
 			Success:     false,
 			Message:     pf.Message,
@@ -532,6 +613,7 @@ func (c *Client) SelectCourse(ctx context.Context, term *domain.SelectionTermInf
 		}, nil
 	}
 
+	defer c.bumpSelectionRevision()
 	raw, err := c.doJSON(ctx, requestOptions{
 		method: http.MethodPost,
 		path:   "/Xsxk/addGouwuche",
@@ -539,6 +621,7 @@ func (c *Client) SelectCourse(ctx context.Context, term *domain.SelectionTermInf
 			"p_id":    actionID,
 			"p_xktjz": "rwtjzyx",
 		}),
+		exclusive:     true,
 		retryAttempts: 1, // write operation: strictly no auto-retry
 	})
 	if err != nil {
@@ -552,8 +635,13 @@ func (c *Client) AddToCart(ctx context.Context, term *domain.SelectionTermInfo, 
 	if actionID == "" {
 		return nil, domain.ErrInvalidInput
 	}
+	unlock, err := c.acquireSelectionWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	if term == nil {
-		var err error
 		term, err = c.GetSelectionTerm(ctx)
 		if err != nil {
 			return nil, err
@@ -563,7 +651,7 @@ func (c *Client) AddToCart(ctx context.Context, term *domain.SelectionTermInfo, 
 	if err != nil {
 		return nil, err
 	}
-	if !pf.Allowed {
+	if !pf.Allowed || pf.Code != "1" {
 		return &domain.SelectionActionResult{
 			Success:     false,
 			Message:     pf.Message,
@@ -572,6 +660,7 @@ func (c *Client) AddToCart(ctx context.Context, term *domain.SelectionTermInfo, 
 		}, nil
 	}
 
+	defer c.bumpSelectionRevision()
 	raw, err := c.doJSON(ctx, requestOptions{
 		method: http.MethodPost,
 		path:   "/Xsxk/addGouwuche",
@@ -579,6 +668,7 @@ func (c *Client) AddToCart(ctx context.Context, term *domain.SelectionTermInfo, 
 			"p_id":    actionID,
 			"p_xktjz": "rwtjzgwc",
 		}),
+		exclusive:     true,
 		retryAttempts: 1, // write operation: strictly no auto-retry
 	})
 	if err != nil {
@@ -592,19 +682,26 @@ func (c *Client) DropCourse(ctx context.Context, term *domain.SelectionTermInfo,
 	if actionID == "" {
 		return nil, domain.ErrInvalidInput
 	}
+	unlock, err := c.acquireSelectionWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	if term == nil {
-		var err error
 		term, err = c.GetSelectionTerm(ctx)
 		if err != nil {
 			return nil, err
 		}
 	}
+	defer c.bumpSelectionRevision()
 	raw, err := c.doJSON(ctx, requestOptions{
 		method: http.MethodPost,
 		path:   "/Xsxk/tuike",
 		form: buildSelectionBaseForm(term, methodCode, map[string]string{
 			"p_id": actionID,
 		}),
+		exclusive:     true,
 		retryAttempts: 1, // write operation: strictly no auto-retry
 	})
 	if err != nil {
@@ -618,8 +715,13 @@ func (c *Client) RemoveFromCart(ctx context.Context, term *domain.SelectionTermI
 	if len(actionIDs) == 0 {
 		return nil, domain.ErrInvalidInput
 	}
+	unlock, err := c.acquireSelectionWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	if term == nil {
-		var err error
 		term, err = c.GetSelectionTerm(ctx)
 		if err != nil {
 			return nil, err
@@ -629,10 +731,12 @@ func (c *Client) RemoveFromCart(ctx context.Context, term *domain.SelectionTermI
 	for _, id := range actionIDs {
 		form.Add("p_ids[]", id)
 	}
+	defer c.bumpSelectionRevision()
 	raw, err := c.doJSON(ctx, requestOptions{
 		method:        http.MethodPost,
 		path:          "/Xsxk/delGouwuche",
 		form:          form,
+		exclusive:     true,
 		retryAttempts: 1, // write operation: strictly no auto-retry
 	})
 	if err != nil {
@@ -641,27 +745,75 @@ func (c *Client) RemoveFromCart(ctx context.Context, term *domain.SelectionTermI
 	return c.parseWriteResult(raw, nil, "已从购物车移除"), nil
 }
 
-// SubmitCart confirms all courses in the selection cart (strictly no auto-retry).
+// SubmitCart enforces mandatory per-course /Xsxk/cxmtctPd preflight checks on the live cart
+// before submitting all cart courses (strictly no auto-retry).
 func (c *Client) SubmitCart(ctx context.Context, term *domain.SelectionTermInfo, methodCode string) (*domain.SelectionActionResult, error) {
+	unlock, err := c.acquireSelectionWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	if term == nil {
-		var err error
 		term, err = c.GetSelectionTerm(ctx)
 		if err != nil {
 			return nil, err
 		}
 	}
+	cart, err := c.QueryCart(ctx, term, methodCode)
+	if err != nil {
+		return nil, err
+	}
+	if len(cart.Items) == 0 {
+		return &domain.SelectionActionResult{
+			Success:     false,
+			Message:     "购物车为空，无可提交课程",
+			FailureType: "empty_cart",
+		}, nil
+	}
+
+	var lastPreflight *domain.PreflightResult
+	for _, item := range cart.Items {
+		if strings.TrimSpace(item.ActionID) == "" {
+			return &domain.SelectionActionResult{
+				Success:     false,
+				Message:     "购物车中存在缺少选课标识的课程，已中止提交",
+				FailureType: "invalid_cart",
+			}, nil
+		}
+		pf, pfErr := c.PreflightCourse(ctx, term, methodCode, item.ActionID)
+		if pfErr != nil {
+			return nil, pfErr
+		}
+		if !pf.Allowed || pf.Code != "1" {
+			msg := pf.Message
+			if item.CourseName != "" {
+				msg = item.CourseName + "：" + msg
+			}
+			return &domain.SelectionActionResult{
+				Success:     false,
+				Message:     msg,
+				FailureType: pf.Status,
+				Preflight:   pf,
+			}, nil
+		}
+		lastPreflight = pf
+	}
+
+	defer c.bumpSelectionRevision()
 	raw, err := c.doJSON(ctx, requestOptions{
 		method: http.MethodPost,
 		path:   "/Xsxk/addXuanke",
 		form: buildSelectionBaseForm(term, methodCode, map[string]string{
 			"p_xktjz": "gwctjzyx",
 		}),
+		exclusive:     true,
 		retryAttempts: 1, // write operation: strictly no auto-retry
 	})
 	if err != nil {
 		return nil, err
 	}
-	return c.parseWriteResult(raw, nil, "已提交购物车"), nil
+	return c.parseWriteResult(raw, lastPreflight, "已提交购物车"), nil
 }
 
 func (c *Client) parseWriteResult(raw any, pf *domain.PreflightResult, defaultOKMsg string) *domain.SelectionActionResult {
@@ -672,7 +824,6 @@ func (c *Client) parseWriteResult(raw any, pf *domain.PreflightResult, defaultOK
 	jg := asString(m["jg"])
 	msg := firstNonEmpty(asString(m["message"]), asString(m["msg"]))
 	if jg == "1" {
-		c.selectionRevision.Add(1)
 		if msg == "" {
 			msg = defaultOKMsg
 		}
