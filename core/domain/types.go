@@ -279,11 +279,11 @@ type NoticeLink struct {
 
 // NoticeArticle holds sanitized, in-app readable content fetched from a USTB notice URL.
 type NoticeArticle struct {
-	URL        string       `json:"url"`
-	Title      string       `json:"title,omitempty"`
-	DocNumber  string       `json:"docNumber,omitempty"`
-	Content    string       `json:"content"`
-	Links      []NoticeLink `json:"links"`
+	URL       string       `json:"url"`
+	Title     string       `json:"title,omitempty"`
+	DocNumber string       `json:"docNumber,omitempty"`
+	Content   string       `json:"content"`
+	Links     []NoticeLink `json:"links"`
 }
 
 // ProgressModule represents one training-plan module node (with meaningless "无" roots flattened).

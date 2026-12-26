@@ -221,11 +221,11 @@ func (s *Service) activateByytSession(ctx context.Context, sessionKey string, co
 		return err
 	}
 	if prevStudentID != profile.StudentID {
-		if err := s.store.ClearAcademicSnapshots(ctx, sessionKey); err != nil {
+		if err := s.store.ClearAcademicSnapshots(ctx, sessionKey, keyWifiDashboard); err != nil {
 			return err
 		}
 	}
-	_ = s.store.SaveSnapshot(ctx, sessionKey, "profile", profile)
+	_ = s.store.SaveSnapshot(ctx, sessionKey, keyProfile, profile)
 	return nil
 }
 
@@ -254,7 +254,7 @@ func (s *Service) LogoutByyt(ctx context.Context, sessionKey string) error {
 		return err
 	}
 	if keepSession {
-		return s.store.ClearAcademicSnapshots(ctx, sessionKey)
+		return s.store.ClearAcademicSnapshots(ctx, sessionKey, keyWifiDashboard)
 	}
 	return nil
 }

@@ -59,7 +59,7 @@ func (s *Service) GetTodaySnapshot(ctx context.Context, sessionKey string) (*dom
 	todayDate := domain.InBeijing(s.now()).Format(time.DateOnly)
 
 	var ac domain.AcademicContext
-	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, "academic_context", &ac); found && lErr == nil && ac.Date == todayDate {
+	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, keyAcademicContext, &ac); found && lErr == nil && ac.Date == todayDate {
 		ac.Offline = true
 		ac.CachedAt = noteCachedAt(updatedAt)
 		result.Academic = &ac
@@ -80,41 +80,22 @@ func (s *Service) GetTodaySnapshot(ctx context.Context, sessionKey string) (*dom
 	}
 
 	var summary domain.GradeSummary
-	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, "grade_summary", &summary); found && lErr == nil {
+	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, keyGradeSummary, &summary); found && lErr == nil {
 		summary.Offline = true
 		summary.CachedAt = noteCachedAt(updatedAt)
 		result.Summary = &summary
 	}
 
-	if notices, updatedAt, ok := s.loadLatestTodayNotices(ctx, sessionKey); ok {
+	var notices domain.NoticePage
+	if found, updatedAt, lErr := s.store.LoadSnapshot(ctx, sessionKey, keyLatestNotices, &notices); found && lErr == nil {
 		if len(notices.Items) > 3 {
 			notices.Items = notices.Items[:3]
 		}
 		notices.Offline = true
 		notices.CachedAt = noteCachedAt(updatedAt)
-		result.Notices = notices
+		result.Notices = &notices
 	}
 
 	result.CachedAt = latestCachedAt
 	return result, ctx.Err()
-}
-
-func (s *Service) loadLatestTodayNotices(ctx context.Context, sessionKey string) (*domain.NoticePage, time.Time, bool) {
-	var (
-		best   *domain.NoticePage
-		bestAt time.Time
-	)
-	for _, key := range []string{noticesLegacyPage1Key, noticesPreviewCacheKey} {
-		var page domain.NoticePage
-		found, updatedAt, err := s.store.LoadSnapshot(ctx, sessionKey, key, &page)
-		if !found || err != nil {
-			continue
-		}
-		if best == nil || updatedAt.After(bestAt) {
-			cp := page
-			best = &cp
-			bestAt = updatedAt
-		}
-	}
-	return best, bestAt, best != nil
 }

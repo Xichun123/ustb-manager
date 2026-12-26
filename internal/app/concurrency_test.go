@@ -1011,7 +1011,7 @@ func BenchmarkGetTodaySnapshot(b *testing.B) {
 		},
 	})
 	_ = st.SaveSnapshot(ctx, "bench-user", "grade_summary", domain.GradeSummary{EarnedCredits: 88.5, PassedCourses: 32})
-	_ = st.SaveSnapshot(ctx, "bench-user", noticesLegacyPage1Key, domain.NoticePage{
+	_ = st.SaveSnapshot(ctx, "bench-user", keyLatestNotices, domain.NoticePage{
 		Items: []domain.NoticeItem{
 			{ID: "1", Title: "选课通知"},
 			{ID: "2", Title: "考试安排"},

@@ -15,29 +15,48 @@ import (
 )
 
 const (
+	// DefaultLocalSessionID is the single owner key used by the local direct-connect clients.
 	DefaultLocalSessionID       = "local-default"
-	legacyLocalSessionAlias     = "default"
-	currentSchemaVersion        = 1
+	schemaVersion               = 2
 	defaultMaxSnapshotsPerOwner = 64
 	defaultReadPoolMaxConns     = 4
 )
 
+// The local database only holds re-loginable sessions and rebuildable offline caches,
+// so an outdated or unknown layout is recreated instead of migrated.
+const schemaDDL = `
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS snapshots;
+DROP TABLE IF EXISTS preferences;
+
+CREATE TABLE sessions (
+	token_hash TEXT PRIMARY KEY,
+	payload_enc TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	last_seen_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+CREATE INDEX idx_sessions_expires ON sessions(expires_at);
+
+CREATE TABLE snapshots (
+	owner TEXT NOT NULL,
+	cache_key TEXT NOT NULL,
+	payload_enc TEXT NOT NULL,
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (owner, cache_key)
+);
+CREATE INDEX idx_snapshots_owner_updated ON snapshots(owner, updated_at);
+
+CREATE TABLE preferences (
+	pref_key TEXT PRIMARY KEY,
+	pref_value TEXT NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+`
+
 // StoredSession holds decrypted school session credentials in memory.
 type StoredSession struct {
 	TokenHash       string            `json:"-"`
-	StudentID       string            `json:"studentId"`
-	StudentName     string            `json:"studentName"`
-	ByytCookies     map[string]string `json:"byytCookies,omitempty"`
-	WifiCookie      string            `json:"wifiCookie,omitempty"`
-	WifiMode        string            `json:"wifiMode,omitempty"`
-	WifiAccount     string            `json:"wifiAccount,omitempty"`
-	WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
-	CreatedAt       time.Time         `json:"createdAt"`
-	LastSeenAt      time.Time         `json:"lastSeenAt"`
-	ExpiresAt       time.Time         `json:"expiresAt"`
-}
-
-type sessionPayload struct {
 	StudentID       string            `json:"studentId,omitempty"`
 	StudentName     string            `json:"studentName,omitempty"`
 	ByytCookies     map[string]string `json:"byytCookies,omitempty"`
@@ -45,6 +64,9 @@ type sessionPayload struct {
 	WifiMode        string            `json:"wifiMode,omitempty"`
 	WifiAccount     string            `json:"wifiAccount,omitempty"`
 	WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
+	CreatedAt       time.Time         `json:"-"`
+	LastSeenAt      time.Time         `json:"-"`
+	ExpiresAt       time.Time         `json:"-"`
 }
 
 // Store is the unified pure-Go SQLite persistence layer shared by desktop, Android, and web server.
@@ -54,6 +76,7 @@ type Store struct {
 	cipher               *CipherBox
 	now                  func() time.Time
 	maxSnapshotsPerOwner int
+	pinnedSnapshotKeys   []string
 }
 
 // Open opens or creates a SQLite database at dbPath and initializes the schema.
@@ -110,7 +133,7 @@ func Open(dbPath string, cipher *CipherBox) (*Store, error) {
 		now:                  time.Now,
 		maxSnapshotsPerOwner: defaultMaxSnapshotsPerOwner,
 	}
-	if err := s.migrate(); err != nil {
+	if err := s.ensureSchema(); err != nil {
 		_ = writeDB.Close()
 		return nil, err
 	}
@@ -141,6 +164,12 @@ func Open(dbPath string, cipher *CipherBox) (*Store, error) {
 	}
 
 	return s, nil
+}
+
+// PinSnapshotKeys marks cache keys that per-owner eviction must never remove.
+// Call it once during startup before the store is shared.
+func (s *Store) PinSnapshotKeys(keys ...string) {
+	s.pinnedSnapshotKeys = append([]string(nil), keys...)
 }
 
 func isMemoryDB(dbPath string) bool {
@@ -242,89 +271,61 @@ func (s *Store) withWriteTx(ctx context.Context, fn func(conn *sql.Conn) error) 
 	return nil
 }
 
-func (s *Store) migrate() error {
-	return s.withWriteTx(context.Background(), func(conn *sql.Conn) error {
+func (s *Store) ensureSchema() error {
+	ctx := context.Background()
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		var version int
-		if err := conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
+		if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 			return fmt.Errorf("read schema version: %w", err)
 		}
-		if version < 1 {
-			const schemaV1 = `
-CREATE TABLE IF NOT EXISTS sessions (
-	token_hash TEXT PRIMARY KEY,
-	student_id TEXT NOT NULL DEFAULT '',
-	student_name TEXT NOT NULL DEFAULT '',
-	payload_enc TEXT NOT NULL,
-	created_at INTEGER NOT NULL,
-	last_seen_at INTEGER NOT NULL,
-	expires_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
-
-CREATE TABLE IF NOT EXISTS snapshots (
-	owner TEXT NOT NULL,
-	cache_key TEXT NOT NULL,
-	payload_json TEXT NOT NULL,
-	updated_at INTEGER NOT NULL,
-	PRIMARY KEY (owner, cache_key)
-);
-CREATE INDEX IF NOT EXISTS idx_snapshots_owner_updated ON snapshots(owner, updated_at);
-CREATE INDEX IF NOT EXISTS idx_snapshots_updated ON snapshots(updated_at);
-
-CREATE TABLE IF NOT EXISTS preferences (
-	pref_key TEXT PRIMARY KEY,
-	pref_value TEXT NOT NULL,
-	updated_at INTEGER NOT NULL
-);
-`
-			if _, err := conn.ExecContext(context.Background(), schemaV1); err != nil {
-				return fmt.Errorf("apply schema v1: %w", err)
-			}
-			if _, err := conn.ExecContext(context.Background(), fmt.Sprintf("PRAGMA user_version = %d", currentSchemaVersion)); err != nil {
-				return fmt.Errorf("set schema version: %w", err)
-			}
+		if version == schemaVersion {
+			return nil
+		}
+		if _, err := conn.ExecContext(ctx, schemaDDL); err != nil {
+			return fmt.Errorf("create schema: %w", err)
+		}
+		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			return fmt.Errorf("set schema version: %w", err)
 		}
 		return nil
 	})
 }
 
-func (s *Store) decodeSessionRow(tokenHash, colStudentID, colStudentName, payloadEnc string, createdAt, lastSeenAt, expiresAt int64) (*StoredSession, error) {
-	raw, err := s.cipher.DecryptWithAAD(payloadEnc, sessionAAD(tokenHash))
-	if err != nil {
-		return nil, fmt.Errorf("decrypt session: %w", err)
-	}
-	var payload sessionPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return nil, err
-	}
-	studentID := payload.StudentID
-	if studentID == "" {
-		studentID = colStudentID
-	}
-	studentName := payload.StudentName
-	if studentName == "" {
-		studentName = colStudentName
-	}
-	var cookies map[string]string
-	if len(payload.ByytCookies) > 0 {
-		cookies = make(map[string]string, len(payload.ByytCookies))
-		for k, v := range payload.ByytCookies {
-			cookies[k] = v
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+const selectSessionSQL = `SELECT payload_enc, created_at, last_seen_at, expires_at FROM sessions WHERE token_hash = ?`
+
+// scanSession decodes one sessions row. It returns (nil, false, nil) when the row is absent
+// and (nil, true, nil) when the row exists but has expired.
+func (s *Store) scanSession(row rowScanner, tokenHash string) (sess *StoredSession, expired bool, err error) {
+	var (
+		payloadEnc                      string
+		createdAt, lastSeenAt, expireAt int64
+	)
+	if err := row.Scan(&payloadEnc, &createdAt, &lastSeenAt, &expireAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil
 		}
+		return nil, false, err
 	}
-	return &StoredSession{
-		TokenHash:       tokenHash,
-		StudentID:       studentID,
-		StudentName:     studentName,
-		ByytCookies:     cookies,
-		WifiCookie:      payload.WifiCookie,
-		WifiMode:        payload.WifiMode,
-		WifiAccount:     payload.WifiAccount,
-		WifiPasswordMD5: payload.WifiPasswordMD5,
-		CreatedAt:       time.Unix(createdAt, 0),
-		LastSeenAt:      time.Unix(lastSeenAt, 0),
-		ExpiresAt:       time.Unix(expiresAt, 0),
-	}, nil
+	if s.now().Unix() > expireAt {
+		return nil, true, nil
+	}
+	raw, err := s.cipher.Decrypt(payloadEnc, sessionAAD(tokenHash))
+	if err != nil {
+		return nil, false, fmt.Errorf("decrypt session: %w", err)
+	}
+	out := &StoredSession{}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return nil, false, fmt.Errorf("decode session: %w", err)
+	}
+	out.TokenHash = tokenHash
+	out.CreatedAt = time.Unix(createdAt, 0)
+	out.LastSeenAt = time.Unix(lastSeenAt, 0)
+	out.ExpiresAt = time.Unix(expireAt, 0)
+	return out, false, nil
 }
 
 func (s *Store) saveSessionConn(ctx context.Context, conn *sql.Conn, sess *StoredSession) error {
@@ -338,42 +339,30 @@ func (s *Store) saveSessionConn(ctx context.Context, conn *sql.Conn, sess *Store
 	if sess.ExpiresAt.IsZero() {
 		sess.ExpiresAt = now.Add(365 * 24 * time.Hour)
 	}
-
-	payload := sessionPayload{
-		StudentID:       sess.StudentID,
-		StudentName:     sess.StudentName,
-		ByytCookies:     sess.ByytCookies,
-		WifiCookie:      sess.WifiCookie,
-		WifiMode:        sess.WifiMode,
-		WifiAccount:     sess.WifiAccount,
-		WifiPasswordMD5: sess.WifiPasswordMD5,
-	}
-	raw, err := json.Marshal(payload)
+	raw, err := json.Marshal(sess)
 	if err != nil {
 		return err
 	}
-	enc, err := s.cipher.EncryptWithAAD(raw, sessionAAD(sess.TokenHash))
+	enc, err := s.cipher.Encrypt(raw, sessionAAD(sess.TokenHash))
 	if err != nil {
 		return err
 	}
-
-	// Keep plaintext student_id/student_name columns empty on new writes; real values live in payload_enc.
 	_, err = conn.ExecContext(ctx, `
-INSERT INTO sessions (token_hash, student_id, student_name, payload_enc, created_at, last_seen_at, expires_at)
-VALUES (?, '', '', ?, ?, ?, ?)
+INSERT INTO sessions (token_hash, payload_enc, created_at, last_seen_at, expires_at)
+VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(token_hash) DO UPDATE SET
-	student_id = '',
-	student_name = '',
 	payload_enc = excluded.payload_enc,
 	last_seen_at = excluded.last_seen_at,
 	expires_at = excluded.expires_at
-`,
-		sess.TokenHash,
-		enc,
-		sess.CreatedAt.Unix(),
-		sess.LastSeenAt.Unix(),
-		sess.ExpiresAt.Unix(),
-	)
+`, sess.TokenHash, enc, sess.CreatedAt.Unix(), sess.LastSeenAt.Unix(), sess.ExpiresAt.Unix())
+	return err
+}
+
+func deleteOwnerConn(ctx context.Context, conn *sql.Conn, key string) error {
+	if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, key); err != nil {
+		return err
+	}
+	_, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, key)
 	return err
 }
 
@@ -388,36 +377,16 @@ func (s *Store) SaveSession(ctx context.Context, sess *StoredSession) error {
 }
 
 // LoadSession decrypts and returns a non-expired session by tokenHash using the concurrent reader pool.
+// Expired sessions are removed together with their snapshots.
 func (s *Store) LoadSession(ctx context.Context, tokenHash string) (*StoredSession, error) {
 	if tokenHash == "" {
 		return nil, nil
 	}
-	row := s.readDB.QueryRowContext(ctx, `
-SELECT student_id, student_name, payload_enc, created_at, last_seen_at, expires_at
-FROM sessions
-WHERE token_hash = ?
-`, tokenHash)
-
-	var (
-		colStudentID   string
-		colStudentName string
-		payloadEnc     string
-		createdAt      int64
-		lastSeenAt     int64
-		expiresAt      int64
-	)
-	err := row.Scan(&colStudentID, &colStudentName, &payloadEnc, &createdAt, &lastSeenAt, &expiresAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if s.now().Unix() > expiresAt {
+	sess, expired, err := s.scanSession(s.readDB.QueryRowContext(ctx, selectSessionSQL, tokenHash), tokenHash)
+	if expired {
 		_ = s.DeleteSessionWithSnapshots(ctx, tokenHash)
-		return nil, nil
 	}
-	return s.decodeSessionRow(tokenHash, colStudentID, colStudentName, payloadEnc, createdAt, lastSeenAt, expiresAt)
+	return sess, err
 }
 
 // UpdateSession atomically reads, mutates, and persists a session inside a BEGIN IMMEDIATE transaction.
@@ -430,53 +399,21 @@ func (s *Store) UpdateSession(ctx context.Context, key string, mutate func(cur *
 		return errors.New("mutate callback is required")
 	}
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		var cur *StoredSession
-		var (
-			colStudentID   string
-			colStudentName string
-			payloadEnc     string
-			createdAt      int64
-			lastSeenAt     int64
-			expiresAt      int64
-		)
-		err := conn.QueryRowContext(ctx, `
-SELECT student_id, student_name, payload_enc, created_at, last_seen_at, expires_at
-FROM sessions
-WHERE token_hash = ?
-`, key).Scan(&colStudentID, &colStudentName, &payloadEnc, &createdAt, &lastSeenAt, &expiresAt)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			cur = nil
-		case err != nil:
+		cur, expired, err := s.scanSession(conn.QueryRowContext(ctx, selectSessionSQL, key), key)
+		if err != nil {
 			return err
-		case s.now().Unix() > expiresAt:
-			if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, key); err != nil {
-				return err
-			}
-			if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, key); err != nil {
-				return err
-			}
-			cur = nil
-		default:
-			decoded, dErr := s.decodeSessionRow(key, colStudentID, colStudentName, payloadEnc, createdAt, lastSeenAt, expiresAt)
-			if dErr != nil {
-				return dErr
-			}
-			cur = decoded
 		}
-
+		if expired {
+			if err := deleteOwnerConn(ctx, conn, key); err != nil {
+				return err
+			}
+		}
 		next, err := mutate(cur)
 		if err != nil {
 			return err
 		}
 		if next == nil {
-			if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, key); err != nil {
-				return err
-			}
-			if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, key); err != nil {
-				return err
-			}
-			return nil
+			return deleteOwnerConn(ctx, conn, key)
 		}
 		next.TokenHash = key
 		if next.CreatedAt.IsZero() && cur != nil {
@@ -486,29 +423,17 @@ WHERE token_hash = ?
 	})
 }
 
-// DeleteSession removes one session row by tokenHash.
-func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
-	_, err := s.writeDB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
-	return err
-}
-
 // DeleteSessionWithSnapshots atomically removes a session and all of its cached snapshots.
 func (s *Store) DeleteSessionWithSnapshots(ctx context.Context, key string) error {
 	if key == "" {
 		return nil
 	}
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, key); err != nil {
-			return err
-		}
-		if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, key); err != nil {
-			return err
-		}
-		return nil
+		return deleteOwnerConn(ctx, conn, key)
 	})
 }
 
-// RotateSessionKey atomically migrates a session and all of its snapshots from oldKey to newKey,
+// RotateSessionKey atomically moves a session and all of its snapshots from oldKey to newKey,
 // re-encrypting both the session payload and every snapshot with AAD bound to newKey.
 func (s *Store) RotateSessionKey(ctx context.Context, oldKey, newKey string) error {
 	if oldKey == "" || newKey == "" {
@@ -518,43 +443,17 @@ func (s *Store) RotateSessionKey(ctx context.Context, oldKey, newKey string) err
 		return nil
 	}
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		var (
-			colStudentID   string
-			colStudentName string
-			payloadEnc     string
-			createdAt      int64
-			lastSeenAt     int64
-			expiresAt      int64
-		)
-		err := conn.QueryRowContext(ctx, `
-SELECT student_id, student_name, payload_enc, created_at, last_seen_at, expires_at
-FROM sessions
-WHERE token_hash = ?
-`, oldKey).Scan(&colStudentID, &colStudentName, &payloadEnc, &createdAt, &lastSeenAt, &expiresAt)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// Still migrate any existing snapshots if present.
-		case err != nil:
+		sess, expired, err := s.scanSession(conn.QueryRowContext(ctx, selectSessionSQL, oldKey), oldKey)
+		if err != nil {
 			return err
-		case s.now().Unix() > expiresAt:
-			if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, oldKey); err != nil {
-				return err
-			}
-			if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, oldKey); err != nil {
-				return err
-			}
-			return nil
-		default:
-			sess, dErr := s.decodeSessionRow(oldKey, colStudentID, colStudentName, payloadEnc, createdAt, lastSeenAt, expiresAt)
-			if dErr != nil {
-				return dErr
-			}
+		}
+		if expired {
+			return deleteOwnerConn(ctx, conn, oldKey)
+		}
+		if sess != nil {
 			sess.TokenHash = newKey
 			sess.LastSeenAt = s.now()
 			if err := s.saveSessionConn(ctx, conn, sess); err != nil {
-				return err
-			}
-			if _, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, oldKey); err != nil {
 				return err
 			}
 		}
@@ -564,7 +463,7 @@ WHERE token_hash = ?
 			payload   string
 			updatedAt int64
 		}
-		rows, err := conn.QueryContext(ctx, `SELECT cache_key, payload_json, updated_at FROM snapshots WHERE owner = ?`, oldKey)
+		rows, err := conn.QueryContext(ctx, `SELECT cache_key, payload_enc, updated_at FROM snapshots WHERE owner = ?`, oldKey)
 		if err != nil {
 			return err
 		}
@@ -577,105 +476,75 @@ WHERE token_hash = ?
 			}
 			snaps = append(snaps, sr)
 		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 
+		if err := deleteOwnerConn(ctx, conn, oldKey); err != nil {
+			return err
+		}
 		if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, newKey); err != nil {
 			return err
 		}
 		for _, sr := range snaps {
-			plain, err := s.decodeSnapshotPayload(oldKey, sr.key, sr.payload)
+			plain, err := s.cipher.Decrypt(sr.payload, snapshotAAD(oldKey, sr.key))
 			if err != nil {
-				return err
+				return fmt.Errorf("decrypt snapshot: %w", err)
 			}
-			reEnc, err := s.cipher.EncryptWithAAD(plain, snapshotAAD(newKey, sr.key))
+			reEnc, err := s.cipher.Encrypt(plain, snapshotAAD(newKey, sr.key))
 			if err != nil {
 				return err
 			}
 			if _, err := conn.ExecContext(ctx, `
-INSERT INTO snapshots (owner, cache_key, payload_json, updated_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(owner, cache_key) DO UPDATE SET
-	payload_json = excluded.payload_json,
-	updated_at = excluded.updated_at
+INSERT INTO snapshots (owner, cache_key, payload_enc, updated_at) VALUES (?, ?, ?, ?)
 `, newKey, sr.key, reEnc, sr.updatedAt); err != nil {
 				return err
 			}
-		}
-		if _, err := conn.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, oldKey); err != nil {
-			return err
 		}
 		return nil
 	})
 }
 
 // PurgeExpiredSessions atomically deletes all expired sessions, their snapshots,
-// and any orphaned snapshots lacking an active session (while preserving local single-user keys).
+// and any orphaned snapshots lacking an active session (while preserving the local single-user owner).
 func (s *Store) PurgeExpiredSessions(ctx context.Context) (int64, error) {
 	var deleted int64
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		nowUnix := s.now().Unix()
-		if _, err := conn.ExecContext(ctx, `
-DELETE FROM snapshots
-WHERE owner IN (SELECT token_hash FROM sessions WHERE expires_at < ?)
-`, nowUnix); err != nil {
-			return err
-		}
-		res, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, nowUnix)
+		res, err := conn.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, s.now().Unix())
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err == nil {
 			deleted = n
 		}
-		if _, err := conn.ExecContext(ctx, `
+		_, err = conn.ExecContext(ctx, `
 DELETE FROM snapshots
-WHERE owner NOT IN (SELECT token_hash FROM sessions)
-  AND owner NOT IN (?, ?)
-`, DefaultLocalSessionID, legacyLocalSessionAlias); err != nil {
-			return err
-		}
-		return nil
+WHERE owner <> ? AND owner NOT IN (SELECT token_hash FROM sessions)
+`, DefaultLocalSessionID)
+		return err
 	})
 	return deleted, err
 }
 
-func (s *Store) decodeSnapshotPayload(owner, key, raw string) ([]byte, error) {
-	if strings.HasPrefix(raw, cipherV2Prefix) {
-		plain, err := s.cipher.DecryptWithAAD(raw, snapshotAAD(owner, key))
-		if err != nil {
-			return nil, fmt.Errorf("decrypt snapshot: %w", err)
-		}
-		return plain, nil
-	}
-	// Smooth backward compatibility for legacy plaintext JSON snapshots.
-	return []byte(raw), nil
-}
-
 // SaveSnapshot encrypts (with owner+key AAD) and stores an offline cache snapshot,
-// enforcing a per-owner cap by evicting the oldest non-core snapshots.
+// enforcing a per-owner cap by evicting the oldest non-pinned snapshots.
 func (s *Store) SaveSnapshot(ctx context.Context, owner, key string, value any) error {
 	owner = normalizeOwner(owner)
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	enc, err := s.cipher.EncryptWithAAD(raw, snapshotAAD(owner, key))
+	enc, err := s.cipher.Encrypt(raw, snapshotAAD(owner, key))
 	if err != nil {
 		return err
 	}
 
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		if _, err := conn.ExecContext(ctx, `
-INSERT INTO snapshots (owner, cache_key, payload_json, updated_at)
+INSERT INTO snapshots (owner, cache_key, payload_enc, updated_at)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(owner, cache_key) DO UPDATE SET
-	payload_json = excluded.payload_json,
+	payload_enc = excluded.payload_enc,
 	updated_at = excluded.updated_at
 `, owner, key, enc, s.now().Unix()); err != nil {
 			return err
@@ -692,30 +561,36 @@ ON CONFLICT(owner, cache_key) DO UPDATE SET
 		if count <= limit {
 			return nil
 		}
-		excess := count - limit
+		protected := append([]string{key}, s.pinnedSnapshotKeys...)
+		args := []any{owner, owner}
+		for _, k := range protected {
+			args = append(args, k)
+		}
+		args = append(args, count-limit)
 		_, err := conn.ExecContext(ctx, `
 DELETE FROM snapshots
 WHERE owner = ? AND cache_key IN (
 	SELECT cache_key FROM snapshots
-	WHERE owner = ?
-	  AND cache_key NOT IN ('profile', 'terms', 'academic_context', 'grade_summary', 'notices:page1', 'wifi_dashboard')
-	  AND cache_key <> ?
+	WHERE owner = ? AND cache_key NOT IN (`+placeholders(len(protected))+`)
 	ORDER BY updated_at ASC, rowid ASC
 	LIMIT ?
 )
-`, owner, owner, key, excess)
+`, args...)
 		return err
 	})
 }
 
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
 // LoadSnapshot decodes a cached offline snapshot into dest. Returns found=false when absent.
-// Transparently reads both encrypted v2 snapshots and legacy plaintext JSON snapshots.
 func (s *Store) LoadSnapshot(ctx context.Context, owner, key string, dest any) (bool, time.Time, error) {
 	owner = normalizeOwner(owner)
 	var raw string
 	var updatedAt int64
 	err := s.readDB.QueryRowContext(ctx, `
-SELECT payload_json, updated_at FROM snapshots WHERE owner = ? AND cache_key = ?
+SELECT payload_enc, updated_at FROM snapshots WHERE owner = ? AND cache_key = ?
 `, owner, key).Scan(&raw, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, time.Time{}, nil
@@ -723,9 +598,9 @@ SELECT payload_json, updated_at FROM snapshots WHERE owner = ? AND cache_key = ?
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	plain, err := s.decodeSnapshotPayload(owner, key, raw)
+	plain, err := s.cipher.Decrypt(raw, snapshotAAD(owner, key))
 	if err != nil {
-		return false, time.Time{}, err
+		return false, time.Time{}, fmt.Errorf("decrypt snapshot: %w", err)
 	}
 	if err := json.Unmarshal(plain, dest); err != nil {
 		return false, time.Time{}, err
@@ -740,17 +615,11 @@ func (s *Store) DeleteSnapshot(ctx context.Context, owner, key string) error {
 	return err
 }
 
-// ClearSnapshots removes cached offline snapshots for one owner.
-func (s *Store) ClearSnapshots(ctx context.Context, owner string) error {
+// ClearAcademicSnapshots removes every snapshot of owner except keepKey
+// (the independently signed-in campus network cache).
+func (s *Store) ClearAcademicSnapshots(ctx context.Context, owner, keepKey string) error {
 	owner = normalizeOwner(owner)
-	_, err := s.writeDB.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ?`, owner)
-	return err
-}
-
-// ClearAcademicSnapshots leaves the independently signed-in campus network intact.
-func (s *Store) ClearAcademicSnapshots(ctx context.Context, owner string) error {
-	owner = normalizeOwner(owner)
-	_, err := s.writeDB.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ? AND cache_key <> 'wifi_dashboard'`, owner)
+	_, err := s.writeDB.ExecContext(ctx, `DELETE FROM snapshots WHERE owner = ? AND cache_key <> ?`, owner, keepKey)
 	return err
 }
 

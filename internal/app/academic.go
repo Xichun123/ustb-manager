@@ -10,21 +10,15 @@ import (
 	"ustb-manager/core/domain"
 )
 
-const (
-	maxAppPageSize           = 200
-	noticesPreviewCacheKey   = "notices:page1:preview"
-	noticesLegacyPage1Key    = "notices:page1"
-	noticesFullPageThreshold = 10
-)
+const maxAppPageSize = 200
 
 type cachedReadOpts[T any] struct {
-	bounded          bool
-	cacheKey         string
-	fallbackCacheKey string
-	savePredicate    func(val T) bool
-	afterSave        func(ctx context.Context, c *byyt.Client, val T)
-	loadPredicate    func(val *T) bool
-	markOffline      func(val *T, cachedAt int64)
+	bounded       bool
+	cacheKey      string
+	savePredicate func(val T) bool
+	afterSave     func(ctx context.Context, c *byyt.Client, val T)
+	loadPredicate func(val *T) bool
+	markOffline   func(val *T, cachedAt int64)
 }
 
 func readByytCached[T any](
@@ -59,19 +53,13 @@ func readByytCached[T any](
 	}
 
 	if domain.IsUnavailable(err) && opts.cacheKey != "" {
-		keys := []string{opts.cacheKey}
-		if opts.fallbackCacheKey != "" && opts.fallbackCacheKey != opts.cacheKey {
-			keys = append(keys, opts.fallbackCacheKey)
-		}
-		for _, k := range keys {
-			var cached T
-			found, updatedAt, cErr := s.loadByytSnapshot(ctx, sessionKey, c, k, &cached)
-			if cErr == nil && found && (opts.loadPredicate == nil || opts.loadPredicate(&cached)) {
-				if opts.markOffline != nil {
-					opts.markOffline(&cached, updatedAt.Unix())
-				}
-				return cached, nil
+		var cached T
+		found, updatedAt, cErr := s.loadByytSnapshot(ctx, sessionKey, c, opts.cacheKey, &cached)
+		if cErr == nil && found && (opts.loadPredicate == nil || opts.loadPredicate(&cached)) {
+			if opts.markOffline != nil {
+				opts.markOffline(&cached, updatedAt.Unix())
 			}
+			return cached, nil
 		}
 	}
 	return zero, err
@@ -81,7 +69,7 @@ func readByytCached[T any](
 func (s *Service) GetProfile(ctx context.Context, sessionKey string) (*domain.UserProfile, error) {
 	return readByytCached(s, ctx, sessionKey, cachedReadOpts[*domain.UserProfile]{
 		bounded:  true,
-		cacheKey: "profile",
+		cacheKey: keyProfile,
 		markOffline: func(v **domain.UserProfile, cachedAt int64) {
 			if *v != nil {
 				(*v).Offline = true
@@ -96,7 +84,7 @@ func (s *Service) GetProfile(ctx context.Context, sessionKey string) (*domain.Us
 func (s *Service) GetTerms(ctx context.Context, sessionKey string) ([]domain.TermOption, error) {
 	return readByytCached(s, ctx, sessionKey, cachedReadOpts[[]domain.TermOption]{
 		bounded:  true,
-		cacheKey: "terms",
+		cacheKey: keyTerms,
 	}, func(q context.Context, c *byyt.Client, _ string) ([]domain.TermOption, error) {
 		return c.GetTerms(q)
 	})
@@ -118,7 +106,7 @@ func (s *Service) GetAcademicContext(ctx context.Context, sessionKey, dateStr st
 
 	return readByytCached(s, ctx, sessionKey, cachedReadOpts[*domain.AcademicContext]{
 		bounded:  true,
-		cacheKey: "academic_context",
+		cacheKey: keyAcademicContext,
 		// Historical/future queries must not overwrite today's cached academic context.
 		savePredicate: func(*domain.AcademicContext) bool { return isToday },
 		loadPredicate: func(v **domain.AcademicContext) bool {
@@ -159,12 +147,8 @@ func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester st
 		kind = domain.SchedulePersonal
 	}
 	cacheKey := scheduleKey(year, semester, week)
-	// Older recommendation snapshots included rows with no corresponding grid cell.
-	switch kind {
-	case domain.ScheduleRecommended:
-		cacheKey = "recommended-grid:" + cacheKey
-	case domain.ScheduleCart:
-		cacheKey = "cart:" + cacheKey
+	if kind != domain.SchedulePersonal {
+		cacheKey = string(kind) + ":" + cacheKey
 	}
 	return readByytCached(s, ctx, sessionKey, cachedReadOpts[*domain.ScheduleResult]{
 		bounded:  true,
@@ -212,7 +196,7 @@ func (s *Service) GetGrades(ctx context.Context, sessionKey, year, semester, key
 func (s *Service) GetGradeSummary(ctx context.Context, sessionKey string) (*domain.GradeSummary, error) {
 	return readByytCached(s, ctx, sessionKey, cachedReadOpts[*domain.GradeSummary]{
 		bounded:  true,
-		cacheKey: "grade_summary",
+		cacheKey: keyGradeSummary,
 		markOffline: func(v **domain.GradeSummary, cachedAt int64) {
 			if *v != nil {
 				(*v).Offline = true
@@ -264,15 +248,11 @@ func (s *Service) GetNotices(ctx context.Context, sessionKey string, page, pageS
 		},
 	}
 	if page == 1 {
-		// Isolate snapshot key by pageSize so Today's small preview never truncates the full notices page cache.
+		// Isolate snapshot key by pageSize so Today's small preview never truncates the full notices page cache;
+		// the most recent first page of any size also feeds the offline Today snapshot.
 		opts.cacheKey = fmt.Sprintf("notices:page1:%d", pageSize)
-		opts.fallbackCacheKey = noticesLegacyPage1Key
 		opts.afterSave = func(ctx context.Context, c *byyt.Client, val *domain.NoticePage) {
-			if pageSize >= noticesFullPageThreshold {
-				s.saveByytSnapshot(ctx, sessionKey, c, noticesLegacyPage1Key, val)
-			} else {
-				s.saveByytSnapshot(ctx, sessionKey, c, noticesPreviewCacheKey, val)
-			}
+			s.saveByytSnapshot(ctx, sessionKey, c, keyLatestNotices, val)
 		}
 	}
 

@@ -13,11 +13,8 @@ import (
 	"strings"
 )
 
-const (
-	cipherV2Prefix = "v2:"
-)
-
 // CipherBox provides authenticated AES-256-GCM encryption for stored school cookies, credentials, and snapshots.
+// Every ciphertext is bound to caller-supplied additional data so rows can never be swapped or replayed elsewhere.
 type CipherBox struct {
 	aead cipher.AEAD
 }
@@ -67,57 +64,17 @@ func NewCipherBox(key []byte) (*CipherBox, error) {
 	return &CipherBox{aead: aead}, nil
 }
 
-// Encrypt encrypts plaintext into legacy base64(nonce || ciphertext || tag) without AAD.
-// Prefer EncryptWithAAD for row/column-bound storage.
-func (c *CipherBox) Encrypt(plaintext []byte) (string, error) {
-	return c.sealRaw(plaintext, nil)
-}
-
-// Decrypt decodes legacy base64 and decrypts AES-256-GCM ciphertext created by Encrypt.
-func (c *CipherBox) Decrypt(encoded string) ([]byte, error) {
-	if strings.HasPrefix(encoded, cipherV2Prefix) {
-		return c.DecryptWithAAD(encoded, nil)
-	}
-	return c.openRaw(encoded, nil)
-}
-
-// EncryptWithAAD encrypts plaintext into "v2:" + base64(nonce || ciphertext || tag)
-// authenticated with domain-separated additional data to prevent cross-row/cross-column substitution.
-func (c *CipherBox) EncryptWithAAD(plaintext, aad []byte) (string, error) {
-	sealed, err := c.sealRaw(plaintext, domainSeparateAAD(aad))
-	if err != nil {
-		return "", err
-	}
-	return cipherV2Prefix + sealed, nil
-}
-
-// DecryptWithAAD decrypts a v2 AAD-bound ciphertext strictly verifying aad.
-// For smooth upgrades, legacy ciphertexts without the "v2:" prefix fall back to nil-AAD decryption;
-// stripping "v2:" from a v2 ciphertext can never succeed because v2 AAD is domain-separated ("v2\x00" + aad).
-func (c *CipherBox) DecryptWithAAD(encoded string, aad []byte) ([]byte, error) {
-	if strings.HasPrefix(encoded, cipherV2Prefix) {
-		return c.openRaw(strings.TrimPrefix(encoded, cipherV2Prefix), domainSeparateAAD(aad))
-	}
-	return c.openRaw(encoded, nil)
-}
-
-func domainSeparateAAD(aad []byte) []byte {
-	out := make([]byte, 3+len(aad))
-	out[0], out[1], out[2] = 'v', '2', 0
-	copy(out[3:], aad)
-	return out
-}
-
-func (c *CipherBox) sealRaw(plaintext, aad []byte) (string, error) {
+// Encrypt seals plaintext into base64(nonce || ciphertext || tag) authenticated with aad.
+func (c *CipherBox) Encrypt(plaintext, aad []byte) (string, error) {
 	nonce := make([]byte, c.aead.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return "", err
 	}
-	sealed := c.aead.Seal(nonce, nonce, plaintext, aad)
-	return base64.StdEncoding.EncodeToString(sealed), nil
+	return base64.StdEncoding.EncodeToString(c.aead.Seal(nonce, nonce, plaintext, aad)), nil
 }
 
-func (c *CipherBox) openRaw(encoded string, aad []byte) ([]byte, error) {
+// Decrypt opens a ciphertext produced by Encrypt, strictly verifying aad.
+func (c *CipherBox) Decrypt(encoded string, aad []byte) ([]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return nil, fmt.Errorf("decode ciphertext: %w", err)
@@ -126,8 +83,7 @@ func (c *CipherBox) openRaw(encoded string, aad []byte) ([]byte, error) {
 	if len(raw) < ns+c.aead.Overhead() {
 		return nil, errors.New("ciphertext too short")
 	}
-	nonce, body := raw[:ns], raw[ns:]
-	plaintext, err := c.aead.Open(nil, nonce, body, aad)
+	plaintext, err := c.aead.Open(nil, raw[:ns], raw[ns:], aad)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt ciphertext: %w", err)
 	}

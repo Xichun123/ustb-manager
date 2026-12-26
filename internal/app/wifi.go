@@ -160,7 +160,7 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 	}
 	s.bumpWifiGen(sessionKey)
 	if clearDashSnapshot {
-		_ = s.store.DeleteSnapshot(ctx, sessionKey, "wifi_dashboard")
+		_ = s.store.DeleteSnapshot(ctx, sessionKey, keyWifiDashboard)
 	}
 	return s.AuthStatus(ctx, sessionKey)
 }
@@ -184,7 +184,7 @@ func (s *Service) LogoutWifi(ctx context.Context, sessionKey string) error {
 		return err
 	}
 	s.bumpWifiGen(sessionKey)
-	return s.store.DeleteSnapshot(ctx, sessionKey, "wifi_dashboard")
+	return s.store.DeleteSnapshot(ctx, sessionKey, keyWifiDashboard)
 }
 
 // ForgetWifiCredentials atomically removes saved Campus WiFi account/password digest from encrypted storage.
@@ -335,7 +335,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 	dash, err := s.wifiClient.FetchDashboard(ctx, sess.WifiCookie, sess.WifiMode, year)
 	if err == nil {
 		if s.isWifiGenCurrent(sessionKey, startGen) {
-			_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
+			_ = s.store.SaveSnapshot(ctx, sessionKey, keyWifiDashboard, dash)
 		}
 		return dash, nil
 	}
@@ -346,7 +346,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 			dash, err = s.wifiClient.FetchDashboard(ctx, newCookie, newMode, year)
 			if err == nil {
 				if s.isWifiGenCurrent(sessionKey, startGen) {
-					_ = s.store.SaveSnapshot(ctx, sessionKey, "wifi_dashboard", dash)
+					_ = s.store.SaveSnapshot(ctx, sessionKey, keyWifiDashboard, dash)
 				}
 				return dash, nil
 			}
@@ -357,7 +357,7 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 
 	if domain.IsUnavailable(err) && s.isWifiGenCurrent(sessionKey, startGen) {
 		var cached domain.WifiDashboard
-		if found, updatedAt, cErr := s.store.LoadSnapshot(ctx, sessionKey, "wifi_dashboard", &cached); cErr == nil && found {
+		if found, updatedAt, cErr := s.store.LoadSnapshot(ctx, sessionKey, keyWifiDashboard, &cached); cErr == nil && found {
 			cached.Offline = true
 			cached.CachedAt = updatedAt.Unix()
 			return &cached, nil

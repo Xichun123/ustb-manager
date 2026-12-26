@@ -73,15 +73,15 @@ func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
 		TeachingTerm: domain.Term{Year: "2026-2027", Semester: "1"},
 	}
 	save("academic_context", ac)
-	// Simulate an existing cache written before the grade summary was simplified.
+	// Upstream GPA / rank fields must never surface through the Today summary.
 	save("grade_summary", map[string]any{
 		"officialGpa": 3.2, "officialRank": 12, "rankTotal": 120,
 		"earnedCredits": 42.5, "passedCourses": 18, "failedCourses": 1,
 	})
 	save("wifi_dashboard", domain.WifiDashboard{})
-	save("notices:page1", domain.NoticePage{Items: make([]domain.NoticeItem, 5)})
+	save(keyLatestNotices, domain.NoticePage{Items: make([]domain.NoticeItem, 5)})
 	sched := domain.ScheduleResult{Term: "2026-2027-1", Week: &week}
-	for _, key := range []string{"cart:schedule:2026-2027-1:14", "recommended-grid:schedule:2026-2027-1:14", "schedule:2026-2027-1:all"} {
+	for _, key := range []string{"cart:schedule:2026-2027-1:14", "recommended:schedule:2026-2027-1:14", "schedule:2026-2027-1:all"} {
 		save(key, sched)
 	}
 	if read().Schedule != nil {

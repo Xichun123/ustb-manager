@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -33,73 +32,29 @@ func newTestBox(t testing.TB) *CipherBox {
 	return box
 }
 
-func TestCipherBoxRoundTripAndTamperDetection(t *testing.T) {
+func TestCipherBoxRoundTripAADBindingAndTamperDetection(t *testing.T) {
 	box := newTestBox(t)
+	plaintext := []byte(`{"SESSION":"mock-aad-cookie"}`)
+	aad := []byte("session:row-a")
 
-	enc, err := box.Encrypt([]byte(`{"SESSION":"redacted-cookie"}`))
+	enc, err := box.Encrypt(plaintext, aad)
 	if err != nil {
 		t.Fatalf("Encrypt: %v", err)
 	}
-	plain, err := box.Decrypt(enc)
-	if err != nil {
-		t.Fatalf("Decrypt: %v", err)
-	}
-	if string(plain) != `{"SESSION":"redacted-cookie"}` {
-		t.Fatalf("unexpected plaintext: %s", string(plain))
-	}
-
-	if _, err := box.Decrypt(enc[:len(enc)-4] + "AAAA"); err == nil {
-		t.Fatalf("expected tampered ciphertext to fail authentication")
-	}
-}
-
-func TestCipherBoxAADBindingAndLegacyUpgrade(t *testing.T) {
-	box := newTestBox(t)
-	plaintext := []byte(`{"SESSION":"mock-aad-cookie"}`)
-
-	enc, err := box.EncryptWithAAD(plaintext, []byte("session:row-a"))
-	if err != nil {
-		t.Fatalf("EncryptWithAAD: %v", err)
-	}
-	if !strings.HasPrefix(enc, cipherV2Prefix) {
-		t.Fatalf("expected v2 prefix, got %q", enc)
-	}
-
-	got, err := box.DecryptWithAAD(enc, []byte("session:row-a"))
+	got, err := box.Decrypt(enc, aad)
 	if err != nil || string(got) != string(plaintext) {
-		t.Fatalf("DecryptWithAAD matching AAD failed: got=%q err=%v", string(got), err)
+		t.Fatalf("Decrypt matching AAD failed: got=%q err=%v", string(got), err)
 	}
 
 	// Cross-row / cross-column substitution must fail authentication.
-	if _, err := box.DecryptWithAAD(enc, []byte("session:row-b")); err == nil {
+	if _, err := box.Decrypt(enc, []byte("session:row-b")); err == nil {
 		t.Fatal("expected wrong AAD to fail decryption")
 	}
-	// Stripping the "v2:" prefix must NOT allow downgrading to legacy nil-AAD decryption.
-	stripped := strings.TrimPrefix(enc, cipherV2Prefix)
-	if _, err := box.DecryptWithAAD(stripped, []byte("session:row-b")); err == nil {
-		t.Fatal("expected stripped v2 ciphertext to fail decryption")
+	if _, err := box.Decrypt(enc, nil); err == nil {
+		t.Fatal("expected missing AAD to fail decryption")
 	}
-	if _, err := box.Decrypt(stripped); err == nil {
-		t.Fatal("expected stripped v2 ciphertext to fail legacy Decrypt")
-	}
-
-	// Empty AAD v2 ciphertext must also resist downgrade if prefix is stripped.
-	emptyAADEnc, err := box.EncryptWithAAD(plaintext, nil)
-	if err != nil {
-		t.Fatalf("EncryptWithAAD(nil): %v", err)
-	}
-	if _, err := box.DecryptWithAAD(strings.TrimPrefix(emptyAADEnc, cipherV2Prefix), nil); err == nil {
-		t.Fatal("expected stripped empty-AAD v2 ciphertext to fail legacy path")
-	}
-
-	// Legacy v1 ciphertext (from Encrypt with nil AAD) must still decrypt via DecryptWithAAD.
-	legacyEnc, err := box.Encrypt(plaintext)
-	if err != nil {
-		t.Fatalf("legacy Encrypt: %v", err)
-	}
-	legacyPlain, err := box.DecryptWithAAD(legacyEnc, []byte("session:row-a"))
-	if err != nil || string(legacyPlain) != string(plaintext) {
-		t.Fatalf("legacy ciphertext fallback failed: got=%q err=%v", string(legacyPlain), err)
+	if _, err := box.Decrypt(enc[:len(enc)-4]+"AAAA", aad); err == nil {
+		t.Fatal("expected tampered ciphertext to fail authentication")
 	}
 }
 
@@ -145,31 +100,28 @@ func TestStoreSessionPersistenceSnapshotsAndExpiry(t *testing.T) {
 	}
 
 	// Verify raw SQLite rows do not store plaintext PII or snapshot JSON.
-	var colID, colName, rawPayload, rawSnap string
-	if err := st.readDB.QueryRowContext(ctx, `SELECT student_id, student_name, payload_enc FROM sessions WHERE token_hash = ?`, hash).Scan(&colID, &colName, &rawPayload); err != nil {
+	var rawPayload, rawSnap string
+	if err := st.readDB.QueryRowContext(ctx, `SELECT payload_enc FROM sessions WHERE token_hash = ?`, hash).Scan(&rawPayload); err != nil {
 		t.Fatalf("inspect sessions row: %v", err)
 	}
-	if colID != "" || colName != "" {
-		t.Fatalf("expected plaintext student columns cleared, got id=%q name=%q", colID, colName)
+	if strings.Contains(rawPayload, "mock-sess-1") || strings.Contains(rawPayload, "U202500001") {
+		t.Fatalf("expected encrypted session payload, got %q", rawPayload)
 	}
-	if !strings.HasPrefix(rawPayload, cipherV2Prefix) || strings.Contains(rawPayload, "mock-sess-1") {
-		t.Fatalf("expected encrypted v2 session payload, got %q", rawPayload)
-	}
-	if err := st.readDB.QueryRowContext(ctx, `SELECT payload_json FROM snapshots WHERE owner = ? AND cache_key = 'grades'`, hash).Scan(&rawSnap); err != nil {
+	if err := st.readDB.QueryRowContext(ctx, `SELECT payload_enc FROM snapshots WHERE owner = ? AND cache_key = 'grades'`, hash).Scan(&rawSnap); err != nil {
 		t.Fatalf("inspect snapshots row: %v", err)
 	}
-	if !strings.HasPrefix(rawSnap, cipherV2Prefix) || strings.Contains(rawSnap, "数据结构") {
-		t.Fatalf("expected encrypted v2 snapshot payload, got %q", rawSnap)
+	if strings.Contains(rawSnap, "数据结构") {
+		t.Fatalf("expected encrypted snapshot payload, got %q", rawSnap)
 	}
 
-	// Verify WAL PRAGMA & user_version migration.
+	// Verify WAL PRAGMA & schema version.
 	var journalMode string
 	var userVer int
 	if err := st.writeDB.QueryRowContext(ctx, `PRAGMA journal_mode`).Scan(&journalMode); err != nil || !strings.EqualFold(journalMode, "wal") {
 		t.Fatalf("expected WAL journal_mode, got %q err=%v", journalMode, err)
 	}
-	if err := st.writeDB.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err != nil || userVer != currentSchemaVersion {
-		t.Fatalf("expected user_version=%d, got %d err=%v", currentSchemaVersion, userVer, err)
+	if err := st.writeDB.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err != nil || userVer != schemaVersion {
+		t.Fatalf("expected user_version=%d, got %d err=%v", schemaVersion, userVer, err)
 	}
 
 	if err := st.Close(); err != nil {
@@ -229,9 +181,41 @@ func TestStoreSessionPersistenceSnapshotsAndExpiry(t *testing.T) {
 	}
 }
 
-func TestStoreLegacyCompatibilityAndAADCrossRowRejection(t *testing.T) {
+func TestOpenRecreatesOutdatedSchema(t *testing.T) {
 	box := newTestBox(t)
-	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	dbPath := filepath.Join(t.TempDir(), "outdated.db")
+
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open raw sqlite: %v", err)
+	}
+	if _, err := raw.Exec(`
+CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, student_id TEXT, payload_enc TEXT);
+INSERT INTO sessions VALUES ('old-hash', 'U202400009', 'opaque');
+PRAGMA user_version = 1;
+`); err != nil {
+		t.Fatalf("seed outdated schema: %v", err)
+	}
+	_ = raw.Close()
+
+	st, err := Open(dbPath, box)
+	if err != nil {
+		t.Fatalf("Open outdated db: %v", err)
+	}
+	defer st.Close()
+
+	ctx := context.Background()
+	if sess, err := st.LoadSession(ctx, "old-hash"); err != nil || sess != nil {
+		t.Fatalf("expected outdated rows to be discarded, got %+v err=%v", sess, err)
+	}
+	if err := st.SaveSession(ctx, &StoredSession{TokenHash: "new-hash", StudentID: "U1"}); err != nil {
+		t.Fatalf("SaveSession on recreated schema: %v", err)
+	}
+}
+
+func TestStoreAADCrossRowRejection(t *testing.T) {
+	box := newTestBox(t)
+	dbPath := filepath.Join(t.TempDir(), "aad.db")
 	st, err := Open(dbPath, box)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -241,57 +225,26 @@ func TestStoreLegacyCompatibilityAndAADCrossRowRejection(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	// 1. Insert legacy no-AAD session row (plaintext student columns + v1 ciphertext) and legacy plaintext snapshot.
-	legacyPayload, _ := json.Marshal(map[string]any{
-		"byytCookies": map[string]string{"SESSION": "legacy-cookie"},
-		"wifiCookie":  "legacy-wifi",
-	})
-	legacyEnc, err := box.Encrypt(legacyPayload)
-	if err != nil {
-		t.Fatalf("legacy Encrypt: %v", err)
+	if err := st.SaveSession(ctx, &StoredSession{
+		TokenHash:   "owner-hash",
+		StudentID:   "U202400009",
+		ByytCookies: map[string]string{"SESSION": "owner-cookie"},
+		ExpiresAt:   now.Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("SaveSession: %v", err)
 	}
-	if _, err := st.writeDB.ExecContext(ctx, `
-INSERT INTO sessions (token_hash, student_id, student_name, payload_enc, created_at, last_seen_at, expires_at)
-VALUES ('legacy-hash', 'U202400009', '旧版同学', ?, ?, ?, ?)
-`, legacyEnc, now.Unix(), now.Unix(), now.Add(time.Hour).Unix()); err != nil {
-		t.Fatalf("insert legacy session: %v", err)
-	}
-	if _, err := st.writeDB.ExecContext(ctx, `
-INSERT INTO snapshots (owner, cache_key, payload_json, updated_at)
-VALUES ('legacy-hash', 'profile', '{"studentId":"U202400009","name":"旧版同学"}', ?)
-`, now.Unix()); err != nil {
-		t.Fatalf("insert legacy snapshot: %v", err)
+	if err := st.SaveSnapshot(ctx, "owner-hash", "profile", map[string]string{"studentId": "U202400009"}); err != nil {
+		t.Fatalf("SaveSnapshot: %v", err)
 	}
 
-	sess, err := st.LoadSession(ctx, "legacy-hash")
-	if err != nil || sess == nil {
-		t.Fatalf("LoadSession legacy: sess=%+v err=%v", sess, err)
-	}
-	if sess.StudentID != "U202400009" || sess.StudentName != "旧版同学" || sess.ByytCookies["SESSION"] != "legacy-cookie" {
-		t.Fatalf("unexpected legacy session: %+v", sess)
-	}
-	var legacyProf map[string]string
-	found, _, err := st.LoadSnapshot(ctx, "legacy-hash", "profile", &legacyProf)
-	if err != nil || !found || legacyProf["studentId"] != "U202400009" {
-		t.Fatalf("LoadSnapshot legacy plaintext failed: found=%v prof=%v err=%v", found, legacyProf, err)
-	}
-
-	// Next write upgrades session and snapshot to v2 AAD-encrypted format.
-	if err := st.SaveSession(ctx, sess); err != nil {
-		t.Fatalf("upgrade SaveSession: %v", err)
-	}
-	if err := st.SaveSnapshot(ctx, "legacy-hash", "profile", legacyProf); err != nil {
-		t.Fatalf("upgrade SaveSnapshot: %v", err)
-	}
-
-	// 2. Cross-row ciphertext swap on both sessions and snapshots must fail decryption!
+	// Cross-row ciphertext swap on both sessions and snapshots must fail decryption.
 	var sessEnc, snapEnc string
-	_ = st.readDB.QueryRowContext(ctx, `SELECT payload_enc FROM sessions WHERE token_hash = 'legacy-hash'`).Scan(&sessEnc)
-	_ = st.readDB.QueryRowContext(ctx, `SELECT payload_json FROM snapshots WHERE owner = 'legacy-hash' AND cache_key = 'profile'`).Scan(&snapEnc)
+	_ = st.readDB.QueryRowContext(ctx, `SELECT payload_enc FROM sessions WHERE token_hash = 'owner-hash'`).Scan(&sessEnc)
+	_ = st.readDB.QueryRowContext(ctx, `SELECT payload_enc FROM snapshots WHERE owner = 'owner-hash' AND cache_key = 'profile'`).Scan(&snapEnc)
 
 	if _, err := st.writeDB.ExecContext(ctx, `
-INSERT INTO sessions (token_hash, student_id, student_name, payload_enc, created_at, last_seen_at, expires_at)
-VALUES ('victim-hash', '', '', ?, ?, ?, ?)
+INSERT INTO sessions (token_hash, payload_enc, created_at, last_seen_at, expires_at)
+VALUES ('victim-hash', ?, ?, ?, ?)
 `, sessEnc, now.Unix(), now.Unix(), now.Add(time.Hour).Unix()); err != nil {
 		t.Fatalf("insert swapped session: %v", err)
 	}
@@ -300,7 +253,7 @@ VALUES ('victim-hash', '', '', ?, ?, ?, ?)
 	}
 
 	if _, err := st.writeDB.ExecContext(ctx, `
-INSERT INTO snapshots (owner, cache_key, payload_json, updated_at)
+INSERT INTO snapshots (owner, cache_key, payload_enc, updated_at)
 VALUES ('victim-hash', 'profile', ?, ?)
 `, snapEnc, now.Unix()); err != nil {
 		t.Fatalf("insert swapped snapshot: %v", err)
@@ -431,9 +384,8 @@ func TestDeleteSessionWithSnapshotsAndPurgeCascade(t *testing.T) {
 	// Orphan web snapshot (no session row).
 	_ = st.SaveSnapshot(ctx, "orphan-web", "grades", map[string]string{"k": "v"})
 
-	// Local single-user snapshots ("local-default" and "default") without a session row must be preserved.
+	// Local single-user snapshots without a session row must be preserved.
 	_ = st.SaveSnapshot(ctx, DefaultLocalSessionID, "profile", map[string]string{"id": "local"})
-	_ = st.SaveSnapshot(ctx, "default", "profile", map[string]string{"id": "default-alias"})
 
 	// Explicit DeleteSessionWithSnapshots.
 	_ = st.SaveSession(ctx, &StoredSession{TokenHash: "delete-me", StudentID: "S3", ExpiresAt: now.Add(time.Hour)})
@@ -467,9 +419,6 @@ func TestDeleteSessionWithSnapshotsAndPurgeCascade(t *testing.T) {
 	if found, _, err := st.LoadSnapshot(ctx, DefaultLocalSessionID, "profile", &tmp); err != nil || !found {
 		t.Fatalf("local-default snapshot should be preserved: found=%v err=%v", found, err)
 	}
-	if found, _, err := st.LoadSnapshot(ctx, "default", "profile", &tmp); err != nil || !found {
-		t.Fatalf("default snapshot should be preserved: found=%v err=%v", found, err)
-	}
 }
 
 func TestRotateSessionKeyMigratesSessionAndSnapshotsWithNewAAD(t *testing.T) {
@@ -498,12 +447,8 @@ func TestRotateSessionKeyMigratesSessionAndSnapshotsWithNewAAD(t *testing.T) {
 	if err := st.SaveSnapshot(ctx, oldKey, "profile", map[string]string{"name": "轮换同学"}); err != nil {
 		t.Fatalf("SaveSnapshot encrypted: %v", err)
 	}
-	// Also seed a legacy plaintext snapshot under oldKey to verify rotation upgrades it.
-	if _, err := st.writeDB.ExecContext(ctx, `
-INSERT INTO snapshots (owner, cache_key, payload_json, updated_at)
-VALUES (?, 'terms', '["2025-2026-2"]', ?)
-`, oldKey, time.Now().Unix()); err != nil {
-		t.Fatalf("insert legacy snapshot: %v", err)
+	if err := st.SaveSnapshot(ctx, oldKey, "terms", []string{"2025-2026-2"}); err != nil {
+		t.Fatalf("SaveSnapshot terms: %v", err)
 	}
 
 	if err := st.RotateSessionKey(ctx, oldKey, newKey); err != nil {
@@ -529,16 +474,11 @@ VALUES (?, 'terms', '["2025-2026-2"]', ?)
 	}
 	var terms []string
 	if found, _, err := st.LoadSnapshot(ctx, newKey, "terms", &terms); err != nil || !found || len(terms) != 1 || terms[0] != "2025-2026-2" {
-		t.Fatalf("rotated legacy terms snapshot mismatch: found=%v terms=%v err=%v", found, terms, err)
-	}
-	var rawTerms string
-	_ = st.readDB.QueryRowContext(ctx, `SELECT payload_json FROM snapshots WHERE owner = ? AND cache_key = 'terms'`, newKey).Scan(&rawTerms)
-	if !strings.HasPrefix(rawTerms, cipherV2Prefix) {
-		t.Fatalf("expected rotated legacy snapshot to be upgraded to v2 encryption, got %q", rawTerms)
+		t.Fatalf("rotated terms snapshot mismatch: found=%v terms=%v err=%v", found, terms, err)
 	}
 }
 
-func TestSnapshotCapEvictsOldestNonCoreSnapshots(t *testing.T) {
+func TestSnapshotCapEvictsOldestNonPinnedSnapshots(t *testing.T) {
 	box := newTestBox(t)
 	st, err := Open(":memory:", box)
 	if err != nil {
@@ -546,6 +486,8 @@ func TestSnapshotCapEvictsOldestNonCoreSnapshots(t *testing.T) {
 	}
 	defer st.Close()
 	st.maxSnapshotsPerOwner = 10
+	coreKeys := []string{"profile", "terms", "academic_context", "grade_summary", "notices:latest", "wifi_dashboard"}
+	st.PinSnapshotKeys(coreKeys...)
 
 	ctx := context.Background()
 	owner := DefaultLocalSessionID
@@ -556,8 +498,8 @@ func TestSnapshotCapEvictsOldestNonCoreSnapshots(t *testing.T) {
 		return baseTime.Add(time.Duration(step) * time.Second)
 	}
 
-	// Save core snapshots first (oldest timestamps) — they must NOT be evicted.
-	for _, coreKey := range []string{"profile", "terms", "academic_context", "grade_summary", "notices:page1", "wifi_dashboard"} {
+	// Save pinned snapshots first (oldest timestamps) — they must NOT be evicted.
+	for _, coreKey := range coreKeys {
 		if err := st.SaveSnapshot(ctx, owner, coreKey, map[string]string{"k": coreKey}); err != nil {
 			t.Fatalf("SaveSnapshot core %s: %v", coreKey, err)
 		}
@@ -579,7 +521,7 @@ func TestSnapshotCapEvictsOldestNonCoreSnapshots(t *testing.T) {
 	}
 
 	var m map[string]string
-	for _, coreKey := range []string{"profile", "terms", "academic_context", "grade_summary", "notices:page1", "wifi_dashboard"} {
+	for _, coreKey := range coreKeys {
 		if found, _, err := st.LoadSnapshot(ctx, owner, coreKey, &m); err != nil || !found {
 			t.Fatalf("core snapshot %s was evicted: found=%v err=%v", coreKey, found, err)
 		}
@@ -687,7 +629,7 @@ func TestWALConcurrentReadsAndWritesNoBusy(t *testing.T) {
 	}
 }
 
-func TestMemoryStoreCompatibility(t *testing.T) {
+func TestMemoryStoreSharesSinglePool(t *testing.T) {
 	box := newTestBox(t)
 	st, err := Open(":memory:", box)
 	if err != nil {
@@ -729,23 +671,23 @@ func BenchmarkCipherBox(b *testing.B) {
 	plaintext := []byte(`{"studentId":"U202500001","byytCookies":{"SESSION":"bench-cookie-value","INCO":"bench-inco"},"wifiCookie":"bench-wifi"}`)
 	aad := []byte("session:bench-token-hash")
 
-	b.Run("EncryptWithAAD", func(b *testing.B) {
+	b.Run("Encrypt", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			if _, err := box.EncryptWithAAD(plaintext, aad); err != nil {
+			if _, err := box.Encrypt(plaintext, aad); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
 
-	enc, err := box.EncryptWithAAD(plaintext, aad)
+	enc, err := box.Encrypt(plaintext, aad)
 	if err != nil {
 		b.Fatal(err)
 	}
-	b.Run("DecryptWithAAD", func(b *testing.B) {
+	b.Run("Decrypt", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			if _, err := box.DecryptWithAAD(enc, aad); err != nil {
+			if _, err := box.Decrypt(enc, aad); err != nil {
 				b.Fatal(err)
 			}
 		}

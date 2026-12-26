@@ -115,6 +115,7 @@ func NewService(store *storage.Store, opts Options) *Service {
 	if opts.HTTPClient == nil {
 		opts.HTTPClient = newDefaultHTTPClient()
 	}
+	store.PinSnapshotKeys(pinnedSnapshotKeys...)
 	wc := wifi.NewClient(opts.WifiDirectBaseURL, opts.WifiWebVPNBaseURL, opts.HTTPClient)
 	if strings.TrimSpace(opts.WifiPortalURL) != "" {
 		wc.PortalURL = strings.TrimSpace(opts.WifiPortalURL)
