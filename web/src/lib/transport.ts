@@ -3,112 +3,37 @@ import {
   type AcademicContext,
   type AcademicWarning,
   type AuthStatus,
-  type CalendarDay,
   type CalendarMonth,
-  type CreditCategory,
   type ExamItem,
-  type FilterOption,
   type GradeComponent,
-  type GradeItem,
   type GradePage,
   type GradeSummary,
   type NoticeArticle,
-  type NoticeItem,
-  type NoticeLink,
   type NoticePage,
   type PreflightResult,
-  type ProgressCourse,
   type ProgressCoursePage,
   type ProgressCourseQuery,
-  type ProgressModule,
   type ProgressSnapshot,
   type QRChallenge,
   type QRPollResult,
   type RuntimeInfo,
   type SMSChallenge,
-  type ScheduleCourse,
-  type SchedulePeriod,
   type ScheduleResult,
   type SelectionActionResult,
-  type SelectionAnnouncement,
   type SelectionContext,
-  type SelectionCourse,
   type SelectionCoursePage,
   type SelectionLogItem,
-  type SelectionMethod,
   type SelectionQuery,
-  type SelectionTermInfo,
-  type Term,
   type TermOption,
   type TodaySnapshot,
   type UserProfile,
-  type UserRole,
-  type WarningCourse,
-  type WifiAccount,
-  type WifiBoundDevice,
   type WifiDashboard,
   type WifiLoginChallenge,
-  type WifiMonthlyBill,
-  type WifiOnlineDevice,
-  type WifiPaymentRecord,
   type WifiPortalStatus,
 } from "./mygo";
 import { clearSessionCache } from "./cache";
 
-export type {
-  AcademicContext,
-  AcademicWarning,
-  AuthStatus,
-  CalendarDay,
-  CalendarMonth,
-  CreditCategory,
-  ExamItem,
-  FilterOption,
-  GradeComponent,
-  GradeItem,
-  GradePage,
-  GradeSummary,
-  NoticeArticle,
-  NoticeItem,
-  NoticeLink,
-  NoticePage,
-  PreflightResult,
-  ProgressCourse,
-  ProgressCoursePage,
-  ProgressCourseQuery,
-  ProgressModule,
-  ProgressSnapshot,
-  QRChallenge,
-  QRPollResult,
-  RuntimeInfo,
-  SMSChallenge,
-  ScheduleCourse,
-  SchedulePeriod,
-  ScheduleResult,
-  SelectionActionResult,
-  SelectionAnnouncement,
-  SelectionContext,
-  SelectionCourse,
-  SelectionCoursePage,
-  SelectionLogItem,
-  SelectionMethod,
-  SelectionQuery,
-  SelectionTermInfo,
-  Term,
-  TermOption,
-  TodaySnapshot,
-  UserProfile,
-  UserRole,
-  WarningCourse,
-  WifiAccount,
-  WifiBoundDevice,
-  WifiDashboard,
-  WifiLoginChallenge,
-  WifiMonthlyBill,
-  WifiOnlineDevice,
-  WifiPaymentRecord,
-  WifiPortalStatus,
-};
+export type * from "./mygo";
 
 export type ScheduleKind = "personal" | "recommended" | "cart";
 export type ThemeMode = "system" | "light" | "dark";
@@ -120,11 +45,6 @@ const DEFAULT_WRITE_TIMEOUT_MS = 30_000;
 export interface RequestOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
-}
-
-interface InternalCallOptions {
-  isWrite?: boolean;
-  notifyUnauthorized?: boolean;
 }
 
 export class ApiError extends Error {
@@ -143,6 +63,7 @@ export class ApiError extends Error {
     this.status = status;
     this.isTimeout = Boolean(opts?.isTimeout);
     this.isAborted = Boolean(opts?.isAborted);
+    // Local IPC errors only carry the message, so the session-expired wording is part of the contract.
     this.isSessionExpired =
       status === 401 ||
       message.includes("登录已失效") ||
@@ -154,8 +75,7 @@ export function isSessionExpiredError(err: unknown): boolean {
   if (err instanceof ApiError) return err.isSessionExpired;
   if (typeof err === "object" && err !== null) {
     const candidate = err as { isSessionExpired?: unknown; status?: unknown };
-    if (candidate.isSessionExpired === true) return true;
-    if (candidate.status === 401) return true;
+    return candidate.isSessionExpired === true || candidate.status === 401;
   }
   return false;
 }
@@ -163,8 +83,7 @@ export function isSessionExpiredError(err: unknown): boolean {
 export function isAbortError(err: unknown): boolean {
   if (err instanceof ApiError) return err.isAborted;
   if (typeof err === "object" && err !== null) {
-    const name = (err as { name?: unknown }).name;
-    return name === "AbortError";
+    return (err as { name?: unknown }).name === "AbortError";
   }
   return false;
 }
@@ -190,20 +109,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null): () => void
   };
 }
 
-function notifyIfUnauthorized(err: unknown, shouldNotify: boolean): void {
-  if (shouldNotify && isSessionExpiredError(err)) {
-    clearSessionCache();
-    unauthorizedHandler?.();
-  }
+function createAbortError(): Error {
+  return new DOMException("The operation was aborted.", "AbortError");
 }
 
-function createAbortError(): Error {
-  if (typeof DOMException !== "undefined") {
-    return new DOMException("The operation was aborted.", "AbortError");
-  }
-  const err = new Error("The operation was aborted.");
-  err.name = "AbortError";
-  return err;
+function timeoutError(): ApiError {
+  return new ApiError("请求超时，请检查网络后重试", 408, { isTimeout: true });
 }
 
 export function detectMyGoRuntime(win: Window = window): boolean {
@@ -222,7 +133,7 @@ export function detectMyGoRuntime(win: Window = window): boolean {
 
 function safeStorageGet(key: string): string | null {
   try {
-    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -230,18 +141,19 @@ function safeStorageGet(key: string): string | null {
 
 function safeStorageSet(key: string, value: string): void {
   try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(key, value);
-    }
+    localStorage.setItem(key, value);
   } catch {
-    // Ignore restricted privacy storage errors.
+    // Privacy modes may forbid storage; the preference then lasts for this page only.
   }
+}
+
+function isThemeMode(value: unknown): value is ThemeMode {
+  return value === "light" || value === "dark" || value === "system";
 }
 
 export function applyThemeToDocument(mode: ThemeMode): boolean {
   if (typeof document === "undefined") return false;
   const prefersDark =
-    typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = mode === "dark" || (mode === "system" && prefersDark);
@@ -249,34 +161,69 @@ export function applyThemeToDocument(mode: ThemeMode): boolean {
   root.classList.toggle("dark", isDark);
   root.style.colorScheme = isDark ? "dark" : "light";
 
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
-  metas.forEach((meta) => {
-    if (mode === "system") {
-      const media = meta.getAttribute("media") ?? "";
-      if (media.includes("dark")) {
-        meta.setAttribute("content", "#0e1522");
-      } else {
-        meta.setAttribute("content", "#f3f6fb");
-      }
-    } else {
-      meta.setAttribute("content", isDark ? "#0e1522" : "#f3f6fb");
-    }
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+    const dark =
+      mode === "system" ? (meta.getAttribute("media") ?? "").includes("dark") : isDark;
+    meta.setAttribute("content", dark ? "#0e1522" : "#f3f6fb");
   });
   return isDark;
 }
 
-async function raceIPC<T>(
-  promise: Promise<T>,
-  options?: RequestOptions
-): Promise<T> {
+/**
+ * Call policy shared by both transports:
+ * - `write` calls get the longer timeout and are never retried by anyone;
+ * - `notifyUnauthorized` signs the user out of BYYT on 401 (disabled for login and campus network calls,
+ *   whose 401s mean something else).
+ */
+interface Policy {
+  write?: boolean;
+  notifyUnauthorized?: boolean;
+}
+
+const READ: Policy = { notifyUnauthorized: true };
+const PUBLIC: Policy = { notifyUnauthorized: false };
+const WRITE: Policy = { write: true, notifyUnauthorized: true };
+const PUBLIC_WRITE: Policy = { write: true, notifyUnauthorized: false };
+
+interface HttpRoute {
+  path: string;
+  init?: RequestInit;
+}
+
+type QueryValue = string | number | undefined;
+
+function get(path: string, query: Record<string, QueryValue> = {}): HttpRoute {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== "" && v !== 0) q.set(k, String(v));
+  }
+  const s = q.toString();
+  return { path: s ? `${path}?${s}` : path };
+}
+
+function post(path: string, body?: unknown): HttpRoute {
+  return {
+    path,
+    init: { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) },
+  };
+}
+
+function toApiError(err: unknown, fallback?: string): ApiError {
+  return err instanceof ApiError ? err : new ApiError(getErrorMessage(err, fallback));
+}
+
+function reportUnauthorized(err: ApiError, policy: Policy): void {
+  if (policy.notifyUnauthorized && err.isSessionExpired) {
+    clearSessionCache();
+    unauthorizedHandler?.();
+  }
+}
+
+/** Races a local IPC promise against the caller's abort signal and optional timeout. */
+function raceIPC<T>(promise: Promise<T>, options?: RequestOptions): Promise<T> {
   const signal = options?.signal;
-  const timeoutMs = options?.timeoutMs;
-  if (signal?.aborted) {
-    throw createAbortError();
-  }
-  if (!signal && (!timeoutMs || timeoutMs <= 0)) {
-    return promise;
-  }
+  const timeoutMs = options?.timeoutMs ?? 0;
+  if (!signal && timeoutMs <= 0) return promise;
   return new Promise<T>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cleanup = () => {
@@ -288,10 +235,10 @@ async function raceIPC<T>(
       reject(createAbortError());
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    if (timeoutMs && timeoutMs > 0) {
+    if (timeoutMs > 0) {
       timer = setTimeout(() => {
         cleanup();
-        reject(new ApiError("请求超时，请检查网络后重试", 408, { isTimeout: true }));
+        reject(timeoutError());
       }, timeoutMs);
     }
     promise.then(
@@ -307,93 +254,52 @@ async function raceIPC<T>(
   });
 }
 
-async function wrapIPC<T>(
-  fn: () => Promise<T | null>,
-  options?: RequestOptions,
-  internal: InternalCallOptions = {}
+async function viaIPC<T>(
+  fn: () => Promise<T>,
+  options: RequestOptions | undefined,
+  policy: Policy
 ): Promise<T> {
-  const shouldNotify = internal.notifyUnauthorized ?? true;
   try {
-    if (options?.signal?.aborted) {
-      throw createAbortError();
-    }
-    const val = await raceIPC(fn(), options);
-    if (val === null || val === undefined) {
-      throw new ApiError("本地核心返回了空响应");
-    }
-    return val;
+    return await raceIPC(fn(), options);
   } catch (err) {
     if (isAbortError(err)) throw err;
-    const apiErr =
-      err instanceof ApiError ? err : new ApiError(getErrorMessage(err));
-    notifyIfUnauthorized(apiErr, shouldNotify);
+    const apiErr = toApiError(err);
+    reportUnauthorized(apiErr, policy);
     throw apiErr;
   }
 }
 
-async function wrapIPCVoid(
-  fn: () => Promise<void>,
-  options?: RequestOptions,
-  internal: InternalCallOptions = {}
-): Promise<void> {
-  const shouldNotify = internal.notifyUnauthorized ?? true;
-  try {
-    if (options?.signal?.aborted) {
-      throw createAbortError();
-    }
-    await raceIPC(fn(), options);
-  } catch (err) {
-    if (isAbortError(err)) throw err;
-    const apiErr =
-      err instanceof ApiError ? err : new ApiError(getErrorMessage(err));
-    notifyIfUnauthorized(apiErr, shouldNotify);
-    throw apiErr;
-  }
-}
-
-async function httpRequest<T>(
-  path: string,
-  init?: RequestInit,
-  options?: RequestOptions,
-  internal: InternalCallOptions = {}
+async function viaHTTP<T>(
+  route: HttpRoute,
+  options: RequestOptions | undefined,
+  policy: Policy
 ): Promise<T> {
-  const shouldNotify = internal.notifyUnauthorized ?? true;
-  const externalSignal = options?.signal ?? init?.signal ?? undefined;
-  if (externalSignal?.aborted) {
-    throw createAbortError();
-  }
-
+  const externalSignal = options?.signal;
   const timeoutMs =
-    options?.timeoutMs ??
-    (internal.isWrite ? DEFAULT_WRITE_TIMEOUT_MS : DEFAULT_READ_TIMEOUT_MS);
+    options?.timeoutMs ?? (policy.write ? DEFAULT_WRITE_TIMEOUT_MS : DEFAULT_READ_TIMEOUT_MS);
 
   const controller = new AbortController();
   let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
   const onExternalAbort = () => controller.abort();
   externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
-
-  if (timeoutMs > 0) {
-    timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, timeoutMs);
-  }
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : undefined;
 
   try {
-    const resp = await fetch(path, {
+    const resp = await fetch(route.path, {
       credentials: "same-origin",
       cache: "no-store",
-      ...init,
+      ...route.init,
       signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
+      headers: { "Content-Type": "application/json" },
     });
     const text = await resp.text();
-    let parsed: unknown = undefined;
+    let parsed: unknown;
     if (text) {
       try {
         parsed = JSON.parse(text);
@@ -402,671 +308,320 @@ async function httpRequest<T>(
       }
     }
     if (!resp.ok) {
-      const detail =
-        typeof parsed === "object" && parsed !== null
-          ? String(
-              (parsed as Record<string, unknown>).detail ??
-                (parsed as Record<string, unknown>).message ??
-                (parsed as Record<string, unknown>).title ??
-                `请求失败 (${resp.status})`
-            )
-          : `请求失败 (${resp.status})`;
+      const body = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+      const detail = String(body.detail ?? body.message ?? body.title ?? `请求失败 (${resp.status})`);
       const apiErr = new ApiError(detail, resp.status);
-      notifyIfUnauthorized(apiErr, shouldNotify);
+      reportUnauthorized(apiErr, policy);
       throw apiErr;
     }
     return parsed as T;
   } catch (err) {
-    if (timedOut) {
-      throw new ApiError("请求超时，请检查网络后重试", 408, { isTimeout: true });
-    }
-    if (externalSignal?.aborted || isAbortError(err)) {
-      throw createAbortError();
-    }
-    if (err instanceof ApiError) throw err;
-    throw new ApiError(getErrorMessage(err, "网络连接失败，请稍后重试"));
+    if (timedOut) throw timeoutError();
+    if (externalSignal?.aborted || isAbortError(err)) throw createAbortError();
+    throw toApiError(err, "网络连接失败，请稍后重试");
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
-function buildQuery(params: Record<string, string | number | undefined>): string {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== "" && v !== 0) {
-      q.set(k, String(v));
-    }
-  }
-  const s = q.toString();
-  return s ? `?${s}` : "";
+/** Dispatches one API call to the local Go core (MyGo IPC) or the web server (HTTP). */
+async function call<T>(
+  ipc: () => Promise<T | null>,
+  route: HttpRoute,
+  options: RequestOptions | undefined,
+  policy: Policy
+): Promise<T> {
+  if (options?.signal?.aborted) throw createAbortError();
+  if (!detectMyGoRuntime()) return viaHTTP<T>(route, options, policy);
+  const val = await viaIPC(ipc, options, policy);
+  if (val === null || val === undefined) throw new ApiError("本地核心返回了空响应");
+  return val;
 }
 
-const NO_UNAUTH_NOTIFY: InternalCallOptions = { notifyUnauthorized: false };
-const WRITE_NO_RETRY: InternalCallOptions = { isWrite: true, notifyUnauthorized: true };
-const WIFI_WRITE_NO_RETRY: InternalCallOptions = { isWrite: true, notifyUnauthorized: false };
+/** Same as `call` for operations that only acknowledge success. */
+async function exec(
+  ipc: () => Promise<void>,
+  route: HttpRoute,
+  options: RequestOptions | undefined,
+  policy: Policy
+): Promise<void> {
+  if (options?.signal?.aborted) throw createAbortError();
+  if (detectMyGoRuntime()) {
+    await viaIPC(ipc, options, policy);
+  } else {
+    await viaHTTP<unknown>(route, options, policy);
+  }
+}
+
+/** Login and logout change the signed-in account, so cached per-session data is dropped afterwards. */
+async function resetsSession<T>(pending: Promise<T>): Promise<T> {
+  const res = await pending;
+  clearSessionCache();
+  return res;
+}
+
+type O = RequestOptions | undefined;
 
 export const api = {
   isDirectClient: () => detectMyGoRuntime(),
 
-  getRuntimeInfo(options?: RequestOptions): Promise<RuntimeInfo> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getRuntimeInfo(), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<RuntimeInfo>("/api/runtime", undefined, options, NO_UNAUTH_NOTIFY);
-  },
+  // ---- Runtime & BYYT authentication ----
+  getRuntimeInfo: (o?: O) =>
+    call<RuntimeInfo>(() => AppService.getRuntimeInfo(), get("/api/runtime"), o, PUBLIC),
+  getAuthStatus: (o?: O) =>
+    call<AuthStatus>(() => AppService.getAuthStatus(), get("/api/auth/status"), o, PUBLIC),
+  startQRLogin: (o?: O) =>
+    call<QRChallenge>(() => AppService.startQRLogin(), post("/api/auth/qr/start"), o, PUBLIC),
+  pollQRLogin: (challengeId: string, o?: O) =>
+    call<QRPollResult>(
+      () => AppService.pollQRLogin(challengeId),
+      post("/api/auth/qr/poll", { challengeId }),
+      o,
+      PUBLIC
+    ),
+  startSMSLogin: (o?: O) =>
+    call<SMSChallenge>(() => AppService.startSMSLogin(), post("/api/auth/sms/start"), o, PUBLIC),
+  sendSMSCode: (challengeId: string, phone: string, x: number, y: number, o?: O) =>
+    exec(
+      () => AppService.sendSMSCode(challengeId, phone, x, y),
+      post("/api/auth/sms/send", { challengeId, phone, x, y }),
+      o,
+      PUBLIC_WRITE
+    ),
+  verifySMSLogin: (challengeId: string, phone: string, smsCode: string, o?: O) =>
+    resetsSession(
+      call<AuthStatus>(
+        () => AppService.verifySMSLogin(challengeId, phone, smsCode),
+        post("/api/auth/sms/verify", { challengeId, phone, smsCode }),
+        o,
+        PUBLIC_WRITE
+      )
+    ),
+  importByytCookies: (cookie: string, o?: O) =>
+    resetsSession(
+      call<AuthStatus>(
+        () => AppService.importByytCookies(cookie),
+        post("/api/auth/cookie", { cookie }),
+        o,
+        PUBLIC_WRITE
+      )
+    ),
+  logoutByyt: (o?: O) =>
+    resetsSession(exec(() => AppService.logoutByyt(), post("/api/auth/logout"), o, PUBLIC_WRITE)),
 
-  getAuthStatus(options?: RequestOptions): Promise<AuthStatus> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getAuthStatus(), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<AuthStatus>("/api/auth/status", undefined, options, NO_UNAUTH_NOTIFY);
-  },
+  // ---- Academic reads ----
+  getProfile: (o?: O) =>
+    call<UserProfile>(() => AppService.getProfile(), get("/api/profile"), o, READ),
+  getTodaySnapshot: (o?: O) =>
+    call<TodaySnapshot>(() => AppService.getTodaySnapshot(), get("/api/academic/today-cache"), o, READ),
+  getTerms: (o?: O) =>
+    call<TermOption[]>(() => AppService.getTerms(), get("/api/academic/terms"), o, READ),
+  getAcademicContext: (date = "", o?: O) =>
+    call<AcademicContext>(
+      () => AppService.getAcademicContext(date),
+      get("/api/academic/context", { date }),
+      o,
+      READ
+    ),
+  getCalendarMonth: (term: string, month: number, o?: O) =>
+    call<CalendarMonth>(
+      () => AppService.getCalendarMonth(term, month),
+      get("/api/academic/calendar", { term, month }),
+      o,
+      READ
+    ),
+  getSchedule: (year: string, semester: string, week = 0, kind: ScheduleKind = "personal", o?: O) =>
+    call<ScheduleResult>(
+      () => AppService.getSchedule(year, semester, week, kind),
+      get("/api/schedule", { year, semester, week, kind }),
+      o,
+      READ
+    ),
+  getGrades: (year = "", semester = "", keyword = "", page = 1, pageSize = 50, o?: O) =>
+    call<GradePage>(
+      () => AppService.getGrades(year, semester, keyword, page, pageSize),
+      get("/api/grades", { year, semester, keyword, page, pageSize }),
+      o,
+      READ
+    ),
+  getGradeSummary: (o?: O) =>
+    call<GradeSummary>(() => AppService.getGradeSummary(), get("/api/grades/summary"), o, READ),
+  getGradeComponents: (taskId: string, gradeId: string, o?: O) =>
+    call<GradeComponent[]>(
+      () => AppService.getGradeComponents(taskId, gradeId),
+      get("/api/grades/components", { taskId, gradeId }),
+      o,
+      READ
+    ),
+  getExams: (year: string, semester: string, o?: O) =>
+    call<ExamItem[]>(
+      () => AppService.getExams(year, semester),
+      get("/api/exams", { year, semester }),
+      o,
+      READ
+    ),
+  getNotices: (page = 1, pageSize = 20, o?: O) =>
+    call<NoticePage>(
+      () => AppService.getNotices(page, pageSize),
+      get("/api/notices", { page, pageSize }),
+      o,
+      READ
+    ),
+  getNoticeArticle: (url: string, o?: O) =>
+    call<NoticeArticle>(
+      () => AppService.getNoticeArticle(url),
+      get("/api/notices/article", { url }),
+      o,
+      READ
+    ),
+  getProgress: (cutoffTerm = "", o?: O) =>
+    call<ProgressSnapshot>(
+      () => AppService.getProgress(cutoffTerm),
+      get("/api/progress", { cutoffTerm }),
+      o,
+      READ
+    ),
+  getProgressCourses: (query: ProgressCourseQuery, o?: O) =>
+    call<ProgressCoursePage>(
+      () => AppService.getProgressCourses(query),
+      post("/api/progress/courses", query),
+      o,
+      READ
+    ),
+  getWarnings: (term = "", o?: O) =>
+    call<AcademicWarning>(() => AppService.getWarnings(term), get("/api/warnings", { term }), o, READ),
 
-  startQRLogin(options?: RequestOptions): Promise<QRChallenge> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.startQRLogin(), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<QRChallenge>(
-      "/api/auth/qr/start",
-      { method: "POST" },
-      options,
-      NO_UNAUTH_NOTIFY
-    );
-  },
+  // ---- Course selection (writes: mandatory preflight on the server side, never retried) ----
+  getSelectionContext: (o?: O) =>
+    call<SelectionContext>(() => AppService.getSelectionContext(), get("/api/selection/context"), o, READ),
+  queryAvailableCourses: (q: SelectionQuery, o?: O) =>
+    call<SelectionCoursePage>(
+      () => AppService.queryAvailableCourses(q),
+      post("/api/selection/courses", q),
+      o,
+      READ
+    ),
+  querySelectedCourses: (o?: O) =>
+    call<SelectionCoursePage>(
+      () => AppService.querySelectedCourses(),
+      get("/api/selection/selected"),
+      o,
+      READ
+    ),
+  queryCart: (methodCode: string, o?: O) =>
+    call<SelectionCoursePage>(
+      () => AppService.queryCart(methodCode),
+      get("/api/selection/cart", { methodCode }),
+      o,
+      READ
+    ),
+  querySelectionLogs: (o?: O) =>
+    call<SelectionLogItem[]>(() => AppService.querySelectionLogs(), get("/api/selection/logs"), o, READ),
+  preflightCourse: (methodCode: string, actionId: string, o?: O) =>
+    call<PreflightResult>(
+      () => AppService.preflightCourse(methodCode, actionId),
+      post("/api/selection/preflight", { methodCode, actionId }),
+      o,
+      WRITE
+    ),
+  selectCourse: (methodCode: string, actionId: string, o?: O) =>
+    call<SelectionActionResult>(
+      () => AppService.selectCourse(methodCode, actionId),
+      post("/api/selection/select", { methodCode, actionId }),
+      o,
+      WRITE
+    ),
+  addToCart: (methodCode: string, actionId: string, o?: O) =>
+    call<SelectionActionResult>(
+      () => AppService.addToCart(methodCode, actionId),
+      post("/api/selection/cart/add", { methodCode, actionId }),
+      o,
+      WRITE
+    ),
+  dropCourse: (methodCode: string, actionId: string, o?: O) =>
+    call<SelectionActionResult>(
+      () => AppService.dropCourse(methodCode, actionId),
+      post("/api/selection/drop", { methodCode, actionId }),
+      o,
+      WRITE
+    ),
+  removeFromCart: (methodCode: string, actionIds: string[], o?: O) =>
+    call<SelectionActionResult>(
+      () => AppService.removeFromCart(methodCode, actionIds),
+      post("/api/selection/cart/remove", { methodCode, actionIds }),
+      o,
+      WRITE
+    ),
+  submitCart: (methodCode: string, o?: O) =>
+    call<SelectionActionResult>(
+      () => AppService.submitCart(methodCode),
+      post("/api/selection/cart/submit", { methodCode }),
+      o,
+      WRITE
+    ),
 
-  pollQRLogin(challengeId: string, options?: RequestOptions): Promise<QRPollResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.pollQRLogin(challengeId), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<QRPollResult>(
-      "/api/auth/qr/poll",
-      {
-        method: "POST",
-        body: JSON.stringify({ challengeId }),
-      },
-      options,
-      NO_UNAUTH_NOTIFY
-    );
-  },
-
-  startSMSLogin(options?: RequestOptions): Promise<SMSChallenge> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.startSMSLogin(), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<SMSChallenge>(
-      "/api/auth/sms/start",
-      { method: "POST" },
-      options,
-      NO_UNAUTH_NOTIFY
-    );
-  },
-
-  async sendSMSCode(
-    challengeId: string,
-    phone: string,
-    x: number,
-    y: number,
-    options?: RequestOptions
-  ): Promise<void> {
-    if (detectMyGoRuntime()) {
-      await wrapIPCVoid(
-        () => AppService.sendSMSCode(challengeId, phone, x, y),
-        options,
-        WIFI_WRITE_NO_RETRY
-      );
-      return;
-    }
-    await httpRequest(
-      "/api/auth/sms/send",
-      {
-        method: "POST",
-        body: JSON.stringify({ challengeId, phone, x, y }),
-      },
-      options,
-      WIFI_WRITE_NO_RETRY
-    );
-  },
-
-  async verifySMSLogin(
-    challengeId: string,
-    phone: string,
-    smsCode: string,
-    options?: RequestOptions
-  ): Promise<AuthStatus> {
-    const res = detectMyGoRuntime()
-      ? await wrapIPC(
-          () => AppService.verifySMSLogin(challengeId, phone, smsCode),
-          options,
-          WIFI_WRITE_NO_RETRY
-        )
-      : await httpRequest<AuthStatus>(
-          "/api/auth/sms/verify",
-          {
-            method: "POST",
-            body: JSON.stringify({ challengeId, phone, smsCode }),
-          },
-          options,
-          WIFI_WRITE_NO_RETRY
-        );
-    clearSessionCache();
-    return res;
-  },
-
-  async importByytCookies(cookie: string, options?: RequestOptions): Promise<AuthStatus> {
-    const res = detectMyGoRuntime()
-      ? await wrapIPC(() => AppService.importByytCookies(cookie), options, WIFI_WRITE_NO_RETRY)
-      : await httpRequest<AuthStatus>(
-          "/api/auth/cookie",
-          {
-            method: "POST",
-            body: JSON.stringify({ cookie }),
-          },
-          options,
-          WIFI_WRITE_NO_RETRY
-        );
-    clearSessionCache();
-    return res;
-  },
-
-  async logoutByyt(options?: RequestOptions): Promise<void> {
-    if (detectMyGoRuntime()) {
-      await wrapIPCVoid(() => AppService.logoutByyt(), options, WIFI_WRITE_NO_RETRY);
-    } else {
-      await httpRequest(
-        "/api/auth/logout",
-        { method: "POST" },
-        options,
-        WIFI_WRITE_NO_RETRY
-      );
-    }
-    clearSessionCache();
-  },
-
-  getProfile(options?: RequestOptions): Promise<UserProfile> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getProfile(), options);
-    }
-    return httpRequest<UserProfile>("/api/profile", undefined, options);
-  },
-
-  getTodaySnapshot(options?: RequestOptions): Promise<TodaySnapshot> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getTodaySnapshot(), options);
-    }
-    return httpRequest<TodaySnapshot>(
-      "/api/academic/today-cache",
-      { cache: "no-store" },
-      options
-    );
-  },
-
-  getTerms(options?: RequestOptions): Promise<TermOption[]> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getTerms(), options);
-    }
-    return httpRequest<TermOption[]>("/api/academic/terms", undefined, options);
-  },
-
-  getAcademicContext(date = "", options?: RequestOptions): Promise<AcademicContext> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getAcademicContext(date), options);
-    }
-    return httpRequest<AcademicContext>(
-      `/api/academic/context${buildQuery({ date })}`,
-      undefined,
-      options
-    );
-  },
-
-  getCalendarMonth(
-    term: string,
-    month: number,
-    options?: RequestOptions
-  ): Promise<CalendarMonth> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getCalendarMonth(term, month), options);
-    }
-    return httpRequest<CalendarMonth>(
-      `/api/academic/calendar${buildQuery({ term, month })}`,
-      undefined,
-      options
-    );
-  },
-
-  getSchedule(
-    year: string,
-    semester: string,
-    week = 0,
-    kind: ScheduleKind = "personal",
-    options?: RequestOptions
-  ): Promise<ScheduleResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getSchedule(year, semester, week, kind), options);
-    }
-    return httpRequest<ScheduleResult>(
-      `/api/schedule${buildQuery({ year, semester, week, kind })}`,
-      undefined,
-      options
-    );
-  },
-
-  getGrades(
-    year = "",
-    semester = "",
-    keyword = "",
-    page = 1,
-    pageSize = 50,
-    options?: RequestOptions
-  ): Promise<GradePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.getGrades(year, semester, keyword, page, pageSize),
-        options
-      );
-    }
-    return httpRequest<GradePage>(
-      `/api/grades${buildQuery({ year, semester, keyword, page, pageSize })}`,
-      undefined,
-      options
-    );
-  },
-
-  getGradeSummary(options?: RequestOptions): Promise<GradeSummary> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getGradeSummary(), options);
-    }
-    return httpRequest<GradeSummary>("/api/grades/summary", undefined, options);
-  },
-
-  getGradeComponents(
-    taskId: string,
-    gradeId: string,
-    options?: RequestOptions
-  ): Promise<GradeComponent[]> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getGradeComponents(taskId, gradeId), options);
-    }
-    return httpRequest<GradeComponent[]>(
-      `/api/grades/components${buildQuery({ taskId, gradeId })}`,
-      undefined,
-      options
-    );
-  },
-
-  getExams(year: string, semester: string, options?: RequestOptions): Promise<ExamItem[]> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getExams(year, semester), options);
-    }
-    return httpRequest<ExamItem[]>(
-      `/api/exams${buildQuery({ year, semester })}`,
-      undefined,
-      options
-    );
-  },
-
-  getNotices(page = 1, pageSize = 20, options?: RequestOptions): Promise<NoticePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getNotices(page, pageSize), options);
-    }
-    return httpRequest<NoticePage>(
-      `/api/notices${buildQuery({ page, pageSize })}`,
-      undefined,
-      options
-    );
-  },
-
-  getNoticeArticle(url: string, options?: RequestOptions): Promise<NoticeArticle> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getNoticeArticle(url), options);
-    }
-    return httpRequest<NoticeArticle>(
-      `/api/notices/article${buildQuery({ url })}`,
-      undefined,
-      options
-    );
-  },
-
-  getProgress(cutoffTerm = "", options?: RequestOptions): Promise<ProgressSnapshot> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getProgress(cutoffTerm), options);
-    }
-    return httpRequest<ProgressSnapshot>(
-      `/api/progress${buildQuery({ cutoffTerm })}`,
-      undefined,
-      options
-    );
-  },
-
-  getProgressCourses(
-    query: ProgressCourseQuery,
-    options?: RequestOptions
-  ): Promise<ProgressCoursePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getProgressCourses(query), options);
-    }
-    return httpRequest<ProgressCoursePage>(
-      "/api/progress/courses",
-      {
-        method: "POST",
-        body: JSON.stringify(query),
-      },
-      options
-    );
-  },
-
-  getWarnings(term = "", options?: RequestOptions): Promise<AcademicWarning> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getWarnings(term), options);
-    }
-    return httpRequest<AcademicWarning>(
-      `/api/warnings${buildQuery({ term })}`,
-      undefined,
-      options
-    );
-  },
-
-  getSelectionContext(options?: RequestOptions): Promise<SelectionContext> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getSelectionContext(), options);
-    }
-    return httpRequest<SelectionContext>("/api/selection/context", undefined, options);
-  },
-
-  queryAvailableCourses(
-    q: SelectionQuery,
-    options?: RequestOptions
-  ): Promise<SelectionCoursePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.queryAvailableCourses(q), options);
-    }
-    return httpRequest<SelectionCoursePage>(
-      "/api/selection/courses",
-      {
-        method: "POST",
-        body: JSON.stringify(q),
-      },
-      options
-    );
-  },
-
-  querySelectedCourses(options?: RequestOptions): Promise<SelectionCoursePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.querySelectedCourses(), options);
-    }
-    return httpRequest<SelectionCoursePage>("/api/selection/selected", undefined, options);
-  },
-
-  queryCart(methodCode: string, options?: RequestOptions): Promise<SelectionCoursePage> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.queryCart(methodCode), options);
-    }
-    return httpRequest<SelectionCoursePage>(
-      `/api/selection/cart${buildQuery({ methodCode })}`,
-      undefined,
-      options
-    );
-  },
-
-  querySelectionLogs(options?: RequestOptions): Promise<SelectionLogItem[]> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.querySelectionLogs(), options);
-    }
-    return httpRequest<SelectionLogItem[]>("/api/selection/logs", undefined, options);
-  },
-
-  preflightCourse(
-    methodCode: string,
-    actionId: string,
-    options?: RequestOptions
-  ): Promise<PreflightResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.preflightCourse(methodCode, actionId),
-        options,
-        WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<PreflightResult>(
-      "/api/selection/preflight",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode, actionId }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  selectCourse(
-    methodCode: string,
-    actionId: string,
-    options?: RequestOptions
-  ): Promise<SelectionActionResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.selectCourse(methodCode, actionId),
-        options,
-        WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<SelectionActionResult>(
-      "/api/selection/select",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode, actionId }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  addToCart(
-    methodCode: string,
-    actionId: string,
-    options?: RequestOptions
-  ): Promise<SelectionActionResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.addToCart(methodCode, actionId),
-        options,
-        WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<SelectionActionResult>(
-      "/api/selection/cart/add",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode, actionId }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  dropCourse(
-    methodCode: string,
-    actionId: string,
-    options?: RequestOptions
-  ): Promise<SelectionActionResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.dropCourse(methodCode, actionId),
-        options,
-        WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<SelectionActionResult>(
-      "/api/selection/drop",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode, actionId }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  removeFromCart(
-    methodCode: string,
-    actionIds: string[],
-    options?: RequestOptions
-  ): Promise<SelectionActionResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.removeFromCart(methodCode, actionIds),
-        options,
-        WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<SelectionActionResult>(
-      "/api/selection/cart/remove",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode, actionIds }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  submitCart(methodCode: string, options?: RequestOptions): Promise<SelectionActionResult> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.submitCart(methodCode), options, WRITE_NO_RETRY);
-    }
-    return httpRequest<SelectionActionResult>(
-      "/api/selection/cart/submit",
-      {
-        method: "POST",
-        body: JSON.stringify({ methodCode }),
-      },
-      options,
-      WRITE_NO_RETRY
-    );
-  },
-
-  getWifiPortalStatus(options?: RequestOptions): Promise<WifiPortalStatus> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getWifiPortalStatus(), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<WifiPortalStatus>("/api/wifi/portal", undefined, options, NO_UNAUTH_NOTIFY);
-  },
-
-  startWifiLogin(preferMode = "", options?: RequestOptions): Promise<WifiLoginChallenge> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.startWifiLogin(preferMode), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<WifiLoginChallenge>(
-      "/api/wifi/login/start",
-      {
-        method: "POST",
-        body: JSON.stringify({ preferMode }),
-      },
-      options,
-      NO_UNAUTH_NOTIFY
-    );
-  },
-
-  verifyWifiLogin(
+  // ---- Campus network (independent login; its 401s never sign out of BYYT) ----
+  getWifiPortalStatus: (o?: O) =>
+    call<WifiPortalStatus>(() => AppService.getWifiPortalStatus(), get("/api/wifi/portal"), o, PUBLIC),
+  startWifiLogin: (preferMode = "", o?: O) =>
+    call<WifiLoginChallenge>(
+      () => AppService.startWifiLogin(preferMode),
+      post("/api/wifi/login/start", { preferMode }),
+      o,
+      PUBLIC
+    ),
+  verifyWifiLogin: (
     token: string,
     account: string,
     password: string,
     captchaCode: string,
     remember = false,
-    options?: RequestOptions
-  ): Promise<AuthStatus> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(
-        () => AppService.verifyWifiLogin(token, account, password, captchaCode, remember),
-        options,
-        WIFI_WRITE_NO_RETRY
-      );
-    }
-    return httpRequest<AuthStatus>(
-      "/api/wifi/login/verify",
-      {
-        method: "POST",
-        body: JSON.stringify({ token, account, password, captchaCode, remember }),
-      },
-      options,
-      WIFI_WRITE_NO_RETRY
-    );
-  },
+    o?: O
+  ) =>
+    call<AuthStatus>(
+      () => AppService.verifyWifiLogin(token, account, password, captchaCode, remember),
+      post("/api/wifi/login/verify", { token, account, password, captchaCode, remember }),
+      o,
+      PUBLIC_WRITE
+    ),
+  logoutWifi: (o?: O) =>
+    exec(() => AppService.logoutWifi(), post("/api/wifi/logout"), o, PUBLIC_WRITE),
+  forgetWifiCredentials: (o?: O) =>
+    exec(
+      () => AppService.forgetWifiCredentials(),
+      post("/api/wifi/credentials/forget"),
+      o,
+      PUBLIC_WRITE
+    ),
+  getWifiDashboard: (year = new Date().getFullYear(), o?: O) =>
+    call<WifiDashboard>(
+      () => AppService.getWifiDashboard(year),
+      get("/api/wifi/dashboard", { year }),
+      o,
+      PUBLIC
+    ),
+  unbindWifiMAC: (mac: string, o?: O) =>
+    exec(() => AppService.unbindWifiMAC(mac), post("/api/wifi/unbind", { mac }), o, PUBLIC_WRITE),
 
-  async logoutWifi(options?: RequestOptions): Promise<void> {
-    if (detectMyGoRuntime()) {
-      await wrapIPCVoid(() => AppService.logoutWifi(), options, WIFI_WRITE_NO_RETRY);
-      return;
-    }
-    await httpRequest("/api/wifi/logout", { method: "POST" }, options, WIFI_WRITE_NO_RETRY);
-  },
-
-  async forgetWifiCredentials(options?: RequestOptions): Promise<void> {
-    if (detectMyGoRuntime()) {
-      await wrapIPCVoid(
-        () => AppService.forgetWifiCredentials(),
-        options,
-        WIFI_WRITE_NO_RETRY
-      );
-      return;
-    }
-    await httpRequest(
-      "/api/wifi/credentials/forget",
-      { method: "POST" },
-      options,
-      WIFI_WRITE_NO_RETRY
-    );
-  },
-
-  getWifiDashboard(
-    year = new Date().getFullYear(),
-    options?: RequestOptions
-  ): Promise<WifiDashboard> {
-    if (detectMyGoRuntime()) {
-      return wrapIPC(() => AppService.getWifiDashboard(year), options, NO_UNAUTH_NOTIFY);
-    }
-    return httpRequest<WifiDashboard>(
-      `/api/wifi/dashboard${buildQuery({ year })}`,
-      undefined,
-      options,
-      NO_UNAUTH_NOTIFY
-    );
-  },
-
-  async unbindWifiMAC(mac: string, options?: RequestOptions): Promise<void> {
-    if (detectMyGoRuntime()) {
-      await wrapIPCVoid(() => AppService.unbindWifiMAC(mac), options, WIFI_WRITE_NO_RETRY);
-      return;
-    }
-    await httpRequest(
-      "/api/wifi/unbind",
-      {
-        method: "POST",
-        body: JSON.stringify({ mac }),
-      },
-      options,
-      WIFI_WRITE_NO_RETRY
-    );
-  },
-
+  // ---- Theme (persisted locally; the desktop core also applies it to native window chrome) ----
   async getTheme(): Promise<ThemeMode> {
     if (detectMyGoRuntime()) {
       try {
-        const val = await wrapIPC(() => AppService.getTheme(), undefined, NO_UNAUTH_NOTIFY);
-        if (val === "light" || val === "dark" || val === "system") return val;
+        const val = await viaIPC(() => AppService.getTheme(), undefined, PUBLIC);
+        if (isThemeMode(val)) return val;
       } catch {
-        // Fall back to local storage or system preference.
+        // The local preference below still reflects the last choice.
       }
     }
     const stored = safeStorageGet(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark" || stored === "system") return stored;
-    return "system";
+    return isThemeMode(stored) ? stored : "system";
   },
 
   async setTheme(theme: ThemeMode): Promise<void> {
     safeStorageSet(THEME_STORAGE_KEY, theme);
     if (detectMyGoRuntime()) {
-      await wrapIPCVoid(() => AppService.setTheme(theme), undefined, NO_UNAUTH_NOTIFY);
+      await viaIPC(() => AppService.setTheme(theme), undefined, PUBLIC);
     }
   },
 };

@@ -96,13 +96,64 @@ func registerOp[I, O any](api huma.API, op huma.Operation, handler func(context.
 	huma.Register(api, op, handler)
 }
 
+type bodyOut[T any] struct{ Body T }
+
 type okOut struct {
 	Body struct {
 		OK bool `json:"ok"`
 	}
 }
 
-type authStatusOut struct{ Body *domain.AuthStatus }
+// routes bundles the dependencies every API handler needs so each route is declared in one line.
+type routes struct {
+	api    huma.API
+	svc    *app.Service
+	sm     *sessionManager
+	mapErr func(error) error
+}
+
+// handle registers an operation whose handler returns a JSON body; service errors are mapped centrally.
+func handle[I, O any](r *routes, method, path, id string, fn func(ctx context.Context, in *I) (O, error)) {
+	registerOp(r.api, huma.Operation{OperationID: id, Method: method, Path: path},
+		func(ctx context.Context, in *I) (*bodyOut[O], error) {
+			res, err := fn(ctx, in)
+			if err != nil {
+				return nil, r.mapErr(err)
+			}
+			return &bodyOut[O]{Body: res}, nil
+		})
+}
+
+// handleOK registers an operation that only acknowledges success with {"ok": true}.
+func handleOK[I any](r *routes, method, path, id string, fn func(ctx context.Context, in *I) error) {
+	registerOp(r.api, huma.Operation{OperationID: id, Method: method, Path: path},
+		func(ctx context.Context, in *I) (*okOut, error) {
+			if err := fn(ctx, in); err != nil {
+				return nil, r.mapErr(err)
+			}
+			out := &okOut{}
+			out.Body.OK = true
+			return out, nil
+		})
+}
+
+// withAuth runs a login step under a provisional session key and promotes it to a real session on success.
+func (r *routes) withAuth(ctx context.Context, login func(workKey string) (*domain.AuthStatus, error)) (*domain.AuthStatus, error) {
+	workKey, hadExisting, provisionalRaw, err := r.sm.beginAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := login(workKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+type noInput = struct{}
 
 func newServerHandler(svc *app.Service, opts serverOptions, staticFS fs.FS) (http.Handler, huma.API, *apiRateLimiter) {
 	mux := http.NewServeMux()
@@ -142,9 +193,11 @@ func newServerHandler(svc *app.Service, opts serverOptions, staticFS fs.FS) (htt
 		_, _ = w.Write([]byte(`{"status":"ready"}`))
 	})
 
-	registerAuthRoutes(api, svc, sm, mapErr)
-	registerAcademicRoutes(api, svc, mapErr)
-	registerSelectionAndWifiRoutes(api, svc, sm, mapErr)
+	r := &routes{api: api, svc: svc, sm: sm, mapErr: mapErr}
+	registerAuthRoutes(r)
+	registerAcademicRoutes(r)
+	registerSelectionRoutes(r)
+	registerWifiRoutes(r)
 
 	// Embedded SPA static frontend with strict boundaries, strong ETag, and pre-compressed gzip.
 	if staticFS != nil {
@@ -163,35 +216,25 @@ func newServerHandler(svc *app.Service, opts serverOptions, staticFS fs.FS) (htt
 	return h, api, rl
 }
 
-func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapErr func(error) error) {
-	type runtimeOut struct{ Body domain.RuntimeInfo }
-	registerOp(api, huma.Operation{OperationID: "get-runtime", Method: http.MethodGet, Path: "/api/runtime"},
-		func(_ context.Context, _ *struct{}) (*runtimeOut, error) {
+func registerAuthRoutes(r *routes) {
+	svc, sm := r.svc, r.sm
+
+	handle(r, http.MethodGet, "/api/runtime", "get-runtime",
+		func(_ context.Context, _ *noInput) (domain.RuntimeInfo, error) {
 			info := svc.RuntimeInfo()
-			if info.Mode == "web-server" {
-				info.Platform = ""
-				info.GoVersion = ""
-			}
-			return &runtimeOut{Body: info}, nil
+			info.Platform = ""
+			info.GoVersion = ""
+			return info, nil
 		})
 
-	registerOp(api, huma.Operation{OperationID: "get-auth-status", Method: http.MethodGet, Path: "/api/auth/status"},
-		func(ctx context.Context, _ *struct{}) (*authStatusOut, error) {
-			res, err := svc.AuthStatus(ctx, sessionKeyFromContext(ctx))
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			return &authStatusOut{Body: res}, nil
+	handle(r, http.MethodGet, "/api/auth/status", "get-auth-status",
+		func(ctx context.Context, _ *noInput) (*domain.AuthStatus, error) {
+			return svc.AuthStatus(ctx, sessionKeyFromContext(ctx))
 		})
 
-	type qrStartOut struct{ Body *domain.QRChallenge }
-	registerOp(api, huma.Operation{OperationID: "start-qr-login", Method: http.MethodPost, Path: "/api/auth/qr/start"},
-		func(ctx context.Context, _ *struct{}) (*qrStartOut, error) {
-			res, err := svc.StartQRLogin(ctx)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			return &qrStartOut{Body: res}, nil
+	handle(r, http.MethodPost, "/api/auth/qr/start", "start-qr-login",
+		func(ctx context.Context, _ *noInput) (*domain.QRChallenge, error) {
+			return svc.StartQRLogin(ctx)
 		})
 
 	type qrPollIn struct {
@@ -199,43 +242,34 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 			ChallengeID string `json:"challengeId" minLength:"1" maxLength:"256"`
 		}
 	}
-	type qrPollOut struct{ Body *domain.QRPollResult }
 	var qrCompleteMu sync.Mutex
-	registerOp(api, huma.Operation{OperationID: "poll-qr-login", Method: http.MethodPost, Path: "/api/auth/qr/poll"},
-		func(ctx context.Context, in *qrPollIn) (*qrPollOut, error) {
+	handle(r, http.MethodPost, "/api/auth/qr/poll", "poll-qr-login",
+		func(ctx context.Context, in *qrPollIn) (*domain.QRPollResult, error) {
 			workKey, hadExisting, provisionalRaw, err := sm.beginAuth(ctx)
 			if err != nil {
-				return nil, mapErr(err)
+				return nil, err
 			}
 			res, err := svc.PollQRLogin(ctx, workKey, in.Body.ChallengeID)
+			if err != nil || res == nil || res.Status != "confirmed" {
+				return res, err
+			}
+			qrCompleteMu.Lock()
+			defer qrCompleteMu.Unlock()
+			st, err := svc.AuthStatus(ctx, workKey)
 			if err != nil {
-				return nil, mapErr(err)
+				return nil, err
 			}
-			if res != nil && res.Status == "confirmed" {
-				qrCompleteMu.Lock()
-				st, stErr := svc.AuthStatus(ctx, workKey)
-				var completeErr error
-				if stErr != nil {
-					completeErr = stErr
-				} else if st != nil && st.Authenticated {
-					completeErr = sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw)
-				}
-				qrCompleteMu.Unlock()
-				if completeErr != nil {
-					return nil, mapErr(completeErr)
+			if st != nil && st.Authenticated {
+				if err := sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw); err != nil {
+					return nil, err
 				}
 			}
-			return &qrPollOut{Body: res}, nil
+			return res, nil
 		})
 
-	type smsStartOut struct{ Body *domain.SMSChallenge }
-	registerOp(api, huma.Operation{OperationID: "start-sms-login", Method: http.MethodPost, Path: "/api/auth/sms/start"},
-		func(ctx context.Context, _ *struct{}) (*smsStartOut, error) {
-			res, err := svc.StartSMSLogin(ctx)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			return &smsStartOut{Body: res}, nil
+	handle(r, http.MethodPost, "/api/auth/sms/start", "start-sms-login",
+		func(ctx context.Context, _ *noInput) (*domain.SMSChallenge, error) {
+			return svc.StartSMSLogin(ctx)
 		})
 
 	type smsSendIn struct {
@@ -246,14 +280,9 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 			Y           int    `json:"y" minimum:"0" maximum:"2000"`
 		}
 	}
-	registerOp(api, huma.Operation{OperationID: "send-sms-code", Method: http.MethodPost, Path: "/api/auth/sms/send"},
-		func(ctx context.Context, in *smsSendIn) (*okOut, error) {
-			if err := svc.SendSMSCode(ctx, in.Body.ChallengeID, in.Body.Phone, in.Body.X, in.Body.Y); err != nil {
-				return nil, mapErr(err)
-			}
-			out := &okOut{}
-			out.Body.OK = true
-			return out, nil
+	handleOK(r, http.MethodPost, "/api/auth/sms/send", "send-sms-code",
+		func(ctx context.Context, in *smsSendIn) error {
+			return svc.SendSMSCode(ctx, in.Body.ChallengeID, in.Body.Phone, in.Body.X, in.Body.Y)
 		})
 
 	type smsVerifyIn struct {
@@ -263,20 +292,11 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 			SMSCode     string `json:"smsCode" minLength:"1" maxLength:"32"`
 		}
 	}
-	registerOp(api, huma.Operation{OperationID: "verify-sms-login", Method: http.MethodPost, Path: "/api/auth/sms/verify"},
-		func(ctx context.Context, in *smsVerifyIn) (*authStatusOut, error) {
-			workKey, hadExisting, provisionalRaw, err := sm.beginAuth(ctx)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			res, err := svc.VerifySMSLogin(ctx, workKey, in.Body.ChallengeID, in.Body.Phone, in.Body.SMSCode)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			if err := sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw); err != nil {
-				return nil, mapErr(err)
-			}
-			return &authStatusOut{Body: res}, nil
+	handle(r, http.MethodPost, "/api/auth/sms/verify", "verify-sms-login",
+		func(ctx context.Context, in *smsVerifyIn) (*domain.AuthStatus, error) {
+			return r.withAuth(ctx, func(workKey string) (*domain.AuthStatus, error) {
+				return svc.VerifySMSLogin(ctx, workKey, in.Body.ChallengeID, in.Body.Phone, in.Body.SMSCode)
+			})
 		})
 
 	type cookieImportIn struct {
@@ -284,34 +304,20 @@ func registerAuthRoutes(api huma.API, svc *app.Service, sm *sessionManager, mapE
 			Cookie string `json:"cookie" minLength:"1" maxLength:"32768"`
 		}
 	}
-	registerOp(api, huma.Operation{OperationID: "import-byyt-cookies", Method: http.MethodPost, Path: "/api/auth/cookie"},
-		func(ctx context.Context, in *cookieImportIn) (*authStatusOut, error) {
-			workKey, hadExisting, provisionalRaw, err := sm.beginAuth(ctx)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			res, err := svc.ImportByytCookies(ctx, workKey, in.Body.Cookie)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			if err := sm.completeAuth(ctx, workKey, hadExisting, provisionalRaw); err != nil {
-				return nil, mapErr(err)
-			}
-			return &authStatusOut{Body: res}, nil
+	handle(r, http.MethodPost, "/api/auth/cookie", "import-byyt-cookies",
+		func(ctx context.Context, in *cookieImportIn) (*domain.AuthStatus, error) {
+			return r.withAuth(ctx, func(workKey string) (*domain.AuthStatus, error) {
+				return svc.ImportByytCookies(ctx, workKey, in.Body.Cookie)
+			})
 		})
 
-	registerOp(api, huma.Operation{OperationID: "logout-byyt", Method: http.MethodPost, Path: "/api/auth/logout"},
-		func(ctx context.Context, _ *struct{}) (*okOut, error) {
+	handleOK(r, http.MethodPost, "/api/auth/logout", "logout-byyt",
+		func(ctx context.Context, _ *noInput) error {
 			if key := sessionKeyFromContext(ctx); key != "" {
 				if err := svc.LogoutByyt(ctx, key); err != nil {
-					return nil, mapErr(err)
+					return err
 				}
 			}
-			if err := sm.finishByytLogout(ctx); err != nil {
-				return nil, mapErr(err)
-			}
-			out := &okOut{}
-			out.Body.OK = true
-			return out, nil
+			return sm.finishByytLogout(ctx)
 		})
 }

@@ -62,7 +62,7 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 
 	checkSchedule := func(kind domain.ScheduleKind, want string, offline bool) {
 		t.Helper()
-		res, err := svc.GetSchedule(ctx, storage.DefaultLocalSessionID, "2026-2027", "1", nil, kind)
+		res, err := svc.GetSchedule(ctx, storage.DefaultLocalSessionID, "2026-2027", "1", 0, kind)
 		if err != nil || res.Offline != offline || len(res.Items) != 1 || res.Items[0].CourseName != "/Xskbcx/"+want {
 			t.Fatalf("schedule %s, offline=%v: %+v %v", kind, offline, res, err)
 		}

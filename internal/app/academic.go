@@ -142,9 +142,14 @@ func (s *Service) GetCalendarMonth(ctx context.Context, sessionKey, term string,
 	})
 }
 
-func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester string, week *int, kind domain.ScheduleKind) (*domain.ScheduleResult, error) {
+// GetSchedule returns one teaching week's timetable, or the whole term when week is 0.
+func (s *Service) GetSchedule(ctx context.Context, sessionKey, year, semester string, weekNo int, kind domain.ScheduleKind) (*domain.ScheduleResult, error) {
 	if kind == "" {
 		kind = domain.SchedulePersonal
+	}
+	var week *int
+	if weekNo > 0 {
+		week = &weekNo
 	}
 	cacheKey := scheduleKey(year, semester, week)
 	if kind != domain.SchedulePersonal {

@@ -346,7 +346,7 @@ func TestOfflineFallbackDoesNotLeakNewAccountSnapshotOnAccountSwitch(t *testing.
 	}
 	oldResCh := make(chan schedRes, 1)
 	go func() {
-		res, err := svc.GetSchedule(ctx, sessionKey, "2026-2027", "1", nil, domain.SchedulePersonal)
+		res, err := svc.GetSchedule(ctx, sessionKey, "2026-2027", "1", 0, domain.SchedulePersonal)
 		oldResCh <- schedRes{res: res, err: err}
 	}()
 
@@ -356,7 +356,7 @@ func TestOfflineFallbackDoesNotLeakNewAccountSnapshotOnAccountSwitch(t *testing.
 		close(release)
 		t.Fatal(err)
 	}
-	bSched, err := svc.GetSchedule(ctx, sessionKey, "2026-2027", "1", nil, domain.SchedulePersonal)
+	bSched, err := svc.GetSchedule(ctx, sessionKey, "2026-2027", "1", 0, domain.SchedulePersonal)
 	if err != nil || len(bSched.Items) != 1 || bSched.Items[0].CourseName != "乙同学专属课程" {
 		close(release)
 		t.Fatalf("account B schedule failed: %+v err=%v", bSched, err)
