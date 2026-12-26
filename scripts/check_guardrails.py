@@ -242,9 +242,9 @@ def check_no_mcp_or_ai_assistant() -> list[Violation]:
 # 5. Enforce mandatory preflight + zero auto-retry on course selection and WiFi write operations.
 def check_write_safety_preflight_and_no_retry() -> list[Violation]:
     violations: list[Violation] = []
-    sel_path = ROOT / "core" / "byyt" / "selection.go"
+    sel_path = ROOT / "core" / "byyt" / "selection_write.go"
     if not sel_path.exists():
-        return [Violation("WRITE_SAFETY_PREFLIGHT_AND_NO_RETRY", sel_path, 1, "selection.go missing")]
+        return [Violation("WRITE_SAFETY_PREFLIGHT_AND_NO_RETRY", sel_path, 1, "selection_write.go missing")]
     text = sel_path.read_text(encoding="utf-8")
 
     for fn in (
@@ -279,6 +279,21 @@ def check_write_safety_preflight_and_no_retry() -> list[Violation]:
             )
 
     write_paths = ("/Xsxk/addGouwuche", "/Xsxk/tuike", "/Xsxk/delGouwuche", "/Xsxk/addXuanke", "/Xsxk/cxmtctPd")
+    # All selection writes must live in the single audited write file.
+    for other in sorted((ROOT / "core" / "byyt").glob("*.go")):
+        if other == sel_path or other.name.endswith("_test.go"):
+            continue
+        other_code = _strip_go_comments(other.read_text(encoding="utf-8"))
+        for wp in write_paths:
+            if f'"{wp}"' in other_code:
+                violations.append(
+                    Violation(
+                        "WRITE_SAFETY_PREFLIGHT_AND_NO_RETRY",
+                        other,
+                        1,
+                        f"Selection write endpoint {wp} must only be called from {sel_path.name}.",
+                    )
+                )
     lines = text.splitlines()
     for idx, line in enumerate(lines, 1):
         stripped = line.lstrip()
@@ -614,10 +629,15 @@ def check_no_secrets_or_private_keys() -> list[Violation]:
 def check_grades_view_redline() -> list[Violation]:
     violations: list[Violation] = []
     banned_re = re.compile(r"\bGPA\b|绩点|专业排名|教务暂未公布", re.I)
-    targets = (
+    grades_dir = ROOT / "web" / "src" / "pages" / "grades"
+    targets = [
         ROOT / "web" / "src" / "pages" / "GradesPage.tsx",
         ROOT / "web" / "src" / "lib" / "grades.ts",
-    )
+    ]
+    if grades_dir.is_dir():
+        targets += sorted(p for p in grades_dir.rglob("*") if p.suffix in {".ts", ".tsx"})
+    else:
+        targets.append(grades_dir)
     for path in targets:
         if not path.exists():
             violations.append(
