@@ -59,6 +59,7 @@
   --surface-shadow: 0 2px 3px rgb(30 58 100 / 3%), 0 5px 18px rgb(30 58 100 / 2%);
   --shadow-modal: 0 20px 56px -12px rgb(12 34 78 / 25%), 0 3px 10px rgb(12 34 78 / 6%);
   --scrollbar-thumb: rgb(68 95 136 / 25%);
+  --schedule-row-height: 56px;
   accent-color: var(--brand);
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
@@ -176,8 +177,39 @@
     max-height: calc(100dvh - 3rem);
     animation: reveal 180ms cubic-bezier(.22,1,.36,1);
   }
+  .ui-skeleton {
+    background: var(--bg-subtle);
+    border-radius: .625rem;
+  }
+  .list-row-deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 96px;
+  }
+  .schedule-row-track {
+    grid-auto-rows: var(--schedule-row-height);
+  }
 }
-@keyframes reveal { from { opacity: .9; } }
+@keyframes reveal {
+  from {
+    opacity: .92;
+    transform: translateY(4px);
+  }
+}
+@keyframes sheet-reveal {
+  from {
+    opacity: .92;
+    transform: translateY(10px);
+  }
+}
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .62; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-skeleton {
+    animation: skeleton-breathe 1.8s ease-in-out infinite;
+  }
+}
 :root[data-background] * { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -260,7 +292,7 @@
     max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 1rem));
     border-radius: 1.4rem 1.4rem 0 0;
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 1.25rem);
-    animation: reveal 180ms ease-out;
+    animation: sheet-reveal 180ms ease-out;
   }
   [data-slot="dialog-content"].flex { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .ui-input, .ui-select { min-height: 2.75rem; font-size: 1rem; }
@@ -357,6 +389,15 @@
 .week-grid .course-slot { scroll-margin-top: 3.25rem; }
 .week-grid .course-slot:focus-visible { outline-offset: -2px; }
 .week-grid .course-slot[data-periods="1"] { padding-block: .125rem; gap: .125rem; }
+@media (min-width: 64rem) and (max-height: 46rem) {
+  :root {
+    --schedule-row-height: clamp(46px, 6.8dvh, 56px);
+  }
+  .week-grid .schedule-row-track,
+  .week-grid [class*="auto-rows-[56px]"] {
+    grid-auto-rows: var(--schedule-row-height);
+  }
+}
 @container (max-width: 46rem) {
   .course-slot { padding: .25rem; }
   .course-slot strong.line-clamp-2 { -webkit-line-clamp: 3; }

@@ -1,4 +1,5 @@
 export {
+  ArrowUpDown as IconSort,
   CalendarDays as IconCalendar,
   Check as IconCheck,
   ChevronDown as IconChevronDown,
@@ -7,6 +8,9 @@ export {
   ChevronRight as IconChevronRight,
   CircleAlert as IconAlert,
   Clock3 as IconClock,
+  Command as IconCommand,
+  Copy as IconCopy,
+  Download as IconDownload,
   ExternalLink as IconExternal,
   Eye as IconEye,
   EyeOff as IconEyeOff,

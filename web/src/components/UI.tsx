@@ -4,18 +4,19 @@ import {
   useSyncExternalStore,
   useEffect,
   useRef,
+  useState,
   type ComponentProps,
   type ErrorInfo,
   type ReactNode,
 } from "react";
 import * as ProgressPrimitive from "@radix-ui/react-progress";
-import { IconAlert, IconClose } from "./Icons";
+import { IconAlert, IconCheck, IconClose, IconCopy } from "./Icons";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export class PageErrorBoundary extends Component<
-  { children: ReactNode; resetKey?: string },
+  { children: ReactNode; resetKey?: string; onResetHome?: () => void },
   { error: string | null }
 > {
   state: { error: string | null } = { error: null };
@@ -37,10 +38,24 @@ export class PageErrorBoundary extends Component<
   render() {
     if (this.state.error) {
       return (
-        <ErrorBanner
-          message={`页面显示出现异常：${this.state.error}`}
-          onRetry={() => this.setState({ error: null })}
-        />
+        <div className="space-y-3">
+          <ErrorBanner
+            message={`页面显示出现异常：${this.state.error}`}
+            onRetry={() => this.setState({ error: null })}
+          />
+          {this.props.onResetHome && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                this.setState({ error: null });
+                this.props.onResetHome?.();
+              }}
+            >
+              返回首页
+            </Button>
+          )}
+        </div>
       );
     }
     return this.props.children;
@@ -82,7 +97,7 @@ export function DetailPanel({
     const el = panel.current;
     if (!el) return;
     const bounds = el.getBoundingClientRect();
-    if (bounds.top > window.innerHeight / 3 || bounds.bottom > window.innerHeight) {
+    if (bounds.top < 0 || bounds.top > window.innerHeight / 3) {
       el.scrollIntoView({ block: "start" });
     }
   }, [wide, label]);
@@ -94,7 +109,10 @@ export function DetailPanel({
         onKeyDown={(e) => {
           if (e.key === "Escape") onClose();
         }}
-        className={cn("detail-panel flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-card", className)}
+        className={cn(
+          "detail-panel flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-card",
+          className
+        )}
       >
         {children}
       </section>
@@ -113,7 +131,10 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
-      className={cn("min-w-0 rounded-2xl border bg-card p-4 text-foreground shadow-card sm:p-5", className)}
+      className={cn(
+        "min-w-0 rounded-2xl border bg-card p-4 text-foreground shadow-card sm:p-5",
+        className
+      )}
       {...props}
     />
   );
@@ -186,6 +207,122 @@ export function EmptyState({
   );
 }
 
+export function Skeleton({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="skeleton"
+      className={cn("ui-skeleton h-4 w-full", className)}
+      {...props}
+    />
+  );
+}
+
+export function SkeletonList({
+  rows = 4,
+  label = "正在加载…",
+  className,
+}: {
+  rows?: number;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <div role="status" aria-busy="true" className={cn("space-y-3 p-4 sm:p-5", className)}>
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <Skeleton className="h-9 w-12 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className={i % 2 === 0 ? "h-4 w-2/3" : "h-4 w-1/2"} />
+            <Skeleton className="h-3 w-5/12" />
+          </div>
+          <Skeleton className="h-5 w-14 shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall back to execCommand copy below.
+    }
+  }
+  if (typeof document === "undefined") return false;
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    textarea.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function CopyButton({
+  text,
+  label = "复制",
+  copiedLabel = "已复制",
+  ariaLabel,
+  variant = "outline",
+  size = "sm",
+  className,
+}: {
+  text: string;
+  label?: string;
+  copiedLabel?: string;
+  ariaLabel?: string;
+  variant?: ComponentProps<typeof Button>["variant"];
+  size?: ComponentProps<typeof Button>["size"];
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+    setCopied(true);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      aria-label={ariaLabel ?? (copied ? copiedLabel : label)}
+      onClick={() => void handleCopy()}
+      className={className}
+    >
+      {copied ? (
+        <IconCheck size={14} className="text-[var(--ok-text)]" />
+      ) : (
+        <IconCopy size={14} />
+      )}
+      {size !== "icon" && <span>{copied ? copiedLabel : label}</span>}
+    </Button>
+  );
+}
+
 export function MetricStrip({
   items,
   className = "",
@@ -213,7 +350,11 @@ export function MetricStrip({
         : "grid-cols-2 sm:grid-cols-4";
   return (
     <div
-      className={cn("grid overflow-hidden rounded-2xl border bg-card shadow-card", cols, className)}
+      className={cn(
+        "grid overflow-hidden rounded-2xl border bg-card shadow-card",
+        cols,
+        className
+      )}
     >
       {items.map((item, idx) => (
         <div
@@ -233,7 +374,9 @@ export function MetricStrip({
             {item.value}
           </div>
           {item.hint && (
-            <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">{item.hint}</div>
+            <div className="mt-1 truncate text-xs text-[var(--text-muted)] tabular-nums">
+              {item.hint}
+            </div>
           )}
         </div>
       ))}
@@ -271,7 +414,10 @@ export function ProgressBar({
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className={cn("h-full w-full rounded-full motion-safe:transition-transform motion-safe:duration-200", fillClass[tone])}
+        className={cn(
+          "h-full w-full rounded-full motion-safe:transition-transform motion-safe:duration-200",
+          fillClass[tone]
+        )}
         style={{ transform: `translateX(-${100 - pct}%)` }}
       />
     </ProgressPrimitive.Root>
@@ -317,9 +463,12 @@ export function Modal({
   className?: string;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open && !busy) onClose();
-    }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
       <DialogContent className={className} aria-busy={busy || undefined}>
         {children}
       </DialogContent>
@@ -330,12 +479,21 @@ export function Modal({
 export function ModalCloseButton({
   onClick,
   buttonRef,
+  className,
 }: {
   onClick: () => void;
   buttonRef?: React.RefObject<HTMLButtonElement | null>;
+  className?: string;
 }) {
   return (
-    <Button ref={buttonRef} variant="ghost" size="icon" onClick={onClick} aria-label="关闭">
+    <Button
+      ref={buttonRef}
+      variant="ghost"
+      size="icon"
+      onClick={onClick}
+      aria-label="关闭"
+      className={className}
+    >
       <IconClose size={19} />
     </Button>
   );
