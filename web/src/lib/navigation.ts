@@ -37,3 +37,26 @@ export const appearances = [
 ] as const;
 
 export type RouteKey = (typeof primaryNav)[number]["key"] | (typeof services)[number]["key"];
+
+const ROUTE_SET = new Set<string>([
+  ...primaryNav.map((item) => item.key),
+  ...services.map((item) => item.key),
+]);
+
+export function isRouteKey(value: string): value is RouteKey {
+  return ROUTE_SET.has(value);
+}
+
+export function parseRouteHash(hash: string): RouteKey | null {
+  const cleaned = hash.replace(/^#\/?/, "").split("?")[0]?.trim() ?? "";
+  return isRouteKey(cleaned) ? cleaned : null;
+}
+
+export function readInitialRoute(): RouteKey {
+  if (typeof window === "undefined") return "today";
+  return parseRouteHash(window.location.hash) ?? "today";
+}
+
+export function formatRouteHash(route: RouteKey): string {
+  return `#${route}`;
+}

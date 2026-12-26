@@ -445,7 +445,12 @@ export function TodayPage({
         />
       )}
       {noticeDetail && (
-        <NoticeDetails modal active={noticeDetail} onClose={() => setNoticeDetail(undefined)} />
+        <NoticeDetails
+          modal
+          active={noticeDetail}
+          onClose={() => setNoticeDetail(undefined)}
+          onSessionExpired={onSessionExpired}
+        />
       )}
     </div>
   );
