@@ -6,15 +6,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   EXPECTED_ANDROID_CERT_SHA256: "08a4c3489669d82910aa3765e95d6420326d169ea232ba7680cb06e432054071"
 
 jobs:
   prepare:
-    name: Verify & Prepare Draft Release
+    name: Verify, Build Frontend & Prepare Draft Release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
@@ -32,18 +39,35 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Pre-release checks
+      - name: Pre-release checks & single frontend build
         run: |
+          set -euo pipefail
           python3 scripts/check_guardrails.py
           npm --prefix web ci
           npm --prefix web run test
           npm --prefix web run build
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          USTB_DATA_DIR="$tmp" go tool mygo generate
+          git diff --exit-code web/src/lib/mygo.ts
+          go vet ./...
           go test -race -count=1 ./...
           go tool mygo vet .
+          go run ./cmd/web -print-openapi > /dev/null
+
+      - name: Upload built frontend dist artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: web/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Check version and resolve tag
         id: tag
         run: |
+          set -euo pipefail
           version="$(jq -r .version mygo.json)"
           tag="v${version}"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
@@ -66,7 +90,9 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
+          set -euo pipefail
           notes_file="$(mktemp)"
+          trap 'rm -f "$notes_file"' EXIT
           python3 - "$VERSION" "$notes_file" <<'PY'
           import sys
 
@@ -97,7 +123,6 @@ jobs:
           PY
           if [ ! -s "$notes_file" ]; then
             echo "::error::CHANGELOG.md is missing release notes for ${VERSION} (add a '## ${VERSION}' section)"
-            rm -f "$notes_file"
             exit 1
           fi
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -106,12 +131,14 @@ jobs:
           else
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "北科教务 ${TAG}" --notes-file "$notes_file"
           fi
-          rm -f "$notes_file"
 
   build-apps:
     needs: prepare
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -130,18 +157,18 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v6
+      - name: Download shared frontend dist
+        uses: actions/download-artifact@v8
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm --prefix web ci
+          name: web-dist
+          path: web/dist
 
       - name: Install NSIS (Windows installer)
         if: matrix.name == 'Windows'
-        run: sudo apt-get update && sudo apt-get install -y nsis zip
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis zip
 
       - name: Setup Java for Android
         if: matrix.name == 'Android'
@@ -153,6 +180,7 @@ jobs:
       - name: Verify Android SDK & NDK
         if: matrix.name == 'Android'
         run: |
+          set -euo pipefail
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
@@ -184,6 +212,7 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_PASS" ]; then
             echo "::error::Missing Android signing secrets; refusing to publish debug-signed APK/AAB"
             exit 1
@@ -200,11 +229,14 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -version "$VERSION"
+        run: |
+          set -euo pipefail
+          go tool mygo build -skip-build-command -platform "${{ matrix.platform }}" -version "$VERSION"
 
       - name: Verify macOS bundles and disk images
         if: matrix.name == 'macOS'
         run: |
+          set -euo pipefail
           for app in build/darwin-*/*.app; do
             codesign --verify --deep --strict "$app"
           done
@@ -217,9 +249,15 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
           apk="build/android/ustb-manager-${VERSION}.apk"
           aab="build/android/ustb-manager-${VERSION}.aab"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
           apk_out="$("$APKSIGNER" verify --print-certs "$apk")"
           echo "$apk_out"
           if echo "$apk_out" | grep -qi "Android Debug"; then
@@ -230,7 +268,7 @@ jobs:
             echo "::error::APK signer DN does not match expected USTB Manager release certificate"
             exit 1
           fi
-          if ! echo "$apk_out" | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_ANDROID_CERT_SHA256"; then
+          if ! echo "$apk_out" | tr -d ':' | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_ANDROID_CERT_SHA256"; then
             echo "::error::APK SHA-256 certificate digest does not match expected release fingerprint"
             exit 1
           fi
@@ -244,7 +282,17 @@ jobs:
             echo "::error::AAB signer DN does not match expected USTB Manager release certificate"
             exit 1
           fi
-          echo "Verified APK and AAB release signatures successfully."
+          aab_cert="$(keytool -printcert -jarfile "$aab")"
+          echo "$aab_cert"
+          if echo "$aab_cert" | grep -qi "Android Debug"; then
+            echo "::error::AAB certificate indicates debug keystore"
+            exit 1
+          fi
+          if ! echo "$aab_cert" | tr -d ':' | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_ANDROID_CERT_SHA256"; then
+            echo "::error::AAB SHA-256 certificate digest does not match expected release fingerprint"
+            exit 1
+          fi
+          echo "Verified APK and AAB release signatures and SHA-256 fingerprints successfully."
 
       - name: Cleanup Android signing material
         if: always() && matrix.name == 'Android'
@@ -252,13 +300,14 @@ jobs:
           rm -f "$RUNNER_TEMP/ustb-manager-release.jks"
           git checkout -- mygo.json || true
 
-      - name: Upload app release assets
+      - name: Stage app release assets
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
           shopt -s nullglob
+          stage="build/release-assets"
+          mkdir -p "$stage"
           files=()
           case "${{ matrix.name }}" in
             macOS)
@@ -293,12 +342,23 @@ jobs:
             ls -la build build/* || true
             exit 1
           fi
-          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          cp "${files[@]}" "$stage/"
+
+      - name: Upload staged app assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-${{ matrix.name }}
+          path: build/release-assets
+          if-no-files-found: error
+          retention-days: 1
 
   build-web-server:
     needs: prepare
     name: Build Single-File Web Server
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -309,43 +369,58 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v6
+      - name: Download shared frontend dist
+        uses: actions/download-artifact@v8
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          name: web-dist
+          path: web/dist
 
-      - name: Build embedded frontend and static server binaries
+      - name: Build static single-file web server binaries
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          npm --prefix web ci
-          npm --prefix web run build
+          set -euo pipefail
           mkdir -p build/web-release
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "build/web-release/ustb-web-${VERSION}-linux-amd64" ./cmd/web
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "build/web-release/ustb-web-${VERSION}-linux-arm64" ./cmd/web
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o "build/web-release/ustb-web-${VERSION}-darwin-arm64" ./cmd/web
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o "build/web-release/ustb-web-${VERSION}-windows-amd64.exe" ./cmd/web
 
-      - name: Upload web server binaries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release upload "$TAG" build/web-release/* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Upload staged web server binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-web-server
+          path: build/web-release
+          if-no-files-found: error
+          retention-days: 1
 
   publish:
     needs: [prepare, build-apps, build-web-server]
     name: Generate SHA256SUMS & Publish Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - name: Generate checksums and publish
+      - name: Download all staged release assets
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate checksums, upload assets and publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          tmp="$(mktemp -d)"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$tmp"
-          (cd "$tmp" && rm -f SHA256SUMS.txt && sha256sum * | sort -k2 > SHA256SUMS.txt)
-          gh release upload "$TAG" "$tmp/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::error::No staged release assets downloaded for publication"
+            exit 1
+          fi
+          (cd release-assets && rm -f SHA256SUMS.txt && sha256sum * | sort -k2 > SHA256SUMS.txt)
+          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
-          rm -rf "$tmp"

@@ -9,10 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verify:
-    name: Guardrails, Tests & Build
+    name: Guardrails, Tests, Build & Web E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -25,21 +30,56 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            e2e/package-lock.json
 
       - name: Architecture & safety guardrails
-        run: python3 scripts/check_guardrails.py
+        run: |
+          set -euo pipefail
+          python3 scripts/check_guardrails.py
 
       - name: Frontend test & production build
         run: |
+          set -euo pipefail
           npm --prefix web ci
           npm --prefix web run test
           npm --prefix web run build
 
-      - name: Go tests (with race detector)
-        run: go test -race -count=1 ./...
-
-      - name: MyGo vet & single-file web server build
+      - name: MyGo binding sync & Go vet
         run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          USTB_DATA_DIR="$tmp" go tool mygo generate
+          git diff --exit-code web/src/lib/mygo.ts
+          go vet ./...
           go tool mygo vet .
+
+      - name: Go tests (with race detector)
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+
+      - name: OpenAPI contract & single-file web server build
+        run: |
+          set -euo pipefail
+          go run ./cmd/web -print-openapi > /dev/null
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/web/ustb-web-linux-amd64 ./cmd/web
+
+      - name: Cache Playwright headless browser
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+
+      - name: Isolated headless Web E2E
+        run: |
+          set -euo pipefail
+          npm --prefix e2e ci
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            ./e2e/node_modules/.bin/playwright-core install --only-shell chromium
+          fi
+          ./e2e/node_modules/.bin/playwright-core install-deps chromium
+          npm --prefix e2e run test:web

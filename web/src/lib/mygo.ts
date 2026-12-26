@@ -6,6 +6,7 @@ import { bind } from "mygo-runtime";
 
 export interface AcademicContext {
   offline?: boolean;
+  cachedAt?: number;
   date: string;
   administrativeTerm: Term;
   teachingTerm: Term;
@@ -15,6 +16,8 @@ export interface AcademicContext {
 }
 
 export interface AcademicWarning {
+  offline?: boolean;
+  cachedAt?: number;
   term: string;
   status: string;
   hasWarning: boolean;
@@ -45,6 +48,8 @@ export interface CalendarDay {
 }
 
 export interface CalendarMonth {
+  offline?: boolean;
+  cachedAt?: number;
   term: string;
   year: number;
   month: number;
@@ -115,6 +120,8 @@ export interface GradeItem {
 }
 
 export interface GradePage {
+  offline?: boolean;
+  cachedAt?: number;
   items: GradeItem[];
   page: number;
   pageSize: number;
@@ -123,6 +130,7 @@ export interface GradePage {
 
 export interface GradeSummary {
   offline?: boolean;
+  cachedAt?: number;
   earnedCredits: number;
   passedCourses: number;
   failedCourses: number;
@@ -155,6 +163,7 @@ export interface NoticeLink {
 
 export interface NoticePage {
   offline?: boolean;
+  cachedAt?: number;
   items: NoticeItem[];
   page: number;
   pageSize: number;
@@ -180,6 +189,8 @@ export interface ProgressCourse {
 }
 
 export interface ProgressCoursePage {
+  offline?: boolean;
+  cachedAt?: number;
   items: ProgressCourse[];
   page: number;
   pageSize: number;
@@ -208,6 +219,8 @@ export interface ProgressModule {
 }
 
 export interface ProgressSnapshot {
+  offline?: boolean;
+  cachedAt?: number;
   cutoffTerm?: string;
   requiredCourses?: number;
   completedCourses?: number;
@@ -276,6 +289,7 @@ export interface SchedulePeriod {
 
 export interface ScheduleResult {
   offline?: boolean;
+  cachedAt?: number;
   term: string;
   termLabel: string;
   week?: number;
@@ -398,6 +412,7 @@ export interface TermOption {
 }
 
 export interface TodaySnapshot {
+  cachedAt?: number;
   academic?: AcademicContext;
   schedule?: ScheduleResult;
   summary?: GradeSummary;
@@ -405,6 +420,8 @@ export interface TodaySnapshot {
 }
 
 export interface UserProfile {
+  offline?: boolean;
+  cachedAt?: number;
   studentId: string;
   name: string;
   nameEn?: string;
@@ -454,6 +471,8 @@ export interface WifiBoundDevice {
 }
 
 export interface WifiDashboard {
+  offline?: boolean;
+  cachedAt?: number;
   mode: string;
   account: WifiAccount;
   onlineDevices: WifiOnlineDevice[];
