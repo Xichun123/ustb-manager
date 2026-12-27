@@ -7,49 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"ustb-manager/core/byyt"
 	"ustb-manager/core/domain"
 )
-
-func TestReselectedCourseMovesToSelectedImmediately(t *testing.T) {
-	var checks, writes atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/Xsxk/queryKxrw":
-			fmt.Fprintf(w, `{"kxrwList":{"list":[{"id":"A","kcdm":"P1","xscj":"合格","sfyx":%d}]}}`, writes.Load())
-		case "/Xsxk/cxmtctPd":
-			checks.Add(1)
-			fmt.Fprint(w, `{"jg":"1"}`)
-		case "/Xsxk/addGouwuche":
-			if checks.Load() != 1 || r.FormValue("p_id") != "A" {
-				t.Error("unexpected selection or missing preflight")
-			}
-			writes.Add(1)
-			fmt.Fprint(w, `{"jg":"1"}`)
-		default:
-			t.Errorf("unexpected request %q", r.URL.Path)
-		}
-	}))
-	defer srv.Close()
-	client := byyt.NewClient(srv.URL, nil, nil)
-	ctx, term := context.Background(), &domain.SelectionTermInfo{}
-	query := func(selected bool) {
-		t.Helper()
-		page, err := client.QueryAvailableCourses(ctx, term, domain.SelectionQuery{MethodCode: "M"})
-		if err != nil || len(page.Items) != 1 || page.Items[0].IsSelected != selected || page.Items[0].PreviousScore != "合格" {
-			t.Fatalf("expected fresh selection state %v with prior result intact", selected)
-		}
-	}
-	query(false)
-	res, err := client.SelectCourse(ctx, term, "M", "A")
-	if err != nil || !res.Success || writes.Load() != 1 || checks.Load() != 1 {
-		t.Fatal("expected a single successful mock selection after preflight")
-	}
-	query(true)
-}
 
 func TestAvailableCoursesPreserveSelectionAndPriorResults(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

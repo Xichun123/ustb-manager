@@ -20,29 +20,13 @@ func wifiTestService(t *testing.T, handler http.HandlerFunc) (*Service, *storage
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-
-	encoded, err := storage.GenerateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := storage.ParseKey(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	box, err := storage.NewCipherBox(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := storage.Open(":memory:", box)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-
-	return NewService(st, Options{
+	st := newTestStore(t)
+	svc := NewService(st, Options{
 		Mode:              "client-direct",
 		WifiDirectBaseURL: srv.URL,
-	}), st
+	})
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc, st
 }
 
 func TestWifiRememberPasswordAutoReloginAndForget(t *testing.T) {

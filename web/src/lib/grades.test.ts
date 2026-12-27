@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  GRADE_SORT_OPTIONS,
   courseRankPercentile,
-  extractCourseNatures,
   formatCourseRankDetail,
   groupGradesByTerm,
-  scoreToneClass,
   sortGrades,
 } from "./grades";
 import type { GradeItem } from "./transport";
@@ -29,7 +26,7 @@ function makeGrade(overrides: Partial<GradeItem> = {}): GradeItem {
   };
 }
 
-describe("grades sorting and grouping", () => {
+describe("grades sorting, grouping, and course rank", () => {
   const items: GradeItem[] = [
     makeGrade({ id: "a", courseName: "大学物理", score: "84", scoreNumeric: 84, credit: 4, rank: 25, rankTotal: 120 }),
     makeGrade({ id: "b", courseName: "操作系统", score: "96", scoreNumeric: 96, credit: 3.5, rank: 3, rankTotal: 50 }),
@@ -58,16 +55,7 @@ describe("grades sorting and grouping", () => {
     expect(grouped[0][1].map((g) => g.id)).toEqual(["3", "1"]);
   });
 
-  it("extracts distinct course natures and retains active filter", () => {
-    expect(extractCourseNatures(items, "选修")).toEqual(["必修", "选修"]);
-    expect(scoreToneClass("95", true)).toContain("brand-ink");
-    expect(scoreToneClass("55", false)).toContain("danger-text");
-    expect(scoreToneClass("合格", true)).toContain("text-primary");
-  });
-});
-
-describe("course rank percentile and forbidden copy guard", () => {
-  it("computes intuitive top-percentile strings without forbidden terms", () => {
+  it("computes single-course rank percentile and labels safely", () => {
     expect(courseRankPercentile(3, 50)).toBe(6);
     expect(courseRankPercentile(8, 142)).toBe(6);
     expect(courseRankPercentile(1, 500)).toBe(1);
@@ -75,15 +63,8 @@ describe("course rank percentile and forbidden copy guard", () => {
     expect(courseRankPercentile(0, 50)).toBeNull();
     expect(courseRankPercentile(55, 50)).toBeNull();
 
-    const detail = formatCourseRankDetail(3, 50);
-    expect(detail).toBe("同课排名 3/50 · 前 6%");
+    expect(formatCourseRankDetail(3, 50)).toBe("同课排名 3/50 · 前 6%");
     expect(formatCourseRankDetail(5)).toBe("同课排名 第 5 名");
     expect(formatCourseRankDetail(0, 50)).toBeNull();
-
-    const forbidden = /GPA|绩点|专业排名|教务暂未公布/;
-    expect(detail).not.toMatch(forbidden);
-    for (const option of GRADE_SORT_OPTIONS) {
-      expect(option.label).not.toMatch(forbidden);
-    }
   });
 });

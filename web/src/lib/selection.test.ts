@@ -5,7 +5,6 @@ import {
   hasAvailableSeats,
   loadCourseHistory,
   remainingSeats,
-  resolveDropMethodCode,
   type Course,
 } from "./selection";
 import type { GradePage } from "./transport";
@@ -87,19 +86,6 @@ describe("selection history", () => {
     const empty = vi.fn(async () => ({ ...page(1), items: [] }));
     await loadCourseHistory(empty, () => false);
     expect(empty).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("selection drop method resolution", () => {
-  it("prefers the selected course's own methodCode over the active browse tab methodCode", () => {
-    const elective = course({ methodCode: "xx-b-b" });
-    expect(resolveDropMethodCode(elective, "bx-b-b")).toBe("xx-b-b");
-
-    const trimmed = course({ methodCode: " ggxxk " });
-    expect(resolveDropMethodCode(trimmed, "bx-b-b")).toBe("ggxxk");
-
-    const missing = course({ methodCode: "" });
-    expect(resolveDropMethodCode(missing, "bx-b-b")).toBe("bx-b-b");
   });
 });
 

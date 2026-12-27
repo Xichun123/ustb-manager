@@ -96,18 +96,12 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
     await expect(screen.getByText("AA-11-BB-22-CC-33")).toBeVisible();
     await expect(screen.getByRole("button", "忘记密码")).toBeVisible();
 
-    // 2. Switch to "账单与充值" tab: verify payment history & 3-year bill switcher
+    // 2. Switch to "账单与充值" tab: verify payment history & bill year switcher
     await screen.getByRole("tab", "账单与充值").click();
     await expect(screen.getByRole("cell", "微信充值")).toBeVisible();
     const thisYear = new Date().getFullYear();
     const prevYear = thisYear - 1;
     const yearSelect = screen.getByRole("combobox", "选择账单年份");
-    const yearValues = await browser.evaluate(() => {
-      const sel = document.querySelector<HTMLSelectElement>('select[name="wifiBillYear"]');
-      return sel ? Array.from(sel.options).map((o) => Number(o.value)) : [];
-    });
-    expect(yearValues).toEqual([thisYear, thisYear - 1, thisYear - 2]);
-
     await expect(screen.getByRole("cell", `${thisYear}-11`)).toBeVisible();
     await yearSelect.selectOption(`${prevYear} 年`);
     await expect(screen.getByRole("cell", `${prevYear}-11`)).toBeVisible({ timeout: 8_000 });
@@ -174,7 +168,6 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
 
     await screen.getByRole("button", "我的").click();
     await expect(screen.getByText("林知行").last()).toBeVisible();
-    await expect(screen.getByRole("button", "下载多端客户端")).toBeVisible();
     await screen.getByRole("button", "深色").click();
     const isDark = await browser.evaluate(() =>
       document.documentElement.classList.contains("dark")

@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -17,29 +19,15 @@ func todayService(t *testing.T, handler http.HandlerFunc) *Service {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	encoded, err := storage.GenerateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := storage.ParseKey(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	box, err := storage.NewCipherBox(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := storage.Open(":memory:", box)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := newTestStore(t)
 	if err := st.SaveSession(t.Context(), &storage.StoredSession{
 		TokenHash: "local", StudentID: "demo", ByytCookies: map[string]string{"SESSION": "mock"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return NewService(st, Options{BYYTBaseURL: srv.URL})
+	svc := NewService(st, Options{BYYTBaseURL: srv.URL})
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc
 }
 
 func TestTodaySnapshotIsLocalAndScoped(t *testing.T) {
@@ -202,5 +190,79 @@ func TestBoundedReadRespectsCallerCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("caller cancellation incorrectly treated as an outage: %v", err)
+	}
+}
+
+func TestTodaySnapshotBeijingTimezoneAndAcademicCacheIsolation(t *testing.T) {
+	var down atomic.Bool
+	svc := todayService(t, func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			http.Error(w, "outage", http.StatusServiceUnavailable)
+			return
+		}
+		switch r.URL.Path {
+		case "/component/querydangqianxnxq":
+			fmt.Fprint(w, `{"XN":"2025-2026","XQ":"2","XNXQ":"2025-2026-2"}`)
+		case "/component/getXnxqByRq":
+			rq := r.URL.Query().Get("rq")
+			fmt.Fprintf(w, `{"content":{"rqxnxq":{"xn":"2025-2026","xq":"3","xnxq":"2025-2026-3","zc":2},"rq":%q}}`, rq)
+		case "/cjgl/grcjcx/grcjcx":
+			fmt.Fprint(w, `{"content":{"total":1,"list":[{"id":"g1","rwid":"t1","kcdm":"CS101","kcmc":"算法","xf":3,"xscj":"95"}]}}`)
+		case "/component/queryTongZhiGongGaoPage":
+			ps := 20
+			if r.FormValue("pageSize") == "3" {
+				ps = 3
+			}
+			var items []map[string]any
+			for i := 1; i <= ps; i++ {
+				items = append(items, map[string]any{"id": fmt.Sprintf("n%d", i), "bt": fmt.Sprintf("通知%d", i)})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total": 20, "list": items})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	// 2026-07-10 17:30 UTC == 2026-07-11 01:30 Asia/Shanghai
+	svc.now = func() time.Time { return time.Date(2026, 7, 10, 17, 30, 0, 0, time.UTC) }
+	ctx := t.Context()
+
+	if _, err := svc.GetAcademicContext(ctx, "local", "not-a-date"); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for invalid dateStr, got %v", err)
+	}
+	todayCtx, err := svc.GetAcademicContext(ctx, "local", "")
+	if err != nil || todayCtx.Date != "2026-07-11" {
+		t.Fatalf("expected Beijing today 2026-07-11, got %+v err=%v", todayCtx, err)
+	}
+
+	// Historical query must NOT overwrite today's cached academic_context.
+	histCtx, err := svc.GetAcademicContext(ctx, "local", "2026-05-01")
+	if err != nil || histCtx.Date != "2026-05-01" {
+		t.Fatalf("expected historical date 2026-05-01, got %+v err=%v", histCtx, err)
+	}
+	snap, err := svc.GetTodaySnapshot(ctx, "local")
+	if err != nil || snap.Academic == nil || snap.Academic.Date != "2026-07-11" || snap.Academic.CachedAt <= 0 {
+		t.Fatalf("today snapshot overwritten or wrong Beijing date: %+v err=%v", snap, err)
+	}
+
+	// Keyword grade search must NOT write to SQLite snapshots.
+	if _, err := svc.GetGrades(ctx, "local", "", "", "算法", 1, 20); err != nil {
+		t.Fatal(err)
+	}
+	var kwSnap domain.GradePage
+	if found, _, _ := svc.store.LoadSnapshot(ctx, "local", "grades:::算法:1:20", &kwSnap); found {
+		t.Fatal("keyword grade query should not persist into SQLite snapshots")
+	}
+
+	// Notices pageSize=20 cache must NOT be truncated by Today's pageSize=3 fetch.
+	if _, err := svc.GetNotices(ctx, "local", 1, 20); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GetNotices(ctx, "local", 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	down.Store(true)
+	offlineFull, err := svc.GetNotices(ctx, "local", 1, 20)
+	if err != nil || !offlineFull.Offline || offlineFull.CachedAt <= 0 || len(offlineFull.Items) != 20 {
+		t.Fatalf("expected 20 offline notices preserved, got %+v err=%v", offlineFull, err)
 	}
 }

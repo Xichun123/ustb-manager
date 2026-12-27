@@ -227,6 +227,8 @@ func TestAcademicParsersCreditsSummerCalendarProgress(t *testing.T) {
 func TestSelectionPreflightSemanticsNoRetryAndSingleFlight(t *testing.T) {
 	var kxrwHits atomic.Int32
 	var writeHits atomic.Int32
+	var writeStatus atomic.Int32
+	writeStatus.Store(http.StatusServiceUnavailable)
 	var preflightCode atomic.Value
 	preflightCode.Store("-9")
 
@@ -236,13 +238,17 @@ func TestSelectionPreflightSemanticsNoRetryAndSingleFlight(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"p_xn": "2025-2026", "p_xq": "2", "p_xnxq": "2025-20262"})
 		case "/Xsxk/queryKxrw":
 			kxrwHits.Add(1)
+			sfyx := "0"
+			if writeStatus.Load() == http.StatusOK && writeHits.Load() >= 2 {
+				sfyx = "1"
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"kxrwList": map[string]any{
 					"total": 1,
 					"list": []any{
 						map[string]any{
 							"id": "act-1", "kcdm": "CS201", "kcmc": "操作系统",
-							"xf": 4, "sksj": "周一 1-2节", "skdd": "逸夫楼302", "sfyx": "0",
+							"xf": 4, "sksj": "周一 1-2节", "skdd": "逸夫楼302", "sfyx": sfyx,
 						},
 					},
 				},
@@ -252,8 +258,11 @@ func TestSelectionPreflightSemanticsNoRetryAndSingleFlight(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"jg": code, "message": "preflight-" + code})
 		case "/Xsxk/addGouwuche":
 			writeHits.Add(1)
-			// Return 503 to verify write operations NEVER auto-retry.
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+			if st := int(writeStatus.Load()); st != http.StatusOK {
+				http.Error(w, "service unavailable", st)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"jg": "1"})
 		default:
 			http.NotFound(w, r)
 		}
@@ -302,5 +311,16 @@ func TestSelectionPreflightSemanticsNoRetryAndSingleFlight(t *testing.T) {
 	}
 	if writeHits.Load() != 1 {
 		t.Fatalf("write operation must NEVER auto-retry; expected 1 hit, got %d", writeHits.Load())
+	}
+
+	// 5. Successful selection immediately invalidates queryKxrw cache so IsSelected reflects updated state
+	writeStatus.Store(http.StatusOK)
+	resOK, err := client.SelectCourse(ctx, term, "bx-b-b", "act-1")
+	if err != nil || !resOK.Success {
+		t.Fatalf("expected SelectCourse success, got %+v err=%v", resOK, err)
+	}
+	p2, err := client.QueryAvailableCourses(ctx, term, domain.SelectionQuery{MethodCode: "bx-b-b", Page: 1, PageSize: 20})
+	if err != nil || len(p2.Items) != 1 || !p2.Items[0].IsSelected {
+		t.Fatalf("expected post-selection query to invalidate cache and show IsSelected=true, got %+v err=%v", p2, err)
 	}
 }

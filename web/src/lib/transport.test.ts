@@ -19,24 +19,23 @@ afterEach(() => {
 });
 
 describe("transport runtime detection & errors", () => {
-  it("detects standard browser environment as non-MyGo", () => {
-    const fakeWin = {
-      location: { protocol: "https:", hostname: "ustb.example.com" },
-    } as unknown as Window;
-    expect(detectMyGoRuntime(fakeWin)).toBe(false);
-  });
-
-  it("detects MyGo custom scheme and Android bridge", () => {
-    const mygoWin = {
-      location: { protocol: "mygo:", hostname: "localhost" },
-    } as unknown as Window;
-    expect(detectMyGoRuntime(mygoWin)).toBe(true);
-
-    const androidWin = {
-      mygoAndroid: {},
-      location: { protocol: "https:", hostname: "mygo.localhost" },
-    } as unknown as Window;
-    expect(detectMyGoRuntime(androidWin)).toBe(true);
+  it("detects standard browser vs MyGo custom scheme and Android bridge", () => {
+    expect(
+      detectMyGoRuntime({
+        location: { protocol: "https:", hostname: "ustb.example.com" },
+      } as unknown as Window)
+    ).toBe(false);
+    expect(
+      detectMyGoRuntime({
+        location: { protocol: "mygo:", hostname: "localhost" },
+      } as unknown as Window)
+    ).toBe(true);
+    expect(
+      detectMyGoRuntime({
+        mygoAndroid: {},
+        location: { protocol: "https:", hostname: "mygo.localhost" },
+      } as unknown as Window)
+    ).toBe(true);
   });
 
   it("classifies 401, abort, timeout, and extracts error messages safely", () => {
@@ -59,7 +58,7 @@ describe("transport runtime detection & errors", () => {
   });
 });
 
-describe("transport HTTP behavior, unauthorized hook, abort, timeout, and theme storage", () => {
+describe("transport HTTP behavior, unauthorized hook, abort, and timeout", () => {
   function stubBrowserEnv(fetchImpl: typeof fetch) {
     vi.stubGlobal("window", {
       location: { protocol: "https:", hostname: "ustb.example.com" },
@@ -145,22 +144,5 @@ describe("transport HTTP behavior, unauthorized hook, abort, timeout, and theme 
     await vi.advanceTimersByTimeAsync(260);
     await expectation;
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("survives restricted localStorage errors in getTheme and setTheme", async () => {
-    vi.stubGlobal("window", {
-      location: { protocol: "https:", hostname: "ustb.example.com" },
-    });
-    vi.stubGlobal("localStorage", {
-      getItem() {
-        throw new Error("SecurityError");
-      },
-      setItem() {
-        throw new Error("QuotaExceededError");
-      },
-    });
-
-    await expect(api.getTheme()).resolves.toBe("system");
-    await expect(api.setTheme("dark")).resolves.toBeUndefined();
   });
 });

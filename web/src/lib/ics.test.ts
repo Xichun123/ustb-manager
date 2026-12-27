@@ -155,9 +155,6 @@ describe("buildExamsICS", () => {
     expect(unfolded).toContain("闭卷\\,带学生证");
     expect(unfolded).toContain("TRIGGER:-P1D");
     expect(unfolded).toContain("TRIGGER:-PT1H");
-  });
-
-  it("returns empty string when no exams have valid date and time range", () => {
     expect(buildExamsICS([])).toBe("");
   });
 });

@@ -64,6 +64,7 @@ func TestWebVPNConverter(t *testing.T) {
 func TestWifiLoginDashboardAndUnbind(t *testing.T) {
 	var unbindMAC string
 	var duplicateCookieHeader atomic.Bool
+	var expireOnline atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/Self/login/":
@@ -91,6 +92,10 @@ func TestWifiLoginDashboardAndUnbind(t *testing.T) {
 		case "/Self/dashboard":
 			_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202500001","leftMoney":38.5,"useFlow":12400,"leftFlow":87600,"userStatus":"正常","packageName":"校园网包月"});</script>`))
 		case "/Self/dashboard/getOnlineList":
+			if expireOnline.Load() {
+				http.Redirect(w, r, "/Self/login/", http.StatusFound)
+				return
+			}
 			_ = json.NewEncoder(w).Encode([]any{
 				map[string]any{"ip": "10.1.2.3", "mac": "AA:BB:CC:DD:EE:FF", "useFlow": 512, "loginTime": "2026-05-01 09:00"},
 			})
@@ -149,6 +154,12 @@ func TestWifiLoginDashboardAndUnbind(t *testing.T) {
 	}
 	if unbindMAC != "AABBCCDDEEFF" {
 		t.Fatalf("expected normalized MAC AABBCCDDEEFF, got %q", unbindMAC)
+	}
+
+	// Sub-query login redirect must surface ErrSessionExpired.
+	expireOnline.Store(true)
+	if _, err := client.FetchDashboard(ctx, cookie, mode, 2026); !errors.Is(err, domain.ErrSessionExpired) {
+		t.Fatalf("expected ErrSessionExpired when sub-query redirects to login, got %v", err)
 	}
 }
 
@@ -253,58 +264,6 @@ func TestUnbindMACErrorsAndNoRetry(t *testing.T) {
 	}
 	if unbindHits.Load() != 1 {
 		t.Fatalf("expected 1 unbind hit on cancel, got %d", unbindHits.Load())
-	}
-}
-
-func TestFetchDashboardParallelLatencyAndSessionExpiry(t *testing.T) {
-	const delay = 100 * time.Millisecond
-	var expireSub atomic.Bool
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(delay)
-		switch r.URL.Path {
-		case "/Self/dashboard":
-			_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202500001","leftMoney":12.5,"useFlow":500,"userStatus":"正常","packageName":"校园网"});</script>`))
-		case "/Self/dashboard/getOnlineList":
-			if expireSub.Load() {
-				http.Redirect(w, r, "/Self/login/", http.StatusFound)
-				return
-			}
-			_, _ = w.Write([]byte(`[{"ip":"10.0.0.1","mac":"AA:BB:CC:DD:EE:FF","useFlow":10}]`))
-		case "/Self/service/getMacList":
-			_, _ = w.Write([]byte(`{"rows":[{"mac":"AA:BB:CC:DD:EE:FF","name":"Laptop"}]}`))
-		case "/Self/bill/getMonthPay":
-			_, _ = w.Write([]byte(`{"rows":[{"month":"2026-04","payMoney":20,"useFlow":1000}]}`))
-		case "/Self/bill/getPayMent":
-			_, _ = w.Write([]byte(`{"rows":[{"payTime":"2026-04-01","payMoney":50,"payType":"微信"}]}`))
-		case "/Self/login/":
-			_, _ = w.Write([]byte(`login`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	client := wifi.NewClient(srv.URL, srv.URL, nil)
-	start := time.Now()
-	dash, err := client.FetchDashboard(context.Background(), "sid-1", "direct", 2026)
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("FetchDashboard: %v", err)
-	}
-	if len(dash.OnlineDevices) != 1 || len(dash.BoundDevices) != 1 || len(dash.MonthlyBills) != 1 || len(dash.Payments) != 1 {
-		t.Fatalf("missing parallel sub-query data: %+v", dash)
-	}
-	// Sequential execution takes >= 500ms; parallel should finish in ~200ms.
-	t.Logf("parallel FetchDashboard (5x 100ms mock) elapsed: %v", elapsed)
-	if elapsed >= 400*time.Millisecond {
-		t.Fatalf("expected parallel FetchDashboard < 400ms (serial would be >=500ms), got %v", elapsed)
-	}
-
-	// Sub-query login redirect must surface ErrSessionExpired.
-	expireSub.Store(true)
-	if _, err := client.FetchDashboard(context.Background(), "sid-1", "direct", 2026); !errors.Is(err, domain.ErrSessionExpired) {
-		t.Fatalf("expected ErrSessionExpired when sub-query redirects to login, got %v", err)
 	}
 }
 

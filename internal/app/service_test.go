@@ -22,6 +22,7 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/UserManager/queryxsxx":
+			http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "mock-cookie-rotated", Path: "/"})
 			_ = json.NewEncoder(w).Encode(map[string]any{"XH": "U202500001", "XM": "测试同学", "YXMC": "计算机学院"})
 		case "/Xskbcx/queryXskbcxList", "/Xskbcx/queryBjkbcxList", "/Xskbcx/queryGwckbcxList":
 			_ = json.NewEncoder(w).Encode([]any{map[string]any{"key": "xq1_jc1", "ksjc": 1, "jsjc": 2, "kcmc": r.URL.Path}})
@@ -53,6 +54,9 @@ func TestServiceOfflineSnapshotFallbackAndCookieImport(t *testing.T) {
 	status, err := svc.ImportByytCookies(ctx, storage.DefaultLocalSessionID, "SESSION=mock-cookie-1")
 	if err != nil || !status.Authenticated || status.StudentID != "U202500001" {
 		t.Fatalf("ImportByytCookies: status=%+v err=%v", status, err)
+	}
+	if sess, err := st.LoadSession(ctx, storage.DefaultLocalSessionID); err != nil || sess == nil || sess.ByytCookies["SESSION"] != "mock-cookie-rotated" {
+		t.Fatalf("expected rotated Set-Cookie persisted on login, got %+v err=%v", sess, err)
 	}
 
 	prof, err := svc.GetProfile(ctx, storage.DefaultLocalSessionID)

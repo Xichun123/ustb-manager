@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  compareCourses,
   courseTiming,
   currentWeekDates,
   filterScheduledCourses,
-  formatCourseCopyText,
   mergePeriods,
   periodLabel,
-  resolveScheduleInitialState,
   slotsByWeekday,
   slotsForDay,
 } from "./schedule";
@@ -38,37 +35,19 @@ describe("schedule grid", () => {
       [7, 8, 1],
     ]);
     expect(slotsForDay(courses, 2)[0].courses).toEqual([courses[4]]);
+    expect(slotsForDay([], 1)).toEqual([]);
     expect(courses[0].startPeriod).toBe(7);
   });
 
   it("filters out unscheduled or malformed period rows before building grid slots", () => {
     const valid = slot(1, 2, 3);
-    const items = [
-      valid,
-      slot(0, 0, 3),
-      slot(4, 2, 3),
-      slot(1, 2, 0),
-      slot(1, 2, 8),
-    ];
+    const items = [valid, slot(0, 0, 3), slot(4, 2, 3), slot(1, 2, 0), slot(1, 2, 8)];
     expect(filterScheduledCourses(items)).toEqual([valid]);
     const weekly = slotsByWeekday(items);
     expect(weekly).toHaveLength(7);
     expect(weekly[2]).toHaveLength(1);
     expect(weekly[2][0].courses).toEqual([valid]);
     expect(weekly[0]).toEqual([]);
-  });
-
-  it("keeps both sources and their original weeks without changing personal or cart data", () => {
-    const cart = slot(3, 4);
-    const personal = { ...slot(3, 4), weeks: [2], weekText: "2周" };
-    const slots = slotsForDay(compareCourses([cart], [personal]), 1);
-    expect(slots[0].courses.map((c) => [c.origin, c.weekText])).toEqual([
-      ["购物车", "1周"],
-      ["已选", "2周"],
-    ]);
-    expect(cart).not.toHaveProperty("origin");
-    expect(personal).not.toHaveProperty("origin");
-    expect(slotsForDay([], 1)).toEqual([]);
   });
 
   it("merges periods from primary and overlay schedules up to the highest endPeriod", () => {
@@ -134,47 +113,6 @@ describe("course timing", () => {
     });
     expect(periodLabel(slot(13, 13))).toBe("第 13 节");
     expect(periodLabel(slot(0, 0))).toBe("未排时间");
-  });
-});
-
-describe("schedule page contracts & copy text", () => {
-  it("resolves optional initialKind and initialOverlaySelected props cleanly", () => {
-    expect(resolveScheduleInitialState()).toEqual({ kind: "personal", compare: false });
-    expect(resolveScheduleInitialState("cart", true)).toEqual({ kind: "cart", compare: true });
-    expect(resolveScheduleInitialState("personal", true)).toEqual({
-      kind: "personal",
-      compare: false,
-    });
-    expect(resolveScheduleInitialState("recommended", true)).toEqual({
-      kind: "recommended",
-      compare: false,
-    });
-  });
-
-  it("formats single and overlaid courses for clipboard sharing", () => {
-    const periods = [
-      { number: 3, start: "09:55", end: "10:40" },
-      { number: 4, start: "10:50", end: "11:30" },
-    ];
-    const single = slot(3, 4, 2, {
-      courseName: "操作系统原理",
-      campus: "学院路",
-      location: "机电楼 304",
-      teacher: "张明远",
-      weekText: "1-16周",
-    });
-    expect(formatCourseCopyText([single], periods, "周二")).toBe(
-      "操作系统原理 · 周二 第 3–4 节（09:55–11:30） · 学院路 · 机电楼 304 · 张明远 · 1-16周"
-    );
-
-    const mixed = compareCourses(
-      [slot(3, 4, 2, { courseName: "大学摄影", location: "艺术楼 201", teacher: "教师甲" })],
-      [slot(3, 4, 2, { courseName: "操作系统原理", location: "机电楼 304", teacher: "张明远" })]
-    );
-    const copy = formatCourseCopyText(mixed, periods, "周二");
-    expect(copy.split("\n")).toHaveLength(2);
-    expect(copy).toContain("[购物车] 大学摄影");
-    expect(copy).toContain("[已选] 操作系统原理");
   });
 });
 

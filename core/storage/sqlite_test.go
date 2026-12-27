@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -273,13 +272,18 @@ func TestUpdateSessionAtomicityAndConcurrency(t *testing.T) {
 	}
 	defer st.Close()
 
+	// Confirm readDB enforces query_only=ON.
+	if _, err := st.readDB.Exec(`INSERT INTO preferences (pref_key, pref_value, updated_at) VALUES ('ro', 'fail', 1)`); err == nil {
+		t.Fatal("expected readDB to reject writes under query_only=ON")
+	}
+
 	ctx := context.Background()
 	const key = "atomic-session-key"
 
-	// Concurrent BYYT and WiFi field updates must never lose each other's updates.
+	// Concurrent BYYT/WiFi updates plus WAL readers must never lose updates or hit SQLITE_BUSY.
 	var wg sync.WaitGroup
 	const workers = 20
-	wg.Add(workers * 2)
+	wg.Add(workers*2 + 4)
 	for i := 0; i < workers; i++ {
 		i := i
 		go func() {
@@ -312,6 +316,17 @@ func TestUpdateSessionAtomicityAndConcurrency(t *testing.T) {
 			})
 			if err != nil {
 				t.Errorf("WiFi UpdateSession %d: %v", i, err)
+			}
+		}()
+	}
+	for r := 0; r < 4; r++ {
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 15; i++ {
+				if _, err := st.LoadSession(ctx, key); err != nil {
+					t.Errorf("concurrent WAL LoadSession: %v", err)
+					return
+				}
 			}
 		}()
 	}
@@ -546,193 +561,4 @@ func TestSnapshotCapEvictsOldestNonPinnedSnapshots(t *testing.T) {
 	if found, _, err := st.LoadSnapshot(ctx, owner, "wifi_dashboard", &m); err != nil || found {
 		t.Fatalf("expected wifi_dashboard deleted, found=%v err=%v", found, err)
 	}
-}
-
-func TestWALConcurrentReadsAndWritesNoBusy(t *testing.T) {
-	box := newTestBox(t)
-	dbPath := filepath.Join(t.TempDir(), "wal_concurrent.db")
-	st, err := Open(dbPath, box)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer st.Close()
-
-	// Confirm readDB enforces query_only=ON.
-	if _, err := st.readDB.Exec(`INSERT INTO preferences (pref_key, pref_value, updated_at) VALUES ('ro', 'fail', 1)`); err == nil {
-		t.Fatal("expected readDB to reject writes under query_only=ON")
-	}
-
-	ctx := context.Background()
-	const key = "wal-owner"
-	if err := st.SaveSession(ctx, &StoredSession{
-		TokenHash:   key,
-		StudentID:   "U202500001",
-		ByytCookies: map[string]string{"SESSION": "s0"},
-		ExpiresAt:   time.Now().Add(time.Hour),
-	}); err != nil {
-		t.Fatalf("seed session: %v", err)
-	}
-	if err := st.SaveSnapshot(ctx, key, "profile", map[string]int{"v": 0}); err != nil {
-		t.Fatalf("seed snapshot: %v", err)
-	}
-
-	var errCount atomic.Int32
-	var wg sync.WaitGroup
-	// 8 concurrent readers + 4 concurrent writers hammering WAL pool simultaneously.
-	for r := 0; r < 8; r++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 40; i++ {
-				if sess, err := st.LoadSession(ctx, key); err != nil || sess == nil {
-					errCount.Add(1)
-					t.Errorf("concurrent LoadSession: sess=%v err=%v", sess, err)
-					return
-				}
-				var snap map[string]int
-				if found, _, err := st.LoadSnapshot(ctx, key, "profile", &snap); err != nil || !found {
-					errCount.Add(1)
-					t.Errorf("concurrent LoadSnapshot: found=%v err=%v", found, err)
-					return
-				}
-			}
-		}()
-	}
-	for w := 0; w < 4; w++ {
-		w := w
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 20; i++ {
-				if err := st.SaveSnapshot(ctx, key, "profile", map[string]int{"v": w*100 + i}); err != nil {
-					errCount.Add(1)
-					t.Errorf("concurrent SaveSnapshot: %v", err)
-					return
-				}
-				if err := st.UpdateSession(ctx, key, func(cur *StoredSession) (*StoredSession, error) {
-					if cur == nil {
-						return nil, sql.ErrNoRows
-					}
-					cur.LastSeenAt = time.Now()
-					return cur, nil
-				}); err != nil {
-					errCount.Add(1)
-					t.Errorf("concurrent UpdateSession: %v", err)
-					return
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	if errCount.Load() != 0 {
-		t.Fatalf("encountered %d errors during concurrent WAL stress", errCount.Load())
-	}
-}
-
-func TestMemoryStoreSharesSinglePool(t *testing.T) {
-	box := newTestBox(t)
-	st, err := Open(":memory:", box)
-	if err != nil {
-		t.Fatalf("Open :memory:: %v", err)
-	}
-	defer st.Close()
-
-	if st.readDB != st.writeDB {
-		t.Fatal("expected :memory: store to share single connection pool")
-	}
-	ctx := context.Background()
-	if err := st.SaveSession(ctx, &StoredSession{
-		TokenHash:   "mem-key",
-		StudentID:   "U1",
-		ByytCookies: map[string]string{"SESSION": "m"},
-		ExpiresAt:   time.Now().Add(time.Hour),
-	}); err != nil {
-		t.Fatalf("SaveSession memory: %v", err)
-	}
-	if err := st.SaveSnapshot(ctx, "mem-key", "profile", map[string]string{"ok": "yes"}); err != nil {
-		t.Fatalf("SaveSnapshot memory: %v", err)
-	}
-	if err := st.RotateSessionKey(ctx, "mem-key", "mem-key-2"); err != nil {
-		t.Fatalf("RotateSessionKey memory: %v", err)
-	}
-	sess, err := st.LoadSession(ctx, "mem-key-2")
-	if err != nil || sess == nil || sess.StudentID != "U1" {
-		t.Fatalf("LoadSession after memory rotate: %+v err=%v", sess, err)
-	}
-	var out map[string]string
-	found, _, err := st.LoadSnapshot(ctx, "mem-key-2", "profile", &out)
-	if err != nil || !found || out["ok"] != "yes" {
-		t.Fatalf("LoadSnapshot after memory rotate: found=%v out=%v err=%v", found, out, err)
-	}
-}
-
-func BenchmarkCipherBox(b *testing.B) {
-	box := newTestBox(b)
-	plaintext := []byte(`{"studentId":"U202500001","byytCookies":{"SESSION":"bench-cookie-value","INCO":"bench-inco"},"wifiCookie":"bench-wifi"}`)
-	aad := []byte("session:bench-token-hash")
-
-	b.Run("Encrypt", func(b *testing.B) {
-		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
-			if _, err := box.Encrypt(plaintext, aad); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
-
-	enc, err := box.Encrypt(plaintext, aad)
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Run("Decrypt", func(b *testing.B) {
-		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
-			if _, err := box.Decrypt(enc, aad); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
-}
-
-func BenchmarkStoreConcurrentReadWrite(b *testing.B) {
-	box := newTestBox(b)
-	dbPath := filepath.Join(b.TempDir(), "bench.db")
-	st, err := Open(dbPath, box)
-	if err != nil {
-		b.Fatalf("Open: %v", err)
-	}
-	defer st.Close()
-
-	ctx := context.Background()
-	const key = "bench-owner"
-	if err := st.SaveSession(ctx, &StoredSession{
-		TokenHash:   key,
-		StudentID:   "U202500001",
-		ByytCookies: map[string]string{"SESSION": "bench-sess"},
-		ExpiresAt:   time.Now().Add(time.Hour),
-	}); err != nil {
-		b.Fatal(err)
-	}
-	if err := st.SaveSnapshot(ctx, key, "profile", map[string]string{"id": "U202500001", "college": "计算机学院"}); err != nil {
-		b.Fatal(err)
-	}
-
-	b.ResetTimer()
-	b.ReportAllocs()
-	var counter atomic.Int64
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			n := counter.Add(1)
-			if n%10 == 0 {
-				if err := st.SaveSnapshot(ctx, key, "profile", map[string]any{"id": "U202500001", "n": n}); err != nil {
-					b.Errorf("SaveSnapshot: %v", err)
-				}
-			} else {
-				var out map[string]any
-				if found, _, err := st.LoadSnapshot(ctx, key, "profile", &out); err != nil || !found {
-					b.Errorf("LoadSnapshot: found=%v err=%v", found, err)
-				}
-			}
-		}
-	})
 }

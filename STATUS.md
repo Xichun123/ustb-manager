@@ -2,7 +2,7 @@
 
 ## 当前进展
 
-- **全站 UX/UI 重塑已合入 `main`**：已采用拍板的 **方案 B（Apple / macOS 通透美学 + Mantine 9）** 完成全站前端重构并合入 `main`，9 项架构护栏、Go 竞态单测、70 项前端单测、生产构建与隔离无头网页 E2E（9 用例）全部通过。
+- **全站 UX/UI 重塑已合入 `main`**：已采用拍板的 **方案 B（Apple / macOS 通透美学 + Mantine 9）** 完成全站前端重构并合入 `main`，并已清理全仓过度测试与微基准；9 项架构护栏、Go 竞态单测、53 项前端核心单测、生产构建与隔离无头网页 E2E（8 用例）全部通过。
 - **本地构建产物**：macOS（`build/darwin-arm64/北科教务.app` 与 `.dmg`）、Windows / Linux 客户端包及网页服务端（`build/web/ustb-web`、`ustb-web-darwin`、`ustb-web-linux-amd64`）已按新版前端全部重建。
 - **远端与线上状态**：所有改动仅在本地提交，尚未推送远端，也未同步至线上 `https://zio.cc.cd/`（`rn` 上 `ustb-web.service`）。
 

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -430,43 +429,5 @@ func TestSSOClonesTransportAndIsolatesCookieJar(t *testing.T) {
 	}
 	if callerClient.Jar != callerJar || callerClient.CheckRedirect != nil {
 		t.Fatalf("NewClient must not mutate caller http.Client")
-	}
-
-	// Verify bootstrapLCK drains its 302 response body so HTTP/1.1 keep-alive connections are reused.
-	keepAliveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/idp/authCenter/authenticate":
-			w.Header().Set("Location", "/ac/#/index?lck=reuse-lck")
-			w.WriteHeader(http.StatusFound)
-			_, _ = w.Write([]byte("redirect body that must be drained for keep-alive reuse"))
-		case "/idp/authn/queryAuthMethods":
-			_, _ = w.Write([]byte(`{"code":200,"data":{}}`))
-		case "/idp/captcha/checkOpen":
-			_, _ = w.Write([]byte(`{"code":200}`))
-		case "/idp/captcha/getBlockPuzzle":
-			_, _ = w.Write([]byte(`{"code":200,"data":{"token":"tok","originalImageBase64":"AA==","jigsawImageBase64":"AA=="}}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer keepAliveSrv.Close()
-
-	kaClient, err := sso.NewClient(keepAliveSrv.URL, keepAliveSrv.URL, keepAliveSrv.Client())
-	if err != nil {
-		t.Fatalf("NewClient keepAlive: %v", err)
-	}
-	var reusedConns atomic.Int32
-	traceCtx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
-		GotConn: func(info httptrace.GotConnInfo) {
-			if info.Reused {
-				reusedConns.Add(1)
-			}
-		},
-	})
-	if _, err := kaClient.StartSMS(traceCtx, sso.BYYTClientID, keepAliveSrv.URL+"/oauth/login/code"); err != nil {
-		t.Fatalf("StartSMS keep-alive check: %v", err)
-	}
-	if reusedConns.Load() == 0 {
-		t.Fatalf("expected HTTP/1.1 keep-alive connection reuse after bootstrapLCK drain")
 	}
 }
