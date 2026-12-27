@@ -48,34 +48,39 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
             </button>
           </div>
           <div
-            ref={sms.puzzleBoxRef}
-            className="relative h-[92px] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            className="mx-auto w-full space-y-1.5"
+            style={{ maxWidth: `calc(124px * ${sms.puzzleAspect})` }}
           >
-            <img
-              ref={sms.bgImgRef}
-              src={challenge.originalImageBase64}
-              alt="拼图背景"
-              onLoad={sms.syncSliderBounds}
-              className="block h-full w-full object-fill select-none"
-            />
-            <img
-              ref={sms.jigsawImgRef}
-              src={challenge.jigsawImageBase64}
-              alt="拼图滑块"
-              onLoad={sms.syncSliderBounds}
-              style={{ transform: `translateX(${sms.sliderX}px)` }}
-              className="pointer-events-none absolute top-0 left-0 h-full w-auto select-none"
+            <div
+              ref={sms.puzzleBoxRef}
+              className="relative w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            >
+              <img
+                ref={sms.bgImgRef}
+                src={challenge.originalImageBase64}
+                alt="拼图背景"
+                onLoad={sms.syncSliderBounds}
+                className="block h-auto w-full select-none"
+              />
+              <img
+                ref={sms.jigsawImgRef}
+                src={challenge.jigsawImageBase64}
+                alt="拼图滑块"
+                onLoad={sms.syncSliderBounds}
+                style={{ transform: `translateX(${sms.sliderX}px)` }}
+                className="pointer-events-none absolute top-0 left-0 h-full w-auto select-none"
+              />
+            </div>
+            <input
+              type="range"
+              aria-label="拼图滑块位置"
+              min={0}
+              max={sms.maxSliderX}
+              value={Math.min(sms.sliderX, sms.maxSliderX)}
+              onChange={(e) => sms.setSliderX(Number(e.target.value))}
+              className="h-5 w-full cursor-pointer accent-[var(--brand)]"
             />
           </div>
-          <input
-            type="range"
-            aria-label="拼图滑块位置"
-            min={0}
-            max={sms.maxSliderX}
-            value={Math.min(sms.sliderX, sms.maxSliderX)}
-            onChange={(e) => sms.setSliderX(Number(e.target.value))}
-            className="h-5 w-full cursor-pointer accent-[var(--brand)]"
-          />
           <Button
             type="button"
             variant="secondary"

@@ -12,6 +12,7 @@ export function useSMSLogin(active: boolean, onSuccess: () => void) {
   const [code, setCode] = useState("");
   const [sliderX, setSliderX] = useState(0);
   const [maxSliderX, setMaxSliderX] = useState(FALLBACK_MAX_SLIDER_X);
+  const [puzzleAspect, setPuzzleAspect] = useState(2);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cooldownEnd, setCooldownEnd] = useState(0);
@@ -62,6 +63,12 @@ export function useSMSLogin(active: boolean, onSuccess: () => void) {
 
   const syncSliderBounds = useCallback(() => {
     const bgEl = bgImgRef.current;
+    if (bgEl && bgEl.naturalWidth > 0 && bgEl.naturalHeight > 0) {
+      const ratio = bgEl.naturalWidth / bgEl.naturalHeight;
+      if (Number.isFinite(ratio) && ratio > 0) {
+        setPuzzleAspect(Math.min(4, Math.max(1, ratio)));
+      }
+    }
     const boxWidth = bgEl?.clientWidth || puzzleBoxRef.current?.clientWidth || 0;
     if (boxWidth <= 0) return;
 
@@ -176,6 +183,7 @@ export function useSMSLogin(active: boolean, onSuccess: () => void) {
     sliderX,
     setSliderX,
     maxSliderX,
+    puzzleAspect,
     sent,
     busy,
     cooldownSec,

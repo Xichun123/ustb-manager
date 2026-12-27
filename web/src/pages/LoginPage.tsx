@@ -46,7 +46,7 @@ export function LoginPage({
   const AppearanceIcon = currentAppearance.icon;
 
   return (
-    <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-3 sm:px-6 sm:py-4">
+    <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-3 sm:px-6">
       {onThemeChange && (
         <div className="fixed top-4 right-4 z-20 sm:top-5 sm:right-5">
           <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
@@ -92,7 +92,7 @@ export function LoginPage({
         component="section"
         data-apple-card="true"
         radius={24}
-        className="my-auto w-full max-w-[408px] p-5 sm:px-7 sm:py-6"
+        className="my-auto w-full max-w-[408px] p-5 sm:px-7 sm:py-5"
       >
         <header className="flex flex-col items-center text-center">
           <img
@@ -102,7 +102,7 @@ export function LoginPage({
             height={48}
             className="size-12 rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,0.09)] ring-1 ring-black/6 dark:ring-white/12"
           />
-          <h1 className="mt-3 text-[22px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
+          <h1 className="mt-2.5 text-[22px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
             北科教务
           </h1>
           <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
@@ -110,7 +110,7 @@ export function LoginPage({
           </p>
         </header>
 
-        <div className="mt-4">
+        <div className="mt-3.5">
           <SegmentedControl
             fullWidth
             size="sm"
@@ -136,7 +136,7 @@ export function LoginPage({
           </div>
         )}
 
-        <div className="mt-4 min-h-[248px]">
+        <div className="mt-3.5 min-h-[248px]">
           {tab === "qr" && (
             <QRLoginPanel
               qr={qr.qr}
@@ -150,7 +150,7 @@ export function LoginPage({
           {tab === "cookie" && <CookieLoginForm cookie={cookie} />}
         </div>
 
-        <footer className="mt-4 space-y-1.5 border-t border-[var(--border-subtle)] pt-3.5">
+        <footer className="mt-3.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
           <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
             <ShieldCheck size={15} className="shrink-0 text-[var(--ok-text)]" />
             <span>
