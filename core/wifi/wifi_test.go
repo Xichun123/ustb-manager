@@ -516,6 +516,150 @@ func TestAutoModeFastFallbackFromDirectBlackholeToWebVPN(t *testing.T) {
 	}
 }
 
+func TestWebVPNTwoStageLoginCaptchaConfirmAndDrComEscalation(t *testing.T) {
+	const (
+		account  = "U202400001"
+		password = "campus-plain-secret"
+	)
+	expectedMD5 := wifi.HashPassword(password)
+
+	var (
+		vpnAuthed      atomic.Bool
+		drComAuthed    atomic.Bool
+		needConfirm    atomic.Bool
+		requireVpnCap  atomic.Bool
+		requireDrCap   atomic.Bool
+		vpnCapSeq      atomic.Int32
+		doLoginHits    atomic.Int32
+		confirmHits    atomic.Int32
+		drVerifyHits   atomic.Int32
+	)
+	requireVpnCap.Store(true)
+	needConfirm.Store(true)
+	requireDrCap.Store(true)
+
+	const vpnPrefix = "/https/mockhost"
+	mux := http.NewServeMux()
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: wifi.WebVPNCookieName, Value: "VPN_INIT", Path: "/"})
+		_, _ = w.Write([]byte(`
+			<style>#captcha-wrap{display:none;}</style>
+			<form id="form">
+				<input name="auth_type" type="hidden" value="local"/>
+				<input type="hidden" name="needCaptcha" value="false">
+				<input type="hidden" name="captcha_id" value="cap123">
+			</form>
+			<script>$.post('/do-login', data)</script>
+		`))
+	})
+	mux.HandleFunc("/captcha/cap123.png", func(w http.ResponseWriter, r *http.Request) {
+		n := vpnCapSeq.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', 'V', byte(n)})
+	})
+	mux.HandleFunc("/do-login", func(w http.ResponseWriter, r *http.Request) {
+		doLoginHits.Add(1)
+		_ = r.ParseForm()
+		if r.FormValue("username") != account || r.FormValue("password") != password || r.FormValue("auth_type") != "local" {
+			_, _ = w.Write([]byte(`{"success":false,"error":"INVALID_ACCOUNT","message":"账号或密码错误"}`))
+			return
+		}
+		if requireVpnCap.Load() && r.FormValue("captcha") != "V123" {
+			_, _ = w.Write([]byte(`{"success":false,"error":"CAPTCHA_FAILED","message":"验证码错误"}`))
+			return
+		}
+		if needConfirm.Load() {
+			_, _ = w.Write([]byte(`{"success":false,"error":"NEED_CONFIRM","message":"已在别处登录"}`))
+			return
+		}
+		vpnAuthed.Store(true)
+		http.SetCookie(w, &http.Cookie{Name: wifi.WebVPNCookieName, Value: "VPN_AUTHED", Path: "/"})
+		_, _ = w.Write([]byte(`{"success":true,"url":"/"}`))
+	})
+	mux.HandleFunc("/do-confirm-login", func(w http.ResponseWriter, r *http.Request) {
+		confirmHits.Add(1)
+		vpnAuthed.Store(true)
+		http.SetCookie(w, &http.Cookie{Name: wifi.WebVPNCookieName, Value: "VPN_CONFIRMED", Path: "/"})
+		_, _ = w.Write([]byte(`{"success":true,"url":"/"}`))
+	})
+	mux.HandleFunc(vpnPrefix+"/Self/login/", func(w http.ResponseWriter, r *http.Request) {
+		if !vpnAuthed.Load() || (!strings.Contains(r.Header.Get("Cookie"), wifi.WebVPNCookieName+"=VPN_CONFIRMED") && !strings.Contains(r.Header.Get("Cookie"), wifi.WebVPNCookieName+"=VPN_AUTHED")) {
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		if requireDrCap.Load() {
+			_, _ = w.Write([]byte(`<form><input type="hidden" name="checkcode" value="dr-chk-1"><div class="form-group" id="randomDiv" data-trytimes="1"></div></form>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<form><input type="hidden" name="checkcode" value="dr-chk-1"><div class="form-group hide" id="randomDiv"></div></form>`))
+	})
+	mux.HandleFunc(vpnPrefix+"/Self/login/randomCode", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', 'D', 1})
+	})
+	mux.HandleFunc(vpnPrefix+"/Self/login/verify", func(w http.ResponseWriter, r *http.Request) {
+		drVerifyHits.Add(1)
+		_ = r.ParseForm()
+		if r.FormValue("account") == account && r.FormValue("password") == expectedMD5 && r.FormValue("checkcode") == "dr-chk-1" && (!requireDrCap.Load() || r.FormValue("code") == "D456") {
+			drComAuthed.Store(true)
+			http.Redirect(w, r, vpnPrefix+"/Self/dashboard", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, vpnPrefix+"/Self/login/", http.StatusFound)
+	})
+	mux.HandleFunc(vpnPrefix+"/Self/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		if !vpnAuthed.Load() || !drComAuthed.Load() || !strings.Contains(r.Header.Get("Cookie"), wifi.WebVPNCookieName+"=VPN_CONFIRMED") {
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202400001","leftMoney":12.34,"useFlow":256,"userStatus":"正常","packageName":"校园网"});</script>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := wifi.NewClient("http://127.0.0.1:1", srv.URL+vpnPrefix, srv.Client())
+	ctx := context.Background()
+
+	// 1. StartLoginChallenge follows 302 to /login and builds a pending WebVPN challenge without error.
+	ch, state, err := c.StartLoginChallenge(ctx, "webvpn")
+	if err != nil || ch.Mode != "webvpn" || ch.CaptchaRequired || !state.WebVPNAuthPending || state.WebVPNCaptchaID != "cap123" {
+		t.Fatalf("unexpected WebVPN challenge: ch=%+v state=%+v err=%v", ch, state, err)
+	}
+
+	// 2. First submit hits CAPTCHA_FAILED -> returns LoginFailedError with refreshed WebVPN captcha.
+	_, _, err = c.VerifyLogin(ctx, state, account, password, "")
+	var lf *wifi.LoginFailedError
+	if !errors.As(err, &lf) || lf.NextChallenge == nil || !lf.NextChallenge.CaptchaRequired || lf.NextState == nil || !lf.NextState.WebVPNAuthPending {
+		t.Fatalf("expected WebVPN captcha escalation, got err=%v", err)
+	}
+
+	// 3. In-place WebVPN captcha refresh rotates PNG on /captcha/cap123.png.
+	refCh, refState, err := c.RefreshChallengeCaptcha(ctx, lf.NextState)
+	if err != nil || !refCh.CaptchaRequired || refCh.CaptchaBase64 == lf.NextChallenge.CaptchaBase64 || !refState.WebVPNAuthPending {
+		t.Fatalf("expected rotated WebVPN captcha, got ch=%+v state=%+v err=%v", refCh, refState, err)
+	}
+
+	// 4. Retry with WebVPN captcha succeeds through NEED_CONFIRM takeover, then escalates to Dr.COM captcha without re-running /do-login later.
+	_, _, err = c.VerifyLogin(ctx, refState, account, password, "V123")
+	var drLF *wifi.LoginFailedError
+	if !errors.As(err, &drLF) || drLF.NextState == nil || drLF.NextState.WebVPNAuthPending || !drLF.NextState.CaptchaRequired || drLF.NextState.Cookie != "VPN_CONFIRMED" {
+		t.Fatalf("expected Stage-2 Dr.COM captcha escalation after WebVPN takeover, got err=%v", err)
+	}
+	if confirmHits.Load() != 1 {
+		t.Fatalf("expected 1 /do-confirm-login takeover call, got %d", confirmHits.Load())
+	}
+
+	// 5. Final submit goes straight to Dr.COM verify (no extra /do-login) and returns authenticated WebVPN ticket.
+	doLoginBefore := doLoginHits.Load()
+	cookie, mode, err := c.VerifyLogin(ctx, drLF.NextState, account, password, "D456")
+	if err != nil || cookie != "VPN_CONFIRMED" || mode != "webvpn" {
+		t.Fatalf("expected final WebVPN cookie, got cookie=%q mode=%q err=%v", cookie, mode, err)
+	}
+	if doLoginHits.Load() != doLoginBefore || drVerifyHits.Load() != 1 {
+		t.Fatalf("expected direct Stage-2 verify without re-hitting /do-login: doLogin=%d->%d drVerify=%d", doLoginBefore, doLoginHits.Load(), drVerifyHits.Load())
+	}
+}
+
 func TestParseDrCom2DArrayResponsesAndBeijingTimezone(t *testing.T) {
 	macRaw := `{"rows":[["1","AA11BB22CC33","MacOS","2026-12-17 22:17:03","10.0.0.10","否","MacBook Pro"],["0","AABBCCDDEEFF","iOS","2026-12-16 10:00:00","10.0.0.11","否",""]]}`
 	bound := wifi.ParseBoundDevices(macRaw)

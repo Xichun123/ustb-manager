@@ -27,16 +27,20 @@ const (
 
 // ChallengeState holds server-side or client-side ephemeral captcha state before login verification.
 type ChallengeState struct {
-	Token           string
-	Mode            string // direct | webvpn
-	BaseURL         string
-	Cookie          string
-	CookiePath      string
-	Checkcode       string
-	CaptchaRequired bool
-	VerifyURL       string
-	Referer         string
-	CreatedAt       time.Time
+	Token             string
+	Mode              string // direct | webvpn
+	BaseURL           string
+	Cookie            string
+	CookiePath        string
+	Checkcode         string
+	CaptchaRequired   bool
+	VerifyURL         string
+	Referer           string
+	WebVPNAuthPending bool
+	WebVPNOrigin      string
+	WebVPNAuthType    string
+	WebVPNCaptchaID   string
+	CreatedAt         time.Time
 }
 
 // Client communicates with USTB Campus WiFi Self-Service (direct on-campus or HTTPS WebVPN off-campus).

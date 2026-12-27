@@ -28,7 +28,7 @@ export function WifiPage({
       : undefined;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <h1>校园网</h1>
@@ -71,7 +71,7 @@ export function WifiPage({
         </div>
       </header>
 
-      <div className="space-y-5">
+      <div className="space-y-4 sm:space-y-5">
         {s.portal?.reachable && s.portal.authenticated && (
           <WifiPortalCard
             portal={s.portal}

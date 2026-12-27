@@ -57,7 +57,9 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
       const switchStart = Date.now();
       await webvpnBtn.click();
 
-      await expect(screen.getByText("在校外通过学校的加密通道访问自助服务。")).toBeVisible({
+      await expect(
+        screen.getByText("使用校园网账号密码，经学校 WebVPN 自动完成双步认证。")
+      ).toBeVisible({
         timeout: 3_000,
       });
       await expect(screen.getByRole("textbox", "图形验证码")).toBeVisible({

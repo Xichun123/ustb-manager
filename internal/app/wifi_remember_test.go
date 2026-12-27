@@ -264,3 +264,89 @@ func TestWifiLoginEscalatesToCaptchaAcrossRetryPoolAndSilentRelogin(t *testing.T
 		t.Fatalf("expected ErrSessionExpired when silent relogin hits captcha gate, got %v", err)
 	}
 }
+
+func TestWifiWebVPNRememberPasswordAndSilentRelogin(t *testing.T) {
+	const (
+		sessionKey = "local-webvpn-remember"
+		account    = "U202400001"
+		password   = "demo-webvpn-secret"
+		vpnPrefix  = "/https/mockhost"
+	)
+	expectedMD5 := wifi.HashPassword(password)
+
+	var (
+		validTicket atomic.Value
+		doLoginSeq  atomic.Int32
+	)
+	validTicket.Store("")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			http.SetCookie(w, &http.Cookie{Name: wifi.WebVPNCookieName, Value: "VPN_ANON", Path: "/"})
+			_, _ = w.Write([]byte(`<style>#captcha-wrap{display:none;}</style><form id="form"><input name="auth_type" type="hidden" value="local"/><input type="hidden" name="needCaptcha" value="false"><input type="hidden" name="captcha_id" value="c1"></form><script>$.post('/do-login')</script>`))
+		case "/do-login":
+			_ = r.ParseForm()
+			if r.FormValue("username") != account || r.FormValue("password") != password {
+				_, _ = w.Write([]byte(`{"success":false,"error":"INVALID_ACCOUNT","message":"账号或密码错误"}`))
+				return
+			}
+			tok := fmt.Sprintf("VPN_OK_%d", doLoginSeq.Add(1))
+			validTicket.Store(tok)
+			http.SetCookie(w, &http.Cookie{Name: wifi.WebVPNCookieName, Value: tok, Path: "/"})
+			_, _ = w.Write([]byte(`{"success":true,"url":"/"}`))
+		case vpnPrefix + "/Self/login/":
+			want, _ := validTicket.Load().(string)
+			if want == "" || !strings.Contains(r.Header.Get("Cookie"), wifi.WebVPNCookieName+"="+want) {
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(`<form><input type="hidden" name="checkcode" value="chk-vpn"><div class="form-group hide" id="randomDiv"></div></form>`))
+		case vpnPrefix + "/Self/login/randomCode":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte{0x89, 'P', 'N', 'G'})
+		case vpnPrefix + "/Self/login/verify":
+			_ = r.ParseForm()
+			if r.FormValue("account") == account && r.FormValue("password") == expectedMD5 {
+				http.Redirect(w, r, vpnPrefix+"/Self/dashboard", http.StatusFound)
+				return
+			}
+			http.Redirect(w, r, vpnPrefix+"/Self/login/", http.StatusFound)
+		case vpnPrefix + "/Self/dashboard":
+			want, _ := validTicket.Load().(string)
+			if want == "" || !strings.Contains(r.Header.Get("Cookie"), wifi.WebVPNCookieName+"="+want) {
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202400001","leftMoney":20.0,"useFlow":512,"leftFlow":1024,"userStatus":"正常","packageName":"校园网"});</script>`))
+		default:
+			_, _ = w.Write([]byte(`{"rows":[]}`))
+		}
+	}))
+	defer srv.Close()
+
+	st := newTestStore(t)
+	svc := NewService(st, Options{
+		Mode:              "client-direct",
+		WifiDirectBaseURL: "http://127.0.0.1:1",
+		WifiWebVPNBaseURL: srv.URL + vpnPrefix,
+	})
+	t.Cleanup(func() { _ = svc.Close() })
+
+	ctx := context.Background()
+	ch, err := svc.StartWifiLogin(ctx, "webvpn")
+	if err != nil {
+		t.Fatalf("StartWifiLogin(webvpn): %v", err)
+	}
+	status, err := svc.VerifyWifiLogin(ctx, sessionKey, ch.Token, account, password, "", true)
+	if err != nil || !status.WifiAuthenticated || status.WifiMode != "webvpn" || !status.WifiSaved {
+		t.Fatalf("VerifyWifiLogin(webvpn): status=%+v err=%v", status, err)
+	}
+
+	// Expire WebVPN ticket (e.g., mobile IP change) -> silent re-login re-authenticates both WebVPN and Dr.COM.
+	validTicket.Store("EXPIRED_IP_CHANGE")
+	dash, err := svc.GetWifiDashboard(ctx, sessionKey, 2026)
+	if err != nil || dash.Account.Account != account || dash.Mode != "webvpn" || doLoginSeq.Load() != 2 {
+		t.Fatalf("WebVPN silent relogin failed: dash=%+v doLoginSeq=%d err=%v", dash, doLoginSeq.Load(), err)
+	}
+}

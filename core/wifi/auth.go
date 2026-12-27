@@ -3,6 +3,7 @@ package wifi
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -20,17 +21,29 @@ import (
 const wifiAcceptLanguage = "zh-CN,zh;q=0.9"
 
 var (
-	checkcodeInputRe    = regexp.MustCompile(`(?i)name=["']checkcode["'][^>]*value=["']([^"']+)["']`)
-	checkcodeRevRe      = regexp.MustCompile(`(?i)value=["']([^"']+)["'][^>]*name=["']checkcode["']`)
-	checkcodeVarRe      = regexp.MustCompile(`checkcode\s*=\s*["']([^"']+)["']`)
-	randomDivTagRe      = regexp.MustCompile(`(?is)<div\b[^>]*\bid=["']randomDiv["'][^>]*>`)
-	randomDivHiddenRe   = regexp.MustCompile(`(?is)<div[^>]*class=["'][^"']*\bhide\b[^"']*["'][^>]*id=["']randomDiv["']|<div[^>]*id=["']randomDiv["'][^>]*class=["'][^"']*\bhide\b[^"']*["']`)
-	randomDivTryTimesRe = regexp.MustCompile(`(?is)\bdata-trytimes=["']\s*([1-9]\d*)\s*["']`)
-	loginTipSingleRe    = regexp.MustCompile(`(?is)\$\(\s*html\s*\)\s*\.appendTo\(\s*["']#errorTip["']\s*\)\s*;\s*\}\s*\}\)\s*\(\s*'((?:\\.|[^'\\])*)'\s*\)\s*;?`)
-	loginTipDoubleRe    = regexp.MustCompile(`(?is)\$\(\s*html\s*\)\s*\.appendTo\(\s*["']#errorTip["']\s*\)\s*;\s*\}\s*\}\)\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)\s*;?`)
-	errorTipInlineRe    = regexp.MustCompile(`(?is)<div[^>]*\bid=["']errorTip["'][^>]*>(.*?)</div>`)
-	loginHTMLTagRe      = regexp.MustCompile(`<[^>]+>`)
+	checkcodeInputRe       = regexp.MustCompile(`(?i)name=["']checkcode["'][^>]*value=["']([^"']+)["']`)
+	checkcodeRevRe         = regexp.MustCompile(`(?i)value=["']([^"']+)["'][^>]*name=["']checkcode["']`)
+	checkcodeVarRe         = regexp.MustCompile(`checkcode\s*=\s*["']([^"']+)["']`)
+	randomDivTagRe         = regexp.MustCompile(`(?is)<div\b[^>]*\bid=["']randomDiv["'][^>]*>`)
+	randomDivHiddenRe      = regexp.MustCompile(`(?is)<div[^>]*class=["'][^"']*\bhide\b[^"']*["'][^>]*id=["']randomDiv["']|<div[^>]*id=["']randomDiv["'][^>]*class=["'][^"']*\bhide\b[^"']*["']`)
+	randomDivTryTimesRe    = regexp.MustCompile(`(?is)\bdata-trytimes=["']\s*([1-9]\d*)\s*["']`)
+	loginTipSingleRe       = regexp.MustCompile(`(?is)\$\(\s*html\s*\)\s*\.appendTo\(\s*["']#errorTip["']\s*\)\s*;\s*\}\s*\}\)\s*\(\s*'((?:\\.|[^'\\])*)'\s*\)\s*;?`)
+	loginTipDoubleRe       = regexp.MustCompile(`(?is)\$\(\s*html\s*\)\s*\.appendTo\(\s*["']#errorTip["']\s*\)\s*;\s*\}\s*\}\)\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)\s*;?`)
+	errorTipInlineRe       = regexp.MustCompile(`(?is)<div[^>]*\bid=["']errorTip["'][^>]*>(.*?)</div>`)
+	loginHTMLTagRe         = regexp.MustCompile(`<[^>]+>`)
+	webVPNAuthTypeRe       = regexp.MustCompile(`(?i)name=["']auth_type["'][^>]*value=["']([^"']+)["']`)
+	webVPNCaptchaIDRe      = regexp.MustCompile(`(?i)name=["']captcha_id["'][^>]*value=["']([^"']+)["']`)
+	webVPNNeedCaptchaRe    = regexp.MustCompile(`(?i)name=["']needCaptcha["'][^>]*value=["']([^"']+)["']`)
+	webVPNCaptchaHideCSSRe = regexp.MustCompile(`(?is)#captcha-wrap\s*\{[^}]*display\s*:\s*none`)
 )
+
+type webVPNLoginResp struct {
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+	Message string `json:"message"`
+	URL     string `json:"url"`
+	Phone   string `json:"phone"`
+}
 
 // LoginFailedError reports a rejected campus WiFi login together with an optional
 // refreshed challenge bound to the same server session (for example when Dr.COM
@@ -90,7 +103,7 @@ func (c *Client) StartLoginChallenge(ctx context.Context, preferMode string) (*d
 }
 
 // RefreshChallengeCaptcha fetches a fresh captcha PNG on the same server session so clicking
-// refresh keeps server-enforced captcha state (e.g. Dr.COM trytimes) intact.
+// refresh keeps server-enforced captcha state (e.g. Dr.COM trytimes or WebVPN captcha_id) intact.
 func (c *Client) RefreshChallengeCaptcha(ctx context.Context, state *ChallengeState) (*domain.WifiLoginChallenge, *ChallengeState, error) {
 	if state == nil || strings.TrimSpace(state.Cookie) == "" || strings.TrimSpace(state.BaseURL) == "" {
 		return nil, nil, domain.ErrInvalidInput
@@ -99,8 +112,12 @@ func (c *Client) RefreshChallengeCaptcha(ctx context.Context, state *ChallengeSt
 	if err != nil {
 		return nil, nil, err
 	}
-	baseU, err := url.Parse(state.VerifyURL)
-	if err != nil {
+	seedTarget := state.VerifyURL
+	if state.WebVPNAuthPending && state.WebVPNOrigin != "" {
+		seedTarget = state.WebVPNOrigin
+	}
+	baseU, err := url.Parse(seedTarget)
+	if err != nil || baseU.Host == "" {
 		baseU, err = url.Parse(state.BaseURL)
 		if err != nil {
 			return nil, nil, err
@@ -109,6 +126,42 @@ func (c *Client) RefreshChallengeCaptcha(ctx context.Context, state *ChallengeSt
 	jar.SetCookies(baseU, parseCookiesForJarWithPath(state.Cookie, state.Mode, state.CookiePath))
 	hc := *c.HTTPClient
 	hc.Jar = jar
+
+	if state.WebVPNAuthPending {
+		capImg, capCookie, capPath, err := c.fetchWebVPNCaptchaImage(ctx, &hc, state.WebVPNOrigin, state.WebVPNCaptchaID, state.Referer)
+		if err != nil {
+			return nil, nil, err
+		}
+		if capImg == "" {
+			return nil, nil, errors.New("未能获取校外 WebVPN 图形验证码，请重试")
+		}
+		nextCookie := state.Cookie
+		nextPath := state.CookiePath
+		if capCookie != "" {
+			nextCookie = capCookie
+			if capPath != "" {
+				nextPath = capPath
+			}
+		}
+		nextState := &ChallengeState{
+			Mode:              state.Mode,
+			BaseURL:           state.BaseURL,
+			Cookie:            nextCookie,
+			CookiePath:        nextPath,
+			CaptchaRequired:   true,
+			Referer:           state.Referer,
+			WebVPNAuthPending: true,
+			WebVPNOrigin:      state.WebVPNOrigin,
+			WebVPNAuthType:    state.WebVPNAuthType,
+			WebVPNCaptchaID:   state.WebVPNCaptchaID,
+			CreatedAt:         beijingNow(),
+		}
+		return &domain.WifiLoginChallenge{
+			Mode:            state.Mode,
+			CaptchaRequired: true,
+			CaptchaBase64:   capImg,
+		}, nextState, nil
+	}
 
 	capImg, capCookie, capPath, err := c.fetchCaptchaImage(ctx, &hc, state.BaseURL, state.Mode, state.Referer, true)
 	if err != nil {
@@ -189,10 +242,81 @@ func (c *Client) startLoginChallengeMode(ctx context.Context, mode string) (*dom
 	if resp.Request != nil && resp.Request.URL != nil {
 		finalURL = resp.Request.URL.String()
 	}
-	if mode == "webvpn" && (strings.Contains(finalURL, "elib.ustb.edu.cn/login") || strings.Contains(finalURL, "/idp/authCenter")) {
-		return nil, nil, errors.New("校外 WebVPN 通道需要先完成学校统一认证；若当前已在校园网内，请切换到“校内直连”（并确保代理软件对 *.ustb.edu.cn 走直连）")
+	if mode == "webvpn" && strings.Contains(strings.ToLower(finalURL), "/idp/authcenter") {
+		return nil, nil, errors.New("校外 WebVPN 通道当前要求统一身份认证，暂不支持直连")
+	}
+	if mode == "webvpn" && looksLikeWebVPNLoginPage(finalURL, htmlStr) {
+		return c.buildWebVPNChallenge(ctx, &hc, resp, htmlStr, base, finalURL)
 	}
 
+	return c.buildDrComChallenge(ctx, &hc, resp, htmlStr, base, mode, finalURL)
+}
+
+func (c *Client) buildWebVPNChallenge(
+	ctx context.Context,
+	hc *http.Client,
+	resp *http.Response,
+	htmlStr, base, finalURL string,
+) (*domain.WifiLoginChallenge, *ChallengeState, error) {
+	finalU, err := url.Parse(finalURL)
+	if err != nil || finalU.Scheme == "" || finalU.Host == "" {
+		return nil, nil, errors.New("无法解析校外 WebVPN 登录地址")
+	}
+	vpnOrigin := finalU.Scheme + "://" + finalU.Host
+	authType := extractWebVPNAuthType(htmlStr)
+	captchaID := extractWebVPNCaptchaID(htmlStr)
+	captchaRequired := isWebVPNCaptchaRequired(htmlStr)
+
+	cookieVal, cookiePath := latestSessionCookieFromResponse(resp, "webvpn")
+	if cookieVal == "" {
+		cookieVal = extractSessionCookie(hc.Jar.Cookies(finalU), "webvpn")
+	}
+	if cookiePath == "" {
+		cookiePath = defaultCookiePath("webvpn")
+	}
+
+	captchaBase64 := ""
+	if captchaRequired && captchaID != "" {
+		img, capCookie, capPath, capErr := c.fetchWebVPNCaptchaImage(ctx, hc, vpnOrigin, captchaID, finalURL)
+		if capErr != nil {
+			return nil, nil, capErr
+		}
+		captchaBase64 = img
+		if capCookie != "" {
+			cookieVal = capCookie
+			if capPath != "" {
+				cookiePath = capPath
+			}
+		}
+	}
+
+	state := &ChallengeState{
+		Mode:              "webvpn",
+		BaseURL:           base,
+		Cookie:            cookieVal,
+		CookiePath:        cookiePath,
+		CaptchaRequired:   captchaRequired,
+		Referer:           finalURL,
+		WebVPNAuthPending: true,
+		WebVPNOrigin:      vpnOrigin,
+		WebVPNAuthType:    authType,
+		WebVPNCaptchaID:   captchaID,
+		CreatedAt:         beijingNow(),
+	}
+	ch := &domain.WifiLoginChallenge{
+		Mode:            "webvpn",
+		CaptchaRequired: captchaRequired,
+		CaptchaBase64:   captchaBase64,
+	}
+	return ch, state, nil
+}
+
+func (c *Client) buildDrComChallenge(
+	ctx context.Context,
+	hc *http.Client,
+	resp *http.Response,
+	htmlStr, base, mode, finalURL string,
+) (*domain.WifiLoginChallenge, *ChallengeState, error) {
 	checkcode := extractCheckcode(htmlStr)
 	if checkcode == "" {
 		return nil, nil, fmt.Errorf("校园网自助服务登录页未返回 checkcode（HTTP %d）", resp.StatusCode)
@@ -201,7 +325,7 @@ func (c *Client) startLoginChallengeMode(ctx context.Context, mode string) (*dom
 	captchaRequired := isCaptchaRequired(htmlStr, "")
 	// Dr.COM's login page unconditionally requests /Self/login/randomCode on load
 	// even when #randomDiv starts hidden, initializing session-side login state.
-	fetchedImg, capCookie, capPath, err := c.fetchCaptchaImage(ctx, &hc, base, mode, finalURL, captchaRequired)
+	fetchedImg, capCookie, capPath, err := c.fetchCaptchaImage(ctx, hc, base, mode, finalURL, captchaRequired)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -218,8 +342,9 @@ func (c *Client) startLoginChallengeMode(ctx context.Context, mode string) (*dom
 		}
 	}
 	if cookieVal == "" {
-		u, _ := url.Parse(finalURL)
-		cookieVal = extractSessionCookie(jar.Cookies(u), mode)
+		if u, uErr := url.Parse(finalURL); uErr == nil {
+			cookieVal = extractSessionCookie(hc.Jar.Cookies(u), mode)
+		}
 	}
 	if cookiePath == "" {
 		cookiePath = defaultCookiePath(mode)
@@ -243,6 +368,50 @@ func (c *Client) startLoginChallengeMode(ctx context.Context, mode string) (*dom
 		CaptchaBase64:   captchaBase64,
 	}
 	return ch, state, nil
+}
+
+func (c *Client) fetchWebVPNCaptchaImage(
+	ctx context.Context,
+	hc *http.Client,
+	vpnOrigin, captchaID, referer string,
+) (dataURI, cookieVal, cookiePath string, err error) {
+	if strings.TrimSpace(vpnOrigin) == "" || strings.TrimSpace(captchaID) == "" {
+		return "", "", "", nil
+	}
+	capURL := fmt.Sprintf("%s/captcha/%s.png?reload=%d", strings.TrimRight(vpnOrigin, "/"), url.PathEscape(captchaID), beijingNow().UnixMilli())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, capURL, nil)
+	if err != nil {
+		return "", "", "", err
+	}
+	if referer != "" {
+		req.Header.Set("Referer", referer)
+	}
+	req.Header.Set("Accept-Language", wifiAcceptLanguage)
+
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", "", "", wrapWifiTransportError(ctx, err)
+	}
+	raw, rErr := io.ReadAll(io.LimitReader(resp.Body, maxWifiChallengeBytes))
+	drainAndClose(resp.Body)
+	if rErr != nil {
+		return "", "", "", wrapWifiTransportError(ctx, rErr)
+	}
+	cookieVal, cookiePath = latestSessionCookieFromResponse(resp, "webvpn")
+	if resp.StatusCode >= 500 {
+		return "", cookieVal, cookiePath, fmt.Errorf("%w (HTTP %d)", domain.ErrUnavailable, resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK || len(raw) == 0 {
+		return "", cookieVal, cookiePath, nil
+	}
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	if ct != "" && !strings.HasPrefix(ct, "image/") {
+		return "", cookieVal, cookiePath, nil
+	}
+	if ct == "" {
+		ct = "image/png"
+	}
+	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(raw), cookieVal, cookiePath, nil
 }
 
 func (c *Client) fetchCaptchaImage(
@@ -304,35 +473,338 @@ func (c *Client) fetchCaptchaImage(
 	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(capBytes), cookieVal, cookiePath, nil
 }
 
-// VerifyLogin submits account, MD5-hashed password, and optional captcha code, returning the authenticated cookie and mode.
+// VerifyLogin submits account, password, and optional captcha code, returning the authenticated cookie and mode.
 func (c *Client) VerifyLogin(ctx context.Context, state *ChallengeState, account, password, captchaCode string) (string, string, error) {
 	if state == nil || strings.TrimSpace(account) == "" || password == "" {
 		return "", "", domain.ErrInvalidInput
 	}
-	return c.VerifyLoginWithHash(ctx, state, account, HashPassword(password), captchaCode)
+	return c.VerifyLoginWithCredentials(ctx, state, account, password, HashPassword(password), captchaCode)
 }
 
 // VerifyLoginWithHash submits account, a precomputed MD5 password digest, and optional captcha code.
 func (c *Client) VerifyLoginWithHash(ctx context.Context, state *ChallengeState, account, passwordMD5, captchaCode string) (string, string, error) {
+	return c.VerifyLoginWithCredentials(ctx, state, account, "", passwordMD5, captchaCode)
+}
+
+// VerifyLoginWithCredentials completes either a direct Dr.COM login or a two-stage
+// off-campus WebVPN (elib.ustb.edu.cn) + Dr.COM login using the same campus credentials.
+func (c *Client) VerifyLoginWithCredentials(ctx context.Context, state *ChallengeState, account, password, passwordMD5, captchaCode string) (string, string, error) {
+	account = strings.TrimSpace(account)
+	passwordMD5 = strings.TrimSpace(passwordMD5)
+	if passwordMD5 == "" && password != "" {
+		passwordMD5 = HashPassword(password)
+	}
+	if state == nil || account == "" || passwordMD5 == "" {
+		return "", "", domain.ErrInvalidInput
+	}
+	if state.WebVPNAuthPending {
+		return c.verifyWebVPNLogin(ctx, state, account, password, passwordMD5, captchaCode)
+	}
+	return c.verifyDrComLogin(ctx, nil, state, account, passwordMD5, captchaCode)
+}
+
+func (c *Client) verifyWebVPNLogin(
+	ctx context.Context,
+	state *ChallengeState,
+	account, password, passwordMD5, captchaCode string,
+) (string, string, error) {
+	if password == "" {
+		return "", "", fmt.Errorf("%w: 校外 WebVPN 登录需要输入校园网密码", domain.ErrInvalidInput)
+	}
+	if state.CaptchaRequired && strings.TrimSpace(captchaCode) == "" {
+		return "", "", errors.New("请输入图形验证码")
+	}
+
+	vpnOrigin := strings.TrimRight(state.WebVPNOrigin, "/")
+	originU, err := url.Parse(vpnOrigin)
+	if err != nil || originU.Host == "" {
+		return "", "", errors.New("校外 WebVPN 登录地址无效，请重试")
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return "", "", err
+	}
+	if state.Cookie != "" {
+		jar.SetCookies(originU, parseCookiesForJarWithPath(state.Cookie, "webvpn", state.CookiePath))
+	}
+	hc := *c.HTTPClient
+	hc.Jar = jar
+
+	authType := strings.TrimSpace(state.WebVPNAuthType)
+	if authType == "" {
+		authType = "local"
+	}
+	needCaptcha := "false"
+	if state.CaptchaRequired {
+		needCaptcha = "true"
+	}
+	form := url.Values{
+		"auth_type":       {authType},
+		"username":        {account},
+		"password":        {password},
+		"sms_code":        {""},
+		"captcha":         {strings.TrimSpace(captchaCode)},
+		"needCaptcha":     {needCaptcha},
+		"captcha_id":      {state.WebVPNCaptchaID},
+		"remember_cookie": {"on"},
+	}
+
+	loginRes, vpnCookie, vpnPath, err := c.postWebVPNJSON(ctx, &hc, vpnOrigin+"/do-login", vpnOrigin, state.Referer, form)
+	if err != nil {
+		return "", "", err
+	}
+	if vpnCookie == "" {
+		vpnCookie = extractSessionCookie(jar.Cookies(originU), "webvpn")
+	}
+	if vpnCookie == "" {
+		vpnCookie = state.Cookie
+	}
+	if vpnPath == "" {
+		vpnPath = state.CookiePath
+	}
+	if vpnPath == "" {
+		vpnPath = defaultCookiePath("webvpn")
+	}
+
+	if !loginRes.Success {
+		switch loginRes.Error {
+		case "NEED_CONFIRM":
+			confirmRes, cCookie, cPath, cErr := c.postWebVPNJSON(ctx, &hc, vpnOrigin+"/do-confirm-login", vpnOrigin, state.Referer, nil)
+			if cErr != nil {
+				return "", "", cErr
+			}
+			if cCookie != "" {
+				vpnCookie = cCookie
+				if cPath != "" {
+					vpnPath = cPath
+				}
+			}
+			if !confirmRes.Success {
+				msg := cleanLoginTip(confirmRes.Message)
+				if msg == "" {
+					msg = "校外 WebVPN 接管已有登录会话失败，请重试"
+				}
+				return "", "", errors.New(msg)
+			}
+		case "WEEK_PASSWORD_CHECK":
+			// Non-blocking weak-password notice: Wengine has already authenticated the session.
+		case "NEED_TWO_STEP":
+			return "", "", errors.New("校外 WebVPN 触发了手机二次验证，请先在浏览器访问 elib.ustb.edu.cn 完成验证后再试")
+		case "INVALID_FAILURETIME":
+			return "", "", errors.New("校外 WebVPN 账号有效期已过期，请联系图书馆或信息办处理")
+		default:
+			msg := cleanLoginTip(loginRes.Message)
+			if msg == "" {
+				switch loginRes.Error {
+				case "CAPTCHA_FAILED":
+					msg = "图形验证码错误，请重新输入"
+				case "INVALID_ACCOUNT":
+					msg = "校园网账号或密码错误"
+				case "TOO_MANY_ATTEMPTS":
+					msg = "登录尝试次数过多，请稍后再试"
+				default:
+					msg = "校外 WebVPN 登录失败，请检查校园网账号和密码"
+				}
+			}
+			var (
+				nextCh    *domain.WifiLoginChallenge
+				nextState *ChallengeState
+			)
+			if state.WebVPNCaptchaID != "" {
+				if img, capCookie, capPath, capErr := c.fetchWebVPNCaptchaImage(ctx, &hc, vpnOrigin, state.WebVPNCaptchaID, state.Referer); capErr == nil && img != "" {
+					if capCookie != "" {
+						vpnCookie = capCookie
+						if capPath != "" {
+							vpnPath = capPath
+						}
+					}
+					nextState = &ChallengeState{
+						Mode:              "webvpn",
+						BaseURL:           state.BaseURL,
+						Cookie:            vpnCookie,
+						CookiePath:        vpnPath,
+						CaptchaRequired:   true,
+						Referer:           state.Referer,
+						WebVPNAuthPending: true,
+						WebVPNOrigin:      vpnOrigin,
+						WebVPNAuthType:    authType,
+						WebVPNCaptchaID:   state.WebVPNCaptchaID,
+						CreatedAt:         beijingNow(),
+					}
+					nextCh = &domain.WifiLoginChallenge{
+						Mode:            "webvpn",
+						CaptchaRequired: true,
+						CaptchaBase64:   img,
+					}
+				}
+			}
+			return "", "", &LoginFailedError{
+				Message:       msg,
+				NextChallenge: nextCh,
+				NextState:     nextState,
+			}
+		}
+	}
+
+	// Stage 2: access Dr.COM /Self/login/ through the now-authenticated WebVPN tunnel.
+	drURL := buildWifiURL(state.BaseURL, "/Self/login/", true, nil)
+	drReq, err := http.NewRequestWithContext(ctx, http.MethodGet, drURL, nil)
+	if err != nil {
+		return "", "", err
+	}
+	drReq.Header.Set("Accept-Language", wifiAcceptLanguage)
+	drResp, err := hc.Do(drReq)
+	if err != nil {
+		return "", "", wrapWifiTransportError(ctx, err)
+	}
+	defer drainAndClose(drResp.Body)
+
+	if drResp.StatusCode == http.StatusTooManyRequests {
+		return "", "", domain.ErrRateLimited
+	}
+	if drResp.StatusCode >= 500 {
+		return "", "", fmt.Errorf("%w (HTTP %d)", domain.ErrUnavailable, drResp.StatusCode)
+	}
+	if drResp.StatusCode >= 400 {
+		return "", "", &domain.UpstreamError{
+			StatusCode: drResp.StatusCode,
+			Message:    fmt.Sprintf("校园网自助服务登录页返回错误 (%d)", drResp.StatusCode),
+		}
+	}
+
+	drBytes, err := io.ReadAll(io.LimitReader(drResp.Body, maxWifiChallengeBytes))
+	if err != nil {
+		return "", "", wrapWifiTransportError(ctx, err)
+	}
+	drHTML := string(drBytes)
+	drFinalURL := drURL
+	if drResp.Request != nil && drResp.Request.URL != nil {
+		drFinalURL = drResp.Request.URL.String()
+	}
+
+	if latest, path := latestSessionCookieFromResponse(drResp, "webvpn"); latest != "" {
+		vpnCookie = latest
+		if path != "" {
+			vpnPath = path
+		}
+	}
+	if ParseAccount(drHTML) != nil {
+		if vpnCookie == "" {
+			vpnCookie = extractSessionCookie(jar.Cookies(originU), "webvpn")
+		}
+		return vpnCookie, "webvpn", nil
+	}
+	if looksLikeWebVPNLoginPage(drFinalURL, drHTML) || strings.Contains(strings.ToLower(drFinalURL), "/idp/authcenter") {
+		return "", "", errors.New("校外 WebVPN 认证未生效，请重试")
+	}
+
+	drCh, drState, err := c.buildDrComChallenge(ctx, &hc, drResp, drHTML, state.BaseURL, "webvpn", drFinalURL)
+	if err != nil {
+		return "", "", err
+	}
+	if drState.Cookie == "" {
+		drState.Cookie = vpnCookie
+		drState.CookiePath = vpnPath
+	}
+	if drState.CaptchaRequired {
+		return "", "", &LoginFailedError{
+			Message:       "校外 WebVPN 已连通，请输入校园网图形验证码后继续登录",
+			NextChallenge: drCh,
+			NextState:     drState,
+		}
+	}
+
+	return c.verifyDrComLogin(ctx, &hc, drState, account, passwordMD5, "")
+}
+
+func (c *Client) postWebVPNJSON(
+	ctx context.Context,
+	hc *http.Client,
+	targetURL, origin, referer string,
+	form url.Values,
+) (*webVPNLoginResp, string, string, error) {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, body)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+	}
+	req.Header.Set("Origin", origin)
+	if referer != "" {
+		req.Header.Set("Referer", referer)
+	}
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	req.Header.Set("Accept", "application/json, text/javascript, */*; q=0.01")
+	req.Header.Set("Accept-Language", wifiAcceptLanguage)
+
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, "", "", wrapWifiTransportError(ctx, err)
+	}
+	defer drainAndClose(resp.Body)
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, "", "", domain.ErrRateLimited
+	}
+	if resp.StatusCode >= 500 {
+		return nil, "", "", fmt.Errorf("%w (HTTP %d)", domain.ErrUnavailable, resp.StatusCode)
+	}
+	if resp.StatusCode >= 400 {
+		return nil, "", "", &domain.UpstreamError{
+			StatusCode: resp.StatusCode,
+			Message:    fmt.Sprintf("校外 WebVPN 登录请求失败 (%d)", resp.StatusCode),
+		}
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxWifiChallengeBytes))
+	if err != nil {
+		return nil, "", "", wrapWifiTransportError(ctx, err)
+	}
+	var out webVPNLoginResp
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, "", "", fmt.Errorf("解析校外 WebVPN 登录响应失败: %w", err)
+	}
+	cookieVal, cookiePath := latestSessionCookieFromResponse(resp, "webvpn")
+	return &out, cookieVal, cookiePath, nil
+}
+
+func (c *Client) verifyDrComLogin(
+	ctx context.Context,
+	existingClient *http.Client,
+	state *ChallengeState,
+	account, passwordMD5, captchaCode string,
+) (string, string, error) {
 	if state == nil || strings.TrimSpace(account) == "" || strings.TrimSpace(passwordMD5) == "" {
 		return "", "", domain.ErrInvalidInput
 	}
 	if state.CaptchaRequired && strings.TrimSpace(captchaCode) == "" {
 		return "", "", errors.New("请输入图形验证码")
 	}
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return "", "", err
-	}
 	verifyU, err := url.Parse(state.VerifyURL)
 	if err != nil {
 		return "", "", err
 	}
-	if state.Cookie != "" {
-		jar.SetCookies(verifyU, parseCookiesForJarWithPath(state.Cookie, state.Mode, state.CookiePath))
+	var hc *http.Client
+	if existingClient != nil && existingClient.Jar != nil {
+		hc = existingClient
+	} else {
+		jar, jErr := cookiejar.New(nil)
+		if jErr != nil {
+			return "", "", jErr
+		}
+		if state.Cookie != "" {
+			jar.SetCookies(verifyU, parseCookiesForJarWithPath(state.Cookie, state.Mode, state.CookiePath))
+		}
+		cloned := *c.HTTPClient
+		cloned.Jar = jar
+		hc = &cloned
 	}
-	hc := *c.HTTPClient
-	hc.Jar = jar
 
 	form := url.Values{
 		"foo":       {""},
@@ -378,7 +850,7 @@ func (c *Client) VerifyLoginWithHash(ctx context.Context, state *ChallengeState,
 
 	sessionCookie, cookiePath := latestSessionCookieFromResponse(resp, state.Mode)
 	if sessionCookie == "" {
-		sessionCookie = extractSessionCookie(jar.Cookies(verifyU), state.Mode)
+		sessionCookie = extractSessionCookie(hc.Jar.Cookies(verifyU), state.Mode)
 	}
 	if sessionCookie == "" {
 		sessionCookie = state.Cookie
@@ -414,7 +886,7 @@ func (c *Client) VerifyLoginWithHash(ctx context.Context, state *ChallengeState,
 			if resp.Request != nil && resp.Request.URL != nil {
 				nextReferer = resp.Request.URL.String()
 			}
-			fetchedImg, capCookie, capPath, capErr := c.fetchCaptchaImage(ctx, &hc, state.BaseURL, state.Mode, nextReferer, nextCaptchaRequired)
+			fetchedImg, capCookie, capPath, capErr := c.fetchCaptchaImage(ctx, hc, state.BaseURL, state.Mode, nextReferer, nextCaptchaRequired)
 			if capErr == nil && (!nextCaptchaRequired || fetchedImg != "") {
 				if capCookie != "" {
 					sessionCookie = capCookie
@@ -467,6 +939,38 @@ func (c *Client) VerifyLoginWithHash(ctx context.Context, state *ChallengeState,
 		return "", "", errors.New("校园网账号、密码或验证码错误")
 	}
 	return sessionCookie, state.Mode, nil
+}
+
+func looksLikeWebVPNLoginPage(finalURL, htmlStr string) bool {
+	if extractCheckcode(htmlStr) != "" {
+		return false
+	}
+	lowerURL := strings.ToLower(finalURL)
+	if strings.Contains(htmlStr, "/do-login") || webVPNAuthTypeRe.MatchString(htmlStr) || webVPNCaptchaIDRe.MatchString(htmlStr) {
+		return true
+	}
+	return strings.HasSuffix(lowerURL, "/login") || strings.Contains(lowerURL, "/login?")
+}
+
+func extractWebVPNAuthType(htmlStr string) string {
+	if m := webVPNAuthTypeRe.FindStringSubmatch(htmlStr); len(m) == 2 && strings.TrimSpace(m[1]) != "" {
+		return strings.TrimSpace(m[1])
+	}
+	return "local"
+}
+
+func extractWebVPNCaptchaID(htmlStr string) string {
+	if m := webVPNCaptchaIDRe.FindStringSubmatch(htmlStr); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func isWebVPNCaptchaRequired(htmlStr string) bool {
+	if m := webVPNNeedCaptchaRe.FindStringSubmatch(htmlStr); len(m) == 2 {
+		return strings.EqualFold(strings.TrimSpace(m[1]), "true")
+	}
+	return strings.Contains(htmlStr, `id="captcha-wrap"`) && !webVPNCaptchaHideCSSRe.MatchString(htmlStr)
 }
 
 func extractCheckcode(htmlStr string) string {

@@ -146,11 +146,19 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 		return nil, err
 	}
 	account = strings.TrimSpace(account)
-	var passwordMD5 string
+	var (
+		passwordPlain string
+		passwordMD5   string
+	)
 	if password != "" {
+		passwordPlain = password
 		passwordMD5 = wifi.HashPassword(password)
-	} else if sess != nil && strings.TrimSpace(sess.WifiPasswordMD5) != "" && (account == "" || strings.EqualFold(account, sess.WifiAccount)) {
+	} else if sess != nil && (strings.TrimSpace(sess.WifiPasswordMD5) != "" || sess.WifiPassword != "") && (account == "" || strings.EqualFold(account, sess.WifiAccount)) {
+		passwordPlain = sess.WifiPassword
 		passwordMD5 = sess.WifiPasswordMD5
+		if passwordMD5 == "" && passwordPlain != "" {
+			passwordMD5 = wifi.HashPassword(passwordPlain)
+		}
 		if account == "" {
 			account = sess.WifiAccount
 		}
@@ -161,12 +169,17 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 		return nil, fmt.Errorf("%w: 请输入上网账号", domain.ErrInvalidInput)
 	}
 
+	// Check WebVPN plaintext requirement before consuming the challenge token so the user can enter their password immediately.
+	if preview, exists := s.wifiPool.get(token); exists && preview != nil && preview.value != nil && preview.value.WebVPNAuthPending && passwordPlain == "" {
+		return nil, fmt.Errorf("%w: 校外 WebVPN 首次登录需要输入校园网密码", domain.ErrInvalidInput)
+	}
+
 	state, ok := s.wifiPool.take(token)
 	if !ok || state == nil {
 		return nil, errors.New("校园网验证码已过期，请刷新后重试")
 	}
 
-	cookie, mode, err := s.wifiClient.VerifyLoginWithHash(ctx, state, account, passwordMD5, captchaCode)
+	cookie, mode, err := s.wifiClient.VerifyLoginWithCredentials(ctx, state, account, passwordPlain, passwordMD5, captchaCode)
 	if err != nil {
 		var loginErr *wifi.LoginFailedError
 		if errors.As(err, &loginErr) && loginErr.NextChallenge != nil && loginErr.NextState != nil {
@@ -195,9 +208,11 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 		if remember {
 			cur.WifiAccount = account
 			cur.WifiPasswordMD5 = passwordMD5
+			cur.WifiPassword = passwordPlain
 		} else {
 			cur.WifiAccount = ""
 			cur.WifiPasswordMD5 = ""
+			cur.WifiPassword = ""
 		}
 		cur.LastSeenAt = s.now()
 		return cur, nil
@@ -222,7 +237,7 @@ func (s *Service) LogoutWifi(ctx context.Context, sessionKey string) error {
 			return nil, errSkipUpdate
 		}
 		cur.WifiCookie = ""
-		if len(cur.ByytCookies) == 0 && strings.TrimSpace(cur.WifiPasswordMD5) == "" {
+		if len(cur.ByytCookies) == 0 && strings.TrimSpace(cur.WifiPasswordMD5) == "" && cur.WifiPassword == "" {
 			return nil, nil // atomically deletes session and all snapshots
 		}
 		return cur, nil
@@ -234,7 +249,7 @@ func (s *Service) LogoutWifi(ctx context.Context, sessionKey string) error {
 	return s.store.DeleteSnapshot(ctx, sessionKey, keyWifiDashboard)
 }
 
-// ForgetWifiCredentials atomically removes saved Campus WiFi account/password digest from encrypted storage.
+// ForgetWifiCredentials atomically removes saved Campus WiFi account/password from encrypted storage.
 func (s *Service) ForgetWifiCredentials(ctx context.Context, sessionKey string) error {
 	s.bumpWifiGen(sessionKey)
 
@@ -244,6 +259,7 @@ func (s *Service) ForgetWifiCredentials(ctx context.Context, sessionKey string) 
 		}
 		cur.WifiAccount = ""
 		cur.WifiPasswordMD5 = ""
+		cur.WifiPassword = ""
 		if len(cur.ByytCookies) == 0 && strings.TrimSpace(cur.WifiCookie) == "" {
 			return nil, nil
 		}
@@ -262,7 +278,7 @@ func (s *Service) reloginWifiSingleFlight(
 	ctx context.Context,
 	sessionKey string,
 	startGen uint64,
-	mode, account, passwordMD5 string,
+	mode, account, passwordPlain, passwordMD5 string,
 ) (string, string, error) {
 	flightKey := fmt.Sprintf("%s:%d", sessionKey, startGen)
 	s.wifiReloginMu.Lock()
@@ -285,7 +301,7 @@ func (s *Service) reloginWifiSingleFlight(
 		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
 		defer cancel()
 
-		cookie, newMode, err := s.executeSilentWifiRelogin(flightCtx, sessionKey, startGen, mode, account, passwordMD5)
+		cookie, newMode, err := s.executeSilentWifiRelogin(flightCtx, sessionKey, startGen, mode, account, passwordPlain, passwordMD5)
 		call.cookie = cookie
 		call.mode = newMode
 		call.err = err
@@ -310,7 +326,7 @@ func (s *Service) executeSilentWifiRelogin(
 	ctx context.Context,
 	sessionKey string,
 	startGen uint64,
-	mode, account, passwordMD5 string,
+	mode, account, passwordPlain, passwordMD5 string,
 ) (string, string, error) {
 	ch, state, chErr := s.wifiClient.StartLoginChallenge(ctx, mode)
 	if chErr != nil {
@@ -319,11 +335,11 @@ func (s *Service) executeSilentWifiRelogin(
 		}
 		return "", "", domain.ErrSessionExpired
 	}
-	if ch.CaptchaRequired {
+	if ch.CaptchaRequired || (state.WebVPNAuthPending && passwordPlain == "") {
 		return "", "", domain.ErrSessionExpired
 	}
 
-	newCookie, newMode, loginErr := s.wifiClient.VerifyLoginWithHash(ctx, state, account, passwordMD5, "")
+	newCookie, newMode, loginErr := s.wifiClient.VerifyLoginWithCredentials(ctx, state, account, passwordPlain, passwordMD5, "")
 	if loginErr != nil {
 		if domain.IsUnavailable(loginErr) {
 			return "", "", loginErr
@@ -391,8 +407,8 @@ func (s *Service) GetWifiDashboard(ctx context.Context, sessionKey string, year 
 		return dash, nil
 	}
 
-	if domain.IsSessionExpired(err) && strings.TrimSpace(sess.WifiAccount) != "" && strings.TrimSpace(sess.WifiPasswordMD5) != "" {
-		newCookie, newMode, reloginErr := s.reloginWifiSingleFlight(ctx, sessionKey, startGen, sess.WifiMode, sess.WifiAccount, sess.WifiPasswordMD5)
+	if domain.IsSessionExpired(err) && strings.TrimSpace(sess.WifiAccount) != "" && (strings.TrimSpace(sess.WifiPasswordMD5) != "" || sess.WifiPassword != "") {
+		newCookie, newMode, reloginErr := s.reloginWifiSingleFlight(ctx, sessionKey, startGen, sess.WifiMode, sess.WifiAccount, sess.WifiPassword, sess.WifiPasswordMD5)
 		if reloginErr == nil {
 			dash, err = s.wifiClient.FetchDashboard(ctx, newCookie, newMode, year)
 			if err == nil {

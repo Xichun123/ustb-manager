@@ -119,7 +119,7 @@ export function WifiLoginCard({
                 : "正在连接校外 WebVPN 通道…"
               : preferMode === "direct"
                 ? "适用于校园 Wi-Fi 和有线网络。"
-                : "在校外通过学校的加密通道访问自助服务。"}
+                : "使用校园网账号密码，经学校 WebVPN 自动完成双步认证。"}
           </p>
         </div>
 
@@ -261,8 +261,8 @@ export function WifiLoginCard({
             onChange={(e) => onRememberChange(e.currentTarget.checked)}
             label={
               runtimeMode === "web-server"
-                ? "记住密码（加密保存至当前会话，免重复输入）"
-                : "记住密码（本机加密保存，会话过期后自动重连）"
+                ? "记住密码（会话内加密保存，免重复输入）"
+                : "记住密码（本机加密保存，过期自动重连）"
             }
             styles={{
               label: {

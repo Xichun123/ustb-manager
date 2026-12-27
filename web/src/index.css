@@ -209,6 +209,7 @@
     max-width: 72.5rem; /* 1160px */
   }
   [data-scroll-container] {
+    scroll-padding-top: 1rem;
     scroll-padding-bottom: 1.5rem;
   }
   [data-page] h1 {

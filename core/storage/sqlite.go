@@ -64,6 +64,7 @@ type StoredSession struct {
 	WifiMode        string            `json:"wifiMode,omitempty"`
 	WifiAccount     string            `json:"wifiAccount,omitempty"`
 	WifiPasswordMD5 string            `json:"wifiPasswordMd5,omitempty"`
+	WifiPassword    string            `json:"wifiPassword,omitempty"`
 	CreatedAt       time.Time         `json:"-"`
 	LastSeenAt      time.Time         `json:"-"`
 	ExpiresAt       time.Time         `json:"-"`
