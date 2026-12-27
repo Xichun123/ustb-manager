@@ -12,7 +12,8 @@
   "android": {
     "minSdk": 26,
     "abis": ["arm64"],
-    "splash": "#F7F8FA",
+    "splash": "#f5f5f7",
+    "splashDark": "#000000",
     "adaptiveIcon": {
       "foreground": "resources/icon.png",
       "background": "#0C2C5E"

@@ -6,8 +6,9 @@ tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
-	github.com/egoist/mygo v1.0.0-beta.13
+	github.com/egoist/mygo v1.0.0-beta.17
 	golang.org/x/net v0.63.0
+	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -26,7 +27,6 @@ require (
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

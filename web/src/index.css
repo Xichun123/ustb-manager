@@ -172,15 +172,9 @@
   }
   .app-drag-region {
     --app-region: drag;
-    -webkit-app-region: drag;
   }
   .app-drag-region :is(
-      button,
       a,
-      input,
-      select,
-      textarea,
-      label,
       [role="button"],
       [role="radio"],
       [role="radiogroup"],
@@ -188,7 +182,6 @@
     ),
   .app-no-drag {
     --app-region: no-drag;
-    -webkit-app-region: no-drag;
   }
   .apple-glass {
     background-color: var(--bg-glass);

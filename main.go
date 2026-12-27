@@ -450,7 +450,7 @@ func main() {
 			URL:             "/",
 			Width:           1120,
 			Height:          760,
-			BackgroundColor: "light-dark(#f5f5f7, #111113)",
+			BackgroundColor: "light-dark(#f5f5f7, #000000)",
 		}
 		if runtime.GOOS == "darwin" {
 			// Hide native title text and align macOS traffic lights inside the 56px top bar.

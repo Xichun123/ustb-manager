@@ -3,7 +3,6 @@ import { sessionCache } from "./cache";
 import {
   api,
   ApiError,
-  detectMyGoRuntime,
   getErrorMessage,
   isAbortError,
   isSessionExpiredError,
@@ -19,23 +18,10 @@ afterEach(() => {
 });
 
 describe("transport runtime detection & errors", () => {
-  it("detects standard browser vs MyGo custom scheme and Android bridge", () => {
-    expect(
-      detectMyGoRuntime({
-        location: { protocol: "https:", hostname: "ustb.example.com" },
-      } as unknown as Window)
-    ).toBe(false);
-    expect(
-      detectMyGoRuntime({
-        location: { protocol: "mygo:", hostname: "localhost" },
-      } as unknown as Window)
-    ).toBe(true);
-    expect(
-      detectMyGoRuntime({
-        mygoAndroid: {},
-        location: { protocol: "https:", hostname: "mygo.localhost" },
-      } as unknown as Window)
-    ).toBe(true);
+  it("uses official mygo-runtime detection", () => {
+    expect(api.isDirectClient()).toBe(false);
+    vi.stubGlobal("mygo", { callWith: vi.fn() });
+    expect(api.isDirectClient()).toBe(true);
   });
 
   it("classifies 401, abort, timeout, and extracts error messages safely", () => {
@@ -55,6 +41,51 @@ describe("transport runtime detection & errors", () => {
     expect(getErrorMessage({ message: "对象消息" })).toBe("对象消息");
     expect(getErrorMessage("", "默认提示")).toBe("默认提示");
     expect(getErrorMessage(null, "兜底")).toBe("兜底");
+  });
+});
+
+describe("transport MyGo IPC native cancellation & session errors", () => {
+  it("forwards AbortSignal to mygo callWith on caller abort and timeout", async () => {
+    vi.useFakeTimers();
+    const callWith = vi.fn((_method: string, _args: unknown[], opts?: { signal?: AbortSignal }) => {
+      return new Promise((_resolve, reject) => {
+        opts?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      });
+    });
+    vi.stubGlobal("mygo", { callWith });
+
+    const controller = new AbortController();
+    const aborted = api.getGrades("", "", "算法", 1, 50, { signal: controller.signal });
+    controller.abort();
+    await expect(aborted).rejects.toSatisfy(isAbortError);
+    expect(callWith).toHaveBeenCalledWith(
+      "AppService.GetGrades",
+      ["", "", "算法", 1, 50],
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(callWith.mock.calls[0][2]?.signal?.aborted).toBe(true);
+
+    const timedOut = api.submitCart("bx-b-b", { timeoutMs: 250 });
+    const expectation = expect(timedOut).rejects.toMatchObject({ status: 408, isTimeout: true });
+    await vi.advanceTimersByTimeAsync(260);
+    await expectation;
+    expect(callWith).toHaveBeenCalledTimes(2);
+    expect(callWith.mock.calls[1][2]?.signal?.aborted).toBe(true);
+  });
+
+  it("clears session cache and notifies unauthorized handler on IPC session expiry", async () => {
+    vi.stubGlobal("mygo", {
+      callWith: vi.fn().mockRejectedValue(new Error("登录已失效，请重新登录")),
+    });
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    sessionCache.set("terms", [{ code: "2026-2027-1" }], 60_000);
+
+    await expect(api.getTerms()).rejects.toMatchObject({ isSessionExpired: true });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(sessionCache.size()).toBe(0);
   });
 });
 
