@@ -5,7 +5,7 @@
 - **全站 UX/UI 重塑与实机细节打磨已合入 `main`**：采用 **方案 B（Apple / macOS 通透美学 + Mantine 9）** 完成全站前端重构，清理全仓过度测试，并已修复真实环境联调中暴露的校园网校内直连与校外 WebVPN（`elib.ustb.edu.cn`）双步登录、动态验证码与多端会话接管、单列设备管理与账单布局、通知公告列表排版与居中阅读弹窗，以及安卓端安全区双重叠加导致的顶部留白问题。
 - **MyGo 运行时已升级至 `v1.0.0-beta.17` 并清理旧兼容代码**：`go.mod` 与 `web/package.json` 精确锁齐 `v1.0.0-beta.17` / `1.0.0-beta.17`；`web/src/lib/transport.ts` 改用官方 `isMyGo()` 与 `Cancellable.with({ signal })` 原生透传取消至 Go `context.Context`，移除手写运行时探测与 JS 侧假超时包装；移除 CSS `-webkit-app-region` 兼容前缀与 `theme-init.js` 内部桥接探测；`mygo.json` 补齐 `splashDark`。
 - **全端验证与构建产物**：9 项架构护栏、Go 竞态单测、56 项前端核心单测、隔离网页 E2E（8 用例）、`mygo vet` 全部通过；macOS（`build/darwin-arm64/北科教务.app` 与 `.dmg`）、Windows / Linux、Android（`build/android/ustb-manager-1.0.0.apk`）及网页服务端（`build/web/ustb-web*`）已全部按 `beta.17` 重建，安卓包已安装至本机直连真机（`PKJ110`）。
-- **远端与线上状态**：所有改动仅在本地提交，尚未推送远端，也未同步至线上 `https://zio.cc.cd/`（`rn` 上 `ustb-web.service`）。
+- **远端与线上状态**：准备发布 **`v1.1.0`** 正式版本，推送 `main` 与 `v1.1.0` 标签触发 GitHub Actions 五端正式签名发布，并同步更新线上网页版 `https://zio.cc.cd/`。
 
 ## 关键决策
 
