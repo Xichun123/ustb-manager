@@ -5,13 +5,13 @@ import type { CookieLoginState } from "./useCookieLogin";
 export function CookieLoginForm({ cookie }: { cookie: CookieLoginState }) {
   return (
     <form
-      className="space-y-4"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         void cookie.submit();
       }}
     >
-      <div className="rounded-2xl bg-[var(--bg-subtle)]/80 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+      <div className="rounded-2xl bg-[var(--bg-subtle)]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
         从已登录的{" "}
         <code className="font-mono font-semibold text-[var(--text-primary)]">byyt.ustb.edu.cn</code>{" "}
         浏览器会话复制 Cookie，然后粘贴到下方。
@@ -20,7 +20,7 @@ export function CookieLoginForm({ cookie }: { cookie: CookieLoginState }) {
       <Textarea
         id="login-cookie"
         label="教务会话 Cookie"
-        rows={5}
+        rows={4}
         radius="lg"
         value={cookie.text}
         onChange={(e) => cookie.setText(e.currentTarget.value)}

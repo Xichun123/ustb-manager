@@ -16,8 +16,8 @@ export function QRLoginPanel({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center py-2">
-      <div className="relative grid size-52 place-items-center overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-white p-3.5 shadow-[0_2px_10px_rgba(0,0,0,0.04)]">
+    <div className="flex flex-col items-center py-1">
+      <div className="relative grid size-44 place-items-center overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-white p-3 shadow-[0_2px_10px_rgba(0,0,0,0.04)]">
         {qr?.qrImageBase64 ? (
           <img
             src={qr.qrImageBase64}
@@ -40,11 +40,11 @@ export function QRLoginPanel({
         )}
       </div>
 
-      <p role="status" className="mt-4 text-center text-sm font-medium text-[var(--text-primary)]">
+      <p role="status" className="mt-3 text-center text-sm font-medium text-[var(--text-primary)]">
         {statusText}
       </p>
       {!expired && (
-        <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading} className="mt-2">
+        <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading} className="mt-1">
           <RefreshCw size={14} className={loading ? "motion-safe:animate-spin" : ""} />
           刷新二维码
         </Button>

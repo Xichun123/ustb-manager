@@ -114,11 +114,13 @@
     text-autospace: normal;
     -webkit-tap-highlight-color: transparent;
     font-variant-numeric: tabular-nums;
+    overscroll-behavior: none;
   }
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     overflow-wrap: break-word;
+    overscroll-behavior: none;
   }
   button:not(:disabled),
   select:not(:disabled) {
