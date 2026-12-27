@@ -202,7 +202,13 @@ export function ProgressCourses({
   })();
 
   return (
-    <DetailPanel label={`${group.name}课程明细`} onClose={onClose}>
+    <DetailPanel
+      modal
+      size={600}
+      label={`${group.name}课程明细`}
+      onClose={onClose}
+      className="max-h-[min(82dvh,44rem)]"
+    >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 className="break-words text-base font-semibold leading-snug text-[var(--text-primary)]">

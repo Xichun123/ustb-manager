@@ -197,7 +197,7 @@ export default function App() {
                   <CalendarPage onBack={back} onSessionExpired={handleSessionExpired} />
                 )}
                 {route === "progress" && (
-                  <ProgressPage onBack={back} onSessionExpired={handleSessionExpired} />
+                  <ProgressPage onSessionExpired={handleSessionExpired} />
                 )}
                 {route === "selection" && (
                   <SelectionPage

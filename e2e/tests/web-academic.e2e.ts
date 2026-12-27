@@ -294,13 +294,23 @@ test.describe("Web Academic Core Flows", () => {
     await expect(browser.locator('time[datetime="2026-10-15"]')).toHaveCount(0);
     await browser.unrouteAll();
 
-    // --- 5. Progress: unmet filter, module pagination & category attribution modal ---
+    // --- 5. Progress: category grid, unmet filter, module tree pagination & modal ---
     await screen.getByRole("radio", "学业").click();
     await screen.getByRole("button", "培养方案").click();
-    await expect(screen.getByText("通识教育课程")).toBeVisible({ timeout: 8_000 });
-    await expect(screen.getByText("教务暂未公布")).toBeVisible();
+    await expect(screen.getByText("教务暂未公布")).toBeVisible({ timeout: 8_000 });
+    await expect(screen.getByRole("button", "查看实践教学的学分归属")).toBeVisible();
 
-    const unmetToggle = screen.getByRole("button", "仅看未达标").first();
+    await screen.getByRole("button", "查看实践教学的学分归属").click();
+    await screen.getByRole("button", "未获得 (1)").click();
+    await expect(screen.getByText("综合实训")).toBeVisible();
+    await expect(screen.getByText("工程实践与创新")).toHaveCount(0);
+    await screen.getByRole("button", "关闭").click();
+    await expect(browser.locator("[role=dialog]")).toHaveCount(0);
+
+    await screen.getByRole("button", /课程模块/).click();
+    await expect(screen.getByText("通识教育课程")).toBeVisible({ timeout: 8_000 });
+
+    const unmetToggle = screen.getByRole("button", "仅看未达标");
     await unmetToggle.click();
     await expect(screen.getByText("通识教育课程")).toHaveCount(0);
     await expect(screen.getByText("专业教育课程")).toBeVisible();
@@ -311,11 +321,6 @@ test.describe("Web Academic Core Flows", () => {
     await screen.getByRole("button", "下一页").click();
     await expect(screen.getByText("工程设计专题")).toBeVisible();
     await screen.getByRole("button", "关闭").click();
-
-    await screen.getByRole("button", "查看实践教学的学分归属").click();
-    await screen.getByRole("button", "未获得 (1)").click();
-    await expect(screen.getByText("综合实训")).toBeVisible();
-    await expect(screen.getByText("工程实践与创新")).toHaveCount(0);
-    await screen.getByRole("button", "关闭").click();
+    await expect(browser.locator("[role=dialog]")).toHaveCount(0);
   });
 });

@@ -102,7 +102,13 @@ export function getWorkspaceForRoute(route: RouteKey): WorkspaceDef | null {
 
 export function getCanvasWidthClass(route: RouteKey): string {
   if (route === "today" || route === "profile") return "app-content-narrow";
-  if (route === "exams" || route === "calendar" || route === "wifi" || route === "grades")
+  if (
+    route === "exams" ||
+    route === "calendar" ||
+    route === "wifi" ||
+    route === "grades" ||
+    route === "progress"
+  )
     return "app-content-medium";
   return "app-content-wide";
 }
