@@ -18,10 +18,14 @@ func registerWifiRoutes(r *routes) {
 	type wifiStartIn struct {
 		Body struct {
 			PreferMode string `json:"preferMode,omitempty" maxLength:"32"`
+			PrevToken  string `json:"prevToken,omitempty" maxLength:"256"`
 		}
 	}
 	handle(r, http.MethodPost, "/api/wifi/login/start", "start-wifi-login",
 		func(ctx context.Context, in *wifiStartIn) (*domain.WifiLoginChallenge, error) {
+			if in.Body.PrevToken != "" {
+				return svc.RefreshWifiLogin(ctx, in.Body.PreferMode, in.Body.PrevToken)
+			}
 			return svc.StartWifiLogin(ctx, in.Body.PreferMode)
 		})
 

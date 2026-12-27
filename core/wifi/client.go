@@ -31,6 +31,7 @@ type ChallengeState struct {
 	Mode            string // direct | webvpn
 	BaseURL         string
 	Cookie          string
+	CookiePath      string
 	Checkcode       string
 	CaptchaRequired bool
 	VerifyURL       string
@@ -179,10 +180,25 @@ func buildCookieHeader(cookie, mode string) string {
 	return "JSESSIONID=" + cookie
 }
 
+func defaultCookiePath(mode string) string {
+	if mode == "webvpn" {
+		return "/"
+	}
+	return "/Self"
+}
+
 func parseCookiesForJar(cookie, mode string) []*http.Cookie {
+	return parseCookiesForJarWithPath(cookie, mode, "")
+}
+
+func parseCookiesForJarWithPath(cookie, mode, cookiePath string) []*http.Cookie {
 	trimmed := strings.TrimSpace(cookie)
 	if trimmed == "" {
 		return nil
+	}
+	resolvedPath := strings.TrimSpace(cookiePath)
+	if resolvedPath == "" {
+		resolvedPath = defaultCookiePath(mode)
 	}
 	if strings.Contains(trimmed, "=") {
 		parts := strings.Split(trimmed, ";")
@@ -195,7 +211,7 @@ func parseCookiesForJar(cookie, mode string) []*http.Cookie {
 			k = strings.TrimSpace(k)
 			v = strings.TrimSpace(v)
 			if k != "" {
-				out = append(out, &http.Cookie{Name: k, Value: v, Path: "/"})
+				out = append(out, &http.Cookie{Name: k, Value: v, Path: resolvedPath})
 			}
 		}
 		return out
@@ -204,23 +220,45 @@ func parseCookiesForJar(cookie, mode string) []*http.Cookie {
 		return []*http.Cookie{
 			{Name: "show_vpn", Value: "0", Path: "/"},
 			{Name: "show_faq", Value: "0", Path: "/"},
-			{Name: WebVPNCookieName, Value: trimmed, Path: "/"},
+			{Name: WebVPNCookieName, Value: trimmed, Path: resolvedPath},
 		}
 	}
 	return []*http.Cookie{
-		{Name: "JSESSIONID", Value: trimmed, Path: "/"},
+		{Name: "JSESSIONID", Value: trimmed, Path: resolvedPath},
 	}
 }
 
 func extractSessionCookie(cookies []*http.Cookie, mode string) string {
+	val, _ := extractSessionCookieAndPath(cookies, mode)
+	return val
+}
+
+func extractSessionCookieAndPath(cookies []*http.Cookie, mode string) (string, string) {
 	target := "JSESSIONID"
 	if mode == "webvpn" {
 		target = WebVPNCookieName
 	}
-	for _, ck := range cookies {
+	for i := len(cookies) - 1; i >= 0; i-- {
+		ck := cookies[i]
 		if ck.Name == target && ck.Value != "" {
-			return ck.Value
+			return ck.Value, strings.TrimSpace(ck.Path)
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// latestSessionCookieFromResponse walks the HTTP redirect chain from newest to oldest
+// so rotated session cookies (e.g. Set-Cookie on a 302 login redirect) and their exact Path
+// are captured even when the final 200 response emits no Set-Cookie header.
+func latestSessionCookieFromResponse(resp *http.Response, mode string) (string, string) {
+	for cur := resp; cur != nil; {
+		if val, path := extractSessionCookieAndPath(cur.Cookies(), mode); val != "" {
+			return val, path
+		}
+		if cur.Request == nil {
+			break
+		}
+		cur = cur.Request.Response
+	}
+	return "", ""
 }

@@ -64,10 +64,11 @@ type Service struct {
 
 	clients     *byytClientPool
 	sessionGate *sessionGate
-	qrPool      *challengePool[*qrPending]
-	smsPool     *challengePool[*smsPending]
-	wifiPool    *challengePool[*wifi.ChallengeState]
-	wifiClient  *wifi.Client
+	qrPool        *challengePool[*qrPending]
+	smsPool       *challengePool[*smsPending]
+	wifiPool      *challengePool[*wifi.ChallengeState]
+	wifiRetryPool *challengePool[*domain.WifiLoginChallenge]
+	wifiClient    *wifi.Client
 
 	wifiGenSeq      atomic.Uint64
 	wifiGenMu       sync.Mutex
@@ -135,6 +136,7 @@ func NewService(store *storage.Store, opts Options) *Service {
 	s.qrPool = newChallengePool[*qrPending](defaultMaxChallenges, defaultChallengeTTL, nowFn)
 	s.smsPool = newChallengePool[*smsPending](defaultMaxChallenges, defaultChallengeTTL, nowFn)
 	s.wifiPool = newChallengePool[*wifi.ChallengeState](defaultMaxChallenges, defaultChallengeTTL, nowFn)
+	s.wifiRetryPool = newChallengePool[*domain.WifiLoginChallenge](defaultMaxChallenges, defaultChallengeTTL, nowFn)
 	return s
 }
 
@@ -192,6 +194,7 @@ func (s *Service) runCleanupOnce(ctx context.Context) {
 	s.qrPool.purgeExpired(now)
 	s.smsPool.purgeExpired(now)
 	s.wifiPool.purgeExpired(now)
+	s.wifiRetryPool.purgeExpired(now)
 	s.clients.purgeIdle(now)
 	if s.store != nil {
 		purgeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -221,6 +224,7 @@ func (s *Service) Close() error {
 	s.qrPool.clear()
 	s.smsPool.clear()
 	s.wifiPool.clear()
+	s.wifiRetryPool.clear()
 	return nil
 }
 

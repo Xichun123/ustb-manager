@@ -565,13 +565,21 @@ export const api = {
   // ---- Campus network (independent login; its 401s never sign out of BYYT) ----
   getWifiPortalStatus: (o?: O) =>
     call<WifiPortalStatus>(() => AppService.getWifiPortalStatus(), get("/api/wifi/portal"), o, PUBLIC),
-  startWifiLogin: (preferMode = "", o?: O) =>
-    call<WifiLoginChallenge>(
-      () => AppService.startWifiLogin(preferMode),
-      post("/api/wifi/login/start", { preferMode }),
+  startWifiLogin: (preferMode = "", o?: O & { prevToken?: string }) => {
+    const prevToken = o?.prevToken?.trim() ?? "";
+    return call<WifiLoginChallenge>(
+      () =>
+        prevToken
+          ? AppService.refreshWifiLogin(preferMode, prevToken)
+          : AppService.startWifiLogin(preferMode),
+      post(
+        "/api/wifi/login/start",
+        prevToken ? { preferMode, prevToken } : { preferMode }
+      ),
       o,
       PUBLIC
-    ),
+    );
+  },
   verifyWifiLogin: (
     token: string,
     account: string,

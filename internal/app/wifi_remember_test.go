@@ -171,3 +171,96 @@ func TestWifiRememberPasswordAutoReloginAndForget(t *testing.T) {
 		t.Fatalf("expected cleared WifiSaved status, got %+v", afterForget)
 	}
 }
+
+func TestWifiLoginEscalatesToCaptchaAcrossRetryPoolAndSilentRelogin(t *testing.T) {
+	const (
+		sessionKey = "local-wifi-captcha-escalation"
+		account    = "U202400001"
+		password   = "demo-campus-secret"
+	)
+
+	var (
+		sessionNeedsCaptcha atomic.Bool
+		validCookie         atomic.Value
+		randomSeq           atomic.Int32
+	)
+	validCookie.Store("")
+
+	svc, _ := wifiTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Self/login/":
+			if !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID=SID_ESCALATE") {
+				http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_ESCALATE", Path: "/Self"})
+			}
+			if sessionNeedsCaptcha.Load() {
+				_, _ = w.Write([]byte(`<form><input type="hidden" name="checkcode" value="chk-cap"><div class="form-group" id="randomDiv" data-trytimes="1"></div></form>
+				<script>(function (tip) { if (tip) { $(html).appendTo("#errorTip"); } })('请输入验证码');</script>`))
+				return
+			}
+			_, _ = w.Write([]byte(`<form><input type="hidden" name="checkcode" value="chk-init"><div class="form-group hide" id="randomDiv" data-trytimes=""></div></form>`))
+		case "/Self/login/randomCode":
+			n := randomSeq.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', byte(n)})
+		case "/Self/login/verify":
+			_ = r.ParseForm()
+			if r.FormValue("code") == "" {
+				sessionNeedsCaptcha.Store(true)
+				http.Redirect(w, r, "/Self/login/", http.StatusFound)
+				return
+			}
+			if r.FormValue("checkcode") == "chk-cap" && r.FormValue("code") == "9988" {
+				validCookie.Store("SID_OK")
+				http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_OK", Path: "/Self"})
+				http.Redirect(w, r, "/Self/dashboard", http.StatusFound)
+				return
+			}
+			http.Redirect(w, r, "/Self/login/", http.StatusFound)
+		case "/Self/dashboard":
+			want, _ := validCookie.Load().(string)
+			if want == "" || !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID="+want) {
+				http.Redirect(w, r, "/Self/login/", http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202400001","leftMoney":18.5,"useFlow":1024,"leftFlow":2048,"userStatus":"正常","packageName":"校园网"});</script>`))
+		default:
+			_, _ = w.Write([]byte(`{"rows":[]}`))
+		}
+	})
+
+	ctx := context.Background()
+
+	// 1. Initial start has hidden captcha; verify escalates with exact error and stashes NextChallenge.
+	ch, err := svc.StartWifiLogin(ctx, "direct")
+	if err != nil || ch.CaptchaRequired {
+		t.Fatalf("StartWifiLogin: ch=%+v err=%v", ch, err)
+	}
+	if _, err := svc.VerifyWifiLogin(ctx, sessionKey, ch.Token, account, password, "", true); err == nil || err.Error() != "请输入验证码" {
+		t.Fatalf("expected '请输入验证码' error, got %v", err)
+	}
+
+	// 2. RefreshWifiLogin with failed token immediately yields the session-preserved captcha challenge.
+	retryCh, err := svc.RefreshWifiLogin(ctx, "direct", ch.Token)
+	if err != nil || !retryCh.CaptchaRequired || retryCh.CaptchaBase64 == "" {
+		t.Fatalf("expected revealed captcha on RefreshWifiLogin, got ch=%+v err=%v", retryCh, err)
+	}
+
+	// 3. Clicking captcha refresh rotates the PNG in-place without dropping CaptchaRequired.
+	rotatedCh, err := svc.RefreshWifiLogin(ctx, "direct", retryCh.Token)
+	if err != nil || !rotatedCh.CaptchaRequired || rotatedCh.CaptchaBase64 == retryCh.CaptchaBase64 {
+		t.Fatalf("expected in-place captcha PNG rotation, got ch=%+v err=%v", rotatedCh, err)
+	}
+
+	// 4. Submitting with the captcha succeeds and persists remembered credentials.
+	st, err := svc.VerifyWifiLogin(ctx, sessionKey, rotatedCh.Token, account, password, "9988", true)
+	if err != nil || !st.WifiAuthenticated || !st.WifiSaved {
+		t.Fatalf("VerifyWifiLogin with escalated captcha failed: st=%+v err=%v", st, err)
+	}
+
+	// 5. If session later expires and server requires captcha mid-relogin, silent relogin returns ErrSessionExpired (not false password-changed error).
+	validCookie.Store("EXPIRED_NOW")
+	sessionNeedsCaptcha.Store(false)
+	if _, err := svc.GetWifiDashboard(ctx, sessionKey, 2026); !errors.Is(err, domain.ErrSessionExpired) {
+		t.Fatalf("expected ErrSessionExpired when silent relogin hits captcha gate, got %v", err)
+	}
+}

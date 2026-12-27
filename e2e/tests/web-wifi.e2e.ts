@@ -83,12 +83,54 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
   }) => {
     await loginFast(app, browser, "/#wifi");
 
-    // 1. Campus WiFi portal + login with remembered password
+    // 1. Campus WiFi portal + dynamic captcha escalation on retry + login with remembered password
     await expect(screen.getByText("本机校园网实时状态")).toBeVisible({ timeout: 10_000 });
     await expect(screen.getByText("校内网关已认证")).toBeVisible();
     await expect(screen.getByText("¥ 12.50")).toBeVisible();
+
+    const startPayloads: Array<{ preferMode?: string; prevToken?: string }> = [];
+    let simulatedCaptchaGate = true;
+    await browser.route(/\/api\/wifi\/login\/start$/, async (route) => {
+      const payload = route.request.postData
+        ? (JSON.parse(route.request.postData) as { preferMode?: string; prevToken?: string })
+        : {};
+      startPayloads.push(payload);
+      if (payload.prevToken) {
+        await route.fulfill({
+          json: {
+            token: "escalated-captcha-token",
+            mode: "direct",
+            captchaRequired: true,
+            captchaBase64:
+              "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+          },
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await browser.route(/\/api\/wifi\/login\/verify$/, async (route) => {
+      if (simulatedCaptchaGate) {
+        simulatedCaptchaGate = false;
+        await route.fulfill({ status: 400, json: { detail: "请输入验证码" } });
+        return;
+      }
+      await route.continue();
+    });
+
     await screen.getByPlaceholder("校园网密码").fill("mock-wifi-pass");
     await screen.getByRole("checkbox", /记住密码/).click();
+    await screen.getByRole("button", "登录校园网自助服务").click();
+
+    // Failed attempt surfaces real Dr.COM tip and immediately reveals captcha input using prevToken
+    await expect(screen.getByText("请输入验证码")).toBeVisible({ timeout: 5_000 });
+    await expect(screen.getByRole("textbox", "图形验证码")).toBeVisible({ timeout: 5_000 });
+    expect(startPayloads.some((p) => Boolean(p.prevToken))).toBe(true);
+
+    // Clear route mocks and complete real backend login on fresh challenge
+    await browser.unrouteAll();
+    await screen.getByRole("button", "刷新图形验证码").click();
+    await expect(screen.getByRole("button", "登录校园网自助服务")).toBeEnabled({ timeout: 5_000 });
     await screen.getByRole("button", "登录校园网自助服务").click();
 
     await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });

@@ -82,29 +82,35 @@ export function useWifiSession(defaultAccount = "") {
     }
   }, []);
 
-  const loadCaptcha = useCallback(async (mode: WifiChannel, preserveError = false) => {
-    challengeAbort.current?.abort();
-    const controller = new AbortController();
-    challengeAbort.current = controller;
-    const req = ++challengeSeq.current;
-    if (!preserveError) setError(null);
-    setChallenge(null);
-    setChallengeLoading(true);
-    try {
-      const ch = await api.startWifiLogin(mode, { signal: controller.signal });
-      if (!mountedRef.current || req !== challengeSeq.current) return;
-      setChallenge(ch);
-      setCaptcha("");
-    } catch (e) {
-      if (!mountedRef.current || req !== challengeSeq.current || isAbortError(e)) return;
-      setChallenge(null);
-      if (!preserveError) {
-        setError(getErrorMessage(e, "无法连接校园网登录服务，请切换通道或重试"));
+  const loadCaptcha = useCallback(
+    async (mode: WifiChannel, preserveError = false, prevToken = "") => {
+      challengeAbort.current?.abort();
+      const controller = new AbortController();
+      challengeAbort.current = controller;
+      const req = ++challengeSeq.current;
+      if (!preserveError) setError(null);
+      if (!prevToken) setChallenge(null);
+      setChallengeLoading(true);
+      try {
+        const ch = await api.startWifiLogin(mode, {
+          signal: controller.signal,
+          prevToken,
+        });
+        if (!mountedRef.current || req !== challengeSeq.current) return;
+        setChallenge(ch);
+        setCaptcha("");
+      } catch (e) {
+        if (!mountedRef.current || req !== challengeSeq.current || isAbortError(e)) return;
+        setChallenge(null);
+        if (!preserveError) {
+          setError(getErrorMessage(e, "无法连接校园网登录服务，请切换通道或重试"));
+        }
+      } finally {
+        if (mountedRef.current && req === challengeSeq.current) setChallengeLoading(false);
       }
-    } finally {
-      if (mountedRef.current && req === challengeSeq.current) setChallengeLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   const loadDashboard = useCallback(
     async (
@@ -194,12 +200,13 @@ export function useWifiSession(defaultAccount = "") {
     const usingSaved = canUseSavedPassword(wifiSaved, savedAccount, account, password);
     if (!challenge || submitting || challengeLoading) return;
     if (!account.trim() || (!password && !usingSaved)) return;
+    const attemptToken = challenge.token;
     setSubmitting(true);
     setError(null);
     setNotice(null);
     try {
       const auth = await api.verifyWifiLogin(
-        challenge.token,
+        attemptToken,
         account.trim(),
         password,
         captcha.trim(),
@@ -215,7 +222,7 @@ export function useWifiSession(defaultAccount = "") {
     } catch (e) {
       if (!mountedRef.current) return;
       setError(getErrorMessage(e, "校园网登录失败，请检查账号或验证码"));
-      void loadCaptcha(preferModeRef.current, true);
+      void loadCaptcha(preferModeRef.current, true, attemptToken);
     } finally {
       if (mountedRef.current) setSubmitting(false);
     }
@@ -304,7 +311,12 @@ export function useWifiSession(defaultAccount = "") {
     setRemember,
     setPendingUnbind,
     loadPortal,
-    refreshCaptcha: () => loadCaptcha(preferModeRef.current),
+    refreshCaptcha: () =>
+      loadCaptcha(
+        preferModeRef.current,
+        false,
+        challenge?.captchaRequired ? challenge.token : ""
+      ),
     refreshDashboard: () => loadDashboard(billYearRef.current, { keepExistingOnError: true }),
     changeMode,
     changeBillYear,

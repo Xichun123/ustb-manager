@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionIcon, Checkbox, TextInput } from "@mantine/core";
 import type { WifiLoginChallenge } from "../../lib/transport";
 import { canUseSavedPassword, type WifiChannel } from "../../lib/wifi";
@@ -50,6 +50,16 @@ export function WifiLoginCard({
   onSubmit,
 }: WifiLoginCardProps) {
   const [showPassword, setShowPassword] = useState(false);
+  const captchaInputRef = useRef<HTMLInputElement>(null);
+  const prevCaptchaRequiredRef = useRef(false);
+
+  const captchaRequired = Boolean(challenge?.captchaRequired);
+  useEffect(() => {
+    if (captchaRequired && !prevCaptchaRequiredRef.current) {
+      captchaInputRef.current?.focus();
+    }
+    prevCaptchaRequiredRef.current = captchaRequired;
+  }, [captchaRequired]);
 
   const usingSavedPassword = canUseSavedPassword(
     wifiSaved,
@@ -201,6 +211,7 @@ export function WifiLoginCard({
               </label>
               <div className="flex items-center gap-2.5">
                 <TextInput
+                  ref={captchaInputRef}
                   id="wifi-captcha"
                   type="text"
                   name="wifiCaptcha"
@@ -229,7 +240,9 @@ export function WifiLoginCard({
                     <img
                       src={challenge.captchaBase64}
                       alt="图形验证码"
-                      className="h-full w-full object-contain"
+                      className={`h-full w-full object-contain transition-opacity ${
+                        challengeLoading ? "opacity-50" : ""
+                      }`}
                     />
                   ) : (
                     <span className="text-xs text-[#6e6e73]">刷新</span>

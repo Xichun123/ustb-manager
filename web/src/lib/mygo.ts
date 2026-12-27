@@ -560,6 +560,7 @@ export const AppService = {
   queryCart: bind<[string], SelectionCoursePage | null>("AppService.QueryCart", (methodCode: string) => [methodCode]),
   querySelectedCourses: bind<[], SelectionCoursePage | null>("AppService.QuerySelectedCourses", () => []),
   querySelectionLogs: bind<[], SelectionLogItem[]>("AppService.QuerySelectionLogs", () => []),
+  refreshWifiLogin: bind<[string, string], WifiLoginChallenge | null>("AppService.RefreshWifiLogin", (preferMode: string, prevToken: string) => [preferMode, prevToken]),
   removeFromCart: bind<[string, string[]], SelectionActionResult | null>("AppService.RemoveFromCart", (methodCode: string, actionIDs: string[]) => [methodCode, actionIDs]),
   selectCourse: bind<[string, string], SelectionActionResult | null>("AppService.SelectCourse", (methodCode: string, actionID: string) => [methodCode, actionID]),
   sendSMSCode: bind<[string, string, number, number], void>("AppService.SendSMSCode", (challengeID: string, phone: string, x: number, y: number) => [challengeID, phone, x, y]),

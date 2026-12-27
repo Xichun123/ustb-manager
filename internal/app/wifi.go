@@ -102,6 +102,42 @@ func (s *Service) StartWifiLogin(ctx context.Context, preferMode string) (*domai
 	return ch, nil
 }
 
+// RefreshWifiLogin continues a failed WiFi login on the preserved server session
+// (e.g. when Dr.COM reveals a captcha after a failed attempt) or refreshes an active
+// captcha PNG in-place without resetting server-side trytimes state.
+func (s *Service) RefreshWifiLogin(ctx context.Context, preferMode, prevToken string) (*domain.WifiLoginChallenge, error) {
+	mode := strings.TrimSpace(preferMode)
+	prev := strings.TrimSpace(prevToken)
+	if prev != "" {
+		if nextCh, ok := s.wifiRetryPool.take(prev); ok && nextCh != nil {
+			if mode == "" || nextCh.Mode == mode {
+				if _, exists := s.wifiPool.get(nextCh.Token); exists {
+					return nextCh, nil
+				}
+			}
+		}
+		if state, ok := s.wifiPool.take(prev); ok && state != nil {
+			if state.CaptchaRequired && (mode == "" || state.Mode == mode) {
+				ch, nextState, err := s.wifiClient.RefreshChallengeCaptcha(ctx, state)
+				if err == nil && ch != nil && nextState != nil {
+					token, tokErr := storage.RandomToken()
+					if tokErr != nil {
+						return nil, tokErr
+					}
+					ch.Token = token
+					nextState.Token = token
+					s.wifiPool.put(token, nextState)
+					return ch, nil
+				}
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+			}
+		}
+	}
+	return s.StartWifiLogin(ctx, preferMode)
+}
+
 // VerifyWifiLogin completes Campus WiFi login and atomically merges WiFi credentials into SQLite
 // without overwriting concurrent BYYT session updates.
 func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, account, password, captchaCode string, remember bool) (*domain.AuthStatus, error) {
@@ -132,6 +168,17 @@ func (s *Service) VerifyWifiLogin(ctx context.Context, sessionKey, token, accoun
 
 	cookie, mode, err := s.wifiClient.VerifyLoginWithHash(ctx, state, account, passwordMD5, captchaCode)
 	if err != nil {
+		var loginErr *wifi.LoginFailedError
+		if errors.As(err, &loginErr) && loginErr.NextChallenge != nil && loginErr.NextState != nil {
+			if nextToken, tokErr := storage.RandomToken(); tokErr == nil {
+				nextCh := *loginErr.NextChallenge
+				nextCh.Token = nextToken
+				nextState := *loginErr.NextState
+				nextState.Token = nextToken
+				s.wifiPool.put(nextToken, &nextState)
+				s.wifiRetryPool.put(token, &nextCh)
+			}
+		}
 		return nil, err
 	}
 
@@ -280,6 +327,10 @@ func (s *Service) executeSilentWifiRelogin(
 	if loginErr != nil {
 		if domain.IsUnavailable(loginErr) {
 			return "", "", loginErr
+		}
+		var lf *wifi.LoginFailedError
+		if errors.As(loginErr, &lf) && lf.NextChallenge != nil && lf.NextChallenge.CaptchaRequired && !strings.Contains(lf.Message, "密码") {
+			return "", "", domain.ErrSessionExpired
 		}
 		_ = s.store.UpdateSession(ctx, sessionKey, func(cur *storage.StoredSession) (*storage.StoredSession, error) {
 			if !s.isWifiGenCurrent(sessionKey, startGen) || cur == nil {

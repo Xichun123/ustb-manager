@@ -170,6 +170,10 @@ func (a *AppService) StartWifiLogin(ctx context.Context, preferMode string) (*do
 	return a.svc.StartWifiLogin(ctx, preferMode)
 }
 
+func (a *AppService) RefreshWifiLogin(ctx context.Context, preferMode, prevToken string) (*domain.WifiLoginChallenge, error) {
+	return a.svc.RefreshWifiLogin(ctx, preferMode, prevToken)
+}
+
 func (a *AppService) VerifyWifiLogin(ctx context.Context, token, account, password, captchaCode string, remember bool) (*domain.AuthStatus, error) {
 	return a.svc.VerifyWifiLogin(ctx, storage.DefaultLocalSessionID, token, account, password, captchaCode, remember)
 }

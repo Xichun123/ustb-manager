@@ -312,19 +312,23 @@ func TestParsePortalStatusAndHiddenCaptcha(t *testing.T) {
 		t.Fatalf("FetchPortalStatus must block redirects, got %+v targetHits=%d", got, redirectTargetHits.Load())
 	}
 
-	// Verify hidden randomDiv yields CaptchaRequired=false, SKIPS /Self/login/randomCode, and allows login without captcha.
+	// Verify hidden randomDiv yields CaptchaRequired=false while still priming /Self/login/randomCode
+	// (matching Dr.COM's login page behavior) and allows login without captcha.
 	var randomCodeHits atomic.Int32
+	var randomCodeReferer atomic.Value
 	mux := http.NewServeMux()
 	mux.HandleFunc("/Self/login/", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_HIDDEN", Path: "/"})
-		w.Write([]byte(`<form><input type="hidden" name="checkcode" value="4321"><div class="form-group hide" id="randomDiv"></div></form>`))
+		http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_HIDDEN", Path: "/Self"})
+		w.Write([]byte(`<form><input type="hidden" name="checkcode" value="4321"><div class="form-group hide" id="randomDiv" data-trytimes=""></div></form>`))
 	})
 	mux.HandleFunc("/Self/login/randomCode", func(w http.ResponseWriter, r *http.Request) {
 		randomCodeHits.Add(1)
+		randomCodeReferer.Store(r.Header.Get("Referer"))
+		w.Header().Set("Content-Type", "image/png")
 		w.Write([]byte{0x89, 'P', 'N', 'G'})
 	})
 	mux.HandleFunc("/Self/login/verify", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_AUTH_OK", Path: "/"})
+		http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_AUTH_OK", Path: "/Self"})
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("/Self/dashboard", func(w http.ResponseWriter, r *http.Request) {
@@ -341,12 +345,130 @@ func TestParsePortalStatusAndHiddenCaptcha(t *testing.T) {
 	if ch.CaptchaRequired || ch.CaptchaBase64 != "" {
 		t.Fatalf("expected CaptchaRequired=false and empty captcha image, got %+v", ch)
 	}
-	if randomCodeHits.Load() != 0 {
-		t.Fatalf("expected 0 /Self/login/randomCode requests when captcha is hidden, got %d", randomCodeHits.Load())
+	if randomCodeHits.Load() != 1 {
+		t.Fatalf("expected 1 /Self/login/randomCode priming request even when captcha is hidden, got %d", randomCodeHits.Load())
+	}
+	if ref, _ := randomCodeReferer.Load().(string); !strings.Contains(ref, "/Self/login/") {
+		t.Fatalf("expected /Self/login/ Referer on randomCode request, got %q", ref)
+	}
+	if state.CookiePath != "/Self" {
+		t.Fatalf("expected preserved CookiePath=/Self, got %q", state.CookiePath)
 	}
 	cookie, _, err := c.VerifyLogin(context.Background(), state, "U202400001", "secret", "")
 	if err != nil || cookie == "" {
 		t.Fatalf("VerifyLogin without captcha failed: cookie=%q err=%v", cookie, err)
+	}
+}
+
+func TestWifiLoginDynamicCaptchaEscalationAndPathCookie(t *testing.T) {
+	var (
+		duplicateCookie atomic.Bool
+		randomCodeHits  atomic.Int32
+		sessionFailed   atomic.Bool
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/Self/login/", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID=SID_INIT") {
+			http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_INIT", Path: "/Self", HttpOnly: true})
+		}
+		if sessionFailed.Load() {
+			_, _ = w.Write([]byte(`<form action="/Self/login/verify" method="post">
+				<input type="hidden" name="checkcode" value="chk-2">
+				<div class="form-group" id="randomDiv" data-trytimes="1"></div>
+			</form>
+			<script>
+				(function (tip) {
+					if (tip != null && tip != "" && tip != "null") {
+						var html = ['<div>', tip, '</div>'].join("");
+						$(html).appendTo("#errorTip");
+					}
+				})('请输入验证码');
+			</script>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<form action="/Self/login/verify" method="post">
+			<input type="hidden" name="checkcode" value="chk-1">
+			<div class="form-group hide"
+				 id="randomDiv" data-trytimes=""></div>
+		</form>`))
+	})
+	mux.HandleFunc("/Self/login/randomCode", func(w http.ResponseWriter, r *http.Request) {
+		if strings.Count(r.Header.Get("Cookie"), "JSESSIONID=") != 1 {
+			duplicateCookie.Store(true)
+		}
+		n := randomCodeHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', byte(n)})
+	})
+	mux.HandleFunc("/Self/login/verify", func(w http.ResponseWriter, r *http.Request) {
+		if strings.Count(r.Header.Get("Cookie"), "JSESSIONID=") != 1 || !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID=SID_INIT") {
+			duplicateCookie.Store(true)
+		}
+		_ = r.ParseForm()
+		if r.FormValue("checkcode") == "chk-1" && r.FormValue("code") == "" {
+			sessionFailed.Store(true)
+			http.Redirect(w, r, "/Self/login/", http.StatusFound)
+			return
+		}
+		if r.FormValue("checkcode") == "chk-2" && r.FormValue("code") == "8421" {
+			http.SetCookie(w, &http.Cookie{Name: "JSESSIONID", Value: "SID_ROTATED", Path: "/Self", HttpOnly: true})
+			http.Redirect(w, r, "/Self/dashboard", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, "/Self/login/", http.StatusFound)
+	})
+	mux.HandleFunc("/Self/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		if strings.Count(r.Header.Get("Cookie"), "JSESSIONID=") != 1 || !strings.Contains(r.Header.Get("Cookie"), "JSESSIONID=SID_ROTATED") {
+			duplicateCookie.Store(true)
+			http.Redirect(w, r, "/Self/login/", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`<script>window.user=(function(u){return u;})({"userName":"U202400001","leftMoney":25.0,"useFlow":512,"userStatus":"正常","packageName":"校园网"});</script>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := wifi.NewClient(srv.URL, srv.URL, srv.Client())
+	ctx := context.Background()
+
+	// 1. Initial GET hides #randomDiv, yet primes /Self/login/randomCode.
+	ch, state, err := c.StartLoginChallenge(ctx, "direct")
+	if err != nil {
+		t.Fatalf("StartLoginChallenge: %v", err)
+	}
+	if ch.CaptchaRequired || randomCodeHits.Load() != 1 {
+		t.Fatalf("expected hidden captcha + 1 randomCode hit, got ch=%+v hits=%d", ch, randomCodeHits.Load())
+	}
+
+	// 2. First verify redirects back to /Self/login/ with exact Dr.COM error tip & revealed #randomDiv.
+	_, _, err = c.VerifyLogin(ctx, state, "U202400001", "secret", "")
+	var lf *wifi.LoginFailedError
+	if !errors.As(err, &lf) {
+		t.Fatalf("expected *wifi.LoginFailedError, got %T: %v", err, err)
+	}
+	if lf.Message != "请输入验证码" {
+		t.Fatalf("expected exact Dr.COM tip '请输入验证码', got %q", lf.Message)
+	}
+	if lf.NextChallenge == nil || !lf.NextChallenge.CaptchaRequired || !strings.HasPrefix(lf.NextChallenge.CaptchaBase64, "data:image/png;base64,") {
+		t.Fatalf("expected revealed captcha challenge, got %+v", lf.NextChallenge)
+	}
+	if lf.NextState == nil || lf.NextState.Cookie != "SID_INIT" || lf.NextState.Checkcode != "chk-2" {
+		t.Fatalf("expected preserved session state with chk-2, got %+v", lf.NextState)
+	}
+
+	// 3. In-place captcha refresh preserves SID_INIT and rotates the PNG.
+	refreshedCh, refreshedState, err := c.RefreshChallengeCaptcha(ctx, lf.NextState)
+	if err != nil || !refreshedCh.CaptchaRequired || refreshedCh.CaptchaBase64 == lf.NextChallenge.CaptchaBase64 {
+		t.Fatalf("expected new captcha PNG on same session, got ch=%+v err=%v", refreshedCh, err)
+	}
+
+	// 4. Retry with captcha succeeds and rotates Path=/Self cookie without duplicates.
+	cookie, mode, err := c.VerifyLogin(ctx, refreshedState, "U202400001", "secret", "8421")
+	if err != nil || cookie != "SID_ROTATED" || mode != "direct" {
+		t.Fatalf("expected rotated authenticated cookie, got cookie=%q mode=%q err=%v", cookie, mode, err)
+	}
+	if duplicateCookie.Load() {
+		t.Fatalf("detected duplicate or stale JSESSIONID cookie across Path=/Self redirects")
 	}
 }
 
