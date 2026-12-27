@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   api,
   getErrorMessage,
   isAbortError,
@@ -28,12 +29,14 @@ export function GradeDetails({
   onSessionExpired: () => void;
 }) {
   const [components, setComponents] = useState<GradeComponent[]>();
+  const [unavailableMsg, setUnavailableMsg] = useState<string>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setError(undefined);
+    setUnavailableMsg(undefined);
     void api
       .getGradeComponents(course.taskId, course.id, { signal: controller.signal })
       .then((result) => {
@@ -45,7 +48,12 @@ export function GradeDetails({
           onSessionExpired();
           return;
         }
-        setError(getErrorMessage(cause, "暂时无法查询评分明细"));
+        const msg = getErrorMessage(cause, "暂时无法查询评分明细");
+        if ((cause instanceof ApiError && cause.status === 403) || msg.includes("暂未开放")) {
+          setUnavailableMsg(msg);
+          return;
+        }
+        setError(msg);
       });
     return () => {
       controller.abort();
@@ -55,7 +63,7 @@ export function GradeDetails({
   const rankDetail = formatCourseRankDetail(course.rank, course.rankTotal);
 
   return (
-    <DetailPanel label={course.courseName} onClose={onClose}>
+    <DetailPanel modal label={course.courseName} onClose={onClose} className="max-w-md">
       <div className="border-b border-[var(--border-subtle)] p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -98,6 +106,8 @@ export function GradeDetails({
         <h3 className="text-[13px] font-semibold text-[var(--text-secondary)]">评分组成明细</h3>
         {error ? (
           <ErrorBanner message={error} onRetry={() => setAttempt((number) => number + 1)} />
+        ) : unavailableMsg ? (
+          <EmptyState compact title={unavailableMsg} />
         ) : !components ? (
           <SkeletonList rows={3} label="正在查询评分明细…" className="px-0 py-1" />
         ) : !components.length ? (

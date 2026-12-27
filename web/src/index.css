@@ -432,18 +432,11 @@
   .app-content {
     padding: 2rem 2rem 3rem;
   }
-  .notice-workspace,
-  .study-pane {
+  .notice-workspace {
     display: grid;
     gap: 1.5rem;
     align-items: start;
     grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
-  }
-  .study-pane {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .study-pane:has(> .detail-panel) {
-    grid-template-columns: minmax(0, 1fr) clamp(18rem, 25vw, 23rem);
   }
   .detail-panel {
     position: sticky;
