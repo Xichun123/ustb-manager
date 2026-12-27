@@ -12,8 +12,8 @@ import { Badge, Card, EmptyState, ErrorBanner, SkeletonList } from "../component
 import { SubHeader } from "../components/SubHeader";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { PaginationBar } from "../components/PaginationBar";
-import { NoticeDetails, formatShortNoticeTime } from "./NoticeDetails";
-import { IconChevronRight, IconExternal, IconSearch } from "../components/Icons";
+import { NoticeDetails, formatNoticeDate } from "./NoticeDetails";
+import { IconChevronRight, IconSearch } from "../components/Icons";
 import { cn } from "../lib/utils";
 
 export function NoticesPage({
@@ -89,7 +89,7 @@ export function NoticesPage({
                 setQuery(e.currentTarget.value);
                 setActive(null);
               }}
-              placeholder="筛选本页标题或部门"
+              placeholder="搜索本页通知"
             />
           </div>
         }
@@ -105,102 +105,116 @@ export function NoticesPage({
         />
       )}
 
-      <div className={active ? "notice-workspace" : ""}>
-        <div className="min-w-0 space-y-4">
-          {!error && (
-            <Card className="overflow-hidden p-0!">
-              {loading ? (
-                <SkeletonList rows={6} label="正在加载通知…" />
-              ) : filteredItems.length === 0 ? (
-                <div className="p-6">
-                  <EmptyState title={query.trim() ? "本页无匹配通知" : "暂无教务通知"} />
-                </div>
-              ) : (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {filteredItems.map((n, index) => {
-                    const selected = active?.id === n.id;
-                    return (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => setActive(n)}
-                        aria-expanded={selected}
-                        className={cn(
-                          "group flex w-full items-start justify-between gap-3 px-5 py-4 text-left transition-colors duration-150 sm:px-6",
-                          selected
-                            ? "bg-[var(--brand-soft)]"
-                            : "hover:bg-[var(--bg-subtle)]/75",
-                          index >= 12 && "list-row-deferred"
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div
+      <div className="space-y-4">
+        {!error && (
+          <Card className="overflow-hidden p-0!">
+            {loading ? (
+              <SkeletonList rows={6} label="正在加载通知…" />
+            ) : filteredItems.length === 0 ? (
+              <div className="p-6">
+                <EmptyState title={query.trim() ? "本页无匹配通知" : "暂无教务通知"} />
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {filteredItems.map((n, index) => {
+                  const selected = active?.id === n.id;
+                  const sender = n.sender.trim();
+                  const dateText = formatNoticeDate(n.sentAt);
+                  const mobileMeta = [sender, dateText].filter(Boolean).join(" · ");
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => setActive(n)}
+                      className={cn(
+                        "group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors duration-150 sm:gap-6 sm:px-6 sm:py-4",
+                        selected
+                          ? "bg-[var(--brand-soft)]"
+                          : "hover:bg-[var(--bg-subtle)]/65",
+                        index >= 12 && "list-row-deferred"
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2 sm:items-center">
+                          {n.isPinned && (
+                            <Badge tone="gold" className="mt-0.5 sm:mt-0">
+                              置顶
+                            </Badge>
+                          )}
+                          <span
                             className={cn(
-                              "line-clamp-2 text-[15px] font-semibold leading-snug",
+                              "line-clamp-2 text-[14.5px] font-medium leading-snug sm:line-clamp-1",
                               selected
                                 ? "text-[var(--brand-ink)]"
                                 : "text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]"
                             )}
                           >
                             {n.title}
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
-                            {n.isPinned && <Badge tone="gold">置顶</Badge>}
-                            {n.hasAttachment && <Badge>附件</Badge>}
-                            <span>{n.sender}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatShortNoticeTime(n.sentAt)}</span>
-                            {n.externalUrl && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="inline-flex items-center gap-0.5 text-[var(--text-muted)]">
-                                  <IconExternal size={11} />
-                                  <span>原文链接</span>
-                                </span>
-                              </>
-                            )}
-                          </div>
+                          </span>
+                          {n.hasAttachment && (
+                            <Badge className="mt-0.5 sm:mt-0">附件</Badge>
+                          )}
                         </div>
+
+                        {sender && (
+                          <div className="mt-1 hidden text-xs text-[var(--text-muted)] sm:block">
+                            {sender}
+                          </div>
+                        )}
+                        {mobileMeta && (
+                          <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums sm:hidden">
+                            {mobileMeta}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-3">
+                        {dateText && (
+                          <span className="hidden text-xs text-[var(--text-muted)] tabular-nums sm:inline">
+                            {dateText}
+                          </span>
+                        )}
                         <IconChevronRight
-                          size={16}
+                          size={15}
                           className={cn(
-                            "mt-1 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5",
+                            "shrink-0 transition-transform duration-150 group-hover:translate-x-0.5",
                             selected
                               ? "text-[var(--brand-ink)]"
-                              : "text-[var(--text-muted)] group-hover:text-[var(--brand-ink)]"
+                              : "text-[var(--text-muted)]/70 group-hover:text-[var(--brand-ink)]"
                           )}
                         />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </Card>
-          )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        )}
 
-          {!loading && !error && data && (
-            <PaginationBar
-              page={pageNum}
-              totalPages={totalPages}
-              label="通知翻页"
-              onPageChange={(next) => {
-                setQuery("");
-                setActive(null);
-                setPageNum(next);
-              }}
-            />
-          )}
-        </div>
-
-        {active && (
-          <NoticeDetails
-            key={active.id}
-            active={active}
-            onClose={() => setActive(null)}
-            onSessionExpired={onSessionExpired}
+        {!loading && !error && data && (
+          <PaginationBar
+            page={pageNum}
+            totalPages={totalPages}
+            label="通知翻页"
+            onPageChange={(next) => {
+              setQuery("");
+              setActive(null);
+              setPageNum(next);
+            }}
           />
         )}
       </div>
+
+      {active && (
+        <NoticeDetails
+          modal
+          key={active.id}
+          active={active}
+          onClose={() => setActive(null)}
+          onSessionExpired={onSessionExpired}
+        />
+      )}
     </div>
   );
 }

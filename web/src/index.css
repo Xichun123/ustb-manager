@@ -452,12 +452,6 @@
   .app-content {
     padding: 2rem 2rem 3rem;
   }
-  .notice-workspace {
-    display: grid;
-    gap: 1.5rem;
-    align-items: start;
-    grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
-  }
   .detail-panel {
     position: sticky;
     scroll-margin-top: 5rem;

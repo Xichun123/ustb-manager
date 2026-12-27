@@ -19,6 +19,12 @@ export function formatShortNoticeTime(raw?: string): string {
   return match[2] ? `${match[1]} ${match[2]}` : match[1];
 }
 
+export function formatNoticeDate(raw?: string): string {
+  if (!raw) return "";
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  return match ? match[1] : raw.trim();
+}
+
 export function NoticeDetails({
   active,
   modal,
@@ -65,9 +71,10 @@ export function NoticeDetails({
   return (
     <DetailPanel
       modal={modal}
+      size={680}
       label={active.title}
       onClose={onClose}
-      className={url ? "h-[min(78dvh,46rem)] lg:h-[calc(100dvh-15rem)]" : undefined}
+      className={url ? "h-[min(82dvh,48rem)]" : "max-h-[min(82dvh,48rem)]"}
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-5">
         <div className="min-w-0 flex-1">
