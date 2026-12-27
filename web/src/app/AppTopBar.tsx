@@ -109,10 +109,16 @@ export function AppTopBar({
   );
 
   return (
-    <header className="apple-glass safe-top sticky top-0 z-30 shrink-0 border-b border-[var(--border-subtle)] select-none">
+    <header className="apple-glass app-drag-region safe-top sticky top-0 z-30 shrink-0 border-b border-[var(--border-subtle)] select-none">
       {/* Desktop 56px liquid-glass frosted navigation bar */}
       <div className="mx-auto hidden h-14 max-w-[76rem] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 md:grid lg:px-8">
-        <div className="flex items-center">
+        <div
+          className="flex items-center"
+          style={{
+            paddingLeft:
+              "max(0px, calc(var(--mygo-titlebar-inset-left, 0px) - max(0px, (100vw - 76rem) / 2) - 0.5rem))",
+          }}
+        >
           <button
             type="button"
             onClick={() => onNavigate(authenticated ? "today" : "wifi")}
@@ -183,6 +189,7 @@ export function AppTopBar({
         <button
           type="button"
           onClick={() => onNavigate(authenticated ? "today" : "wifi")}
+          style={{ paddingLeft: "var(--mygo-titlebar-inset-left, 0px)" }}
           className="inline-flex items-center gap-2 text-left"
         >
           <img

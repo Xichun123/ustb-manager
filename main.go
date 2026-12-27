@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -440,12 +441,18 @@ func main() {
 		if theme, err := svc.GetTheme(context.Background()); err == nil {
 			applyNativeTheme(theme)
 		}
-		mygo.NewWindow(mygo.WindowOptions{
+		winOpts := mygo.WindowOptions{
 			Title:  "北科教务",
 			URL:    "/",
 			Width:  1120,
 			Height: 760,
-		})
+		}
+		if runtime.GOOS == "darwin" {
+			// Hide native title text and align macOS traffic lights inside the 56px top bar.
+			winOpts.TitleBarStyle = mygo.TitleBarHidden
+			winOpts.TrafficLightPosition = &mygo.Point{X: 20, Y: 21}
+		}
+		mygo.NewWindow(winOpts)
 	})
 
 	err := mygo.App.Run()

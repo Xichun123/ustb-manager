@@ -47,8 +47,12 @@ export function LoginPage({
 
   return (
     <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-3 sm:px-6">
+      <div
+        aria-hidden="true"
+        className="app-drag-region fixed inset-x-0 top-0 z-10 h-14"
+      />
       {onThemeChange && (
-        <div className="fixed top-4 right-4 z-20 sm:top-5 sm:right-5">
+        <div className="app-no-drag fixed top-4 right-4 z-20 sm:top-5 sm:right-5">
           <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
             <Menu.Target>
               <ActionIcon

@@ -39,6 +39,13 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     await screen.getByRole("button", "关闭").tap();
     await expect(screen.getByText("教务总评成绩")).toHaveCount(0);
 
+    await screen.getByRole("button", "培养方案").tap();
+    await expect(screen.getByRole("button", /学业警示/)).toBeVisible({ timeout: 5_000 });
+    await screen.getByRole("button", /学业警示/).tap();
+    await expect(screen.getByText(/尚未公布该学期的学业警示结果/)).toBeVisible({ timeout: 5_000 });
+    await app.screenshot("mac-warning-modal");
+    await screen.getByRole("button", "关闭").tap();
+
     await screen.getByRole("radio", "日程").tap();
     await screen.getByRole("button", "课表").tap();
     await expect(screen.getByRole("button", /操作系统原理.*张明远/)).toBeVisible();

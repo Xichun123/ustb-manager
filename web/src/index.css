@@ -161,6 +161,26 @@
   .safe-bottom {
     padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
   }
+  .app-drag-region {
+    --app-region: drag;
+    -webkit-app-region: drag;
+  }
+  .app-drag-region :is(
+      button,
+      a,
+      input,
+      select,
+      textarea,
+      label,
+      [role="button"],
+      [role="radio"],
+      [role="radiogroup"],
+      .mantine-SegmentedControl-root
+    ),
+  .app-no-drag {
+    --app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
   .apple-glass {
     background-color: var(--bg-glass);
     backdrop-filter: saturate(180%) blur(24px);

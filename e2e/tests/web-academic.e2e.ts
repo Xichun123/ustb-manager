@@ -294,10 +294,14 @@ test.describe("Web Academic Core Flows", () => {
     await expect(browser.locator('time[datetime="2026-10-15"]')).toHaveCount(0);
     await browser.unrouteAll();
 
-    // --- 5. Progress: category grid, unmet filter, module tree pagination & modal ---
+    // --- 5. Progress: warning modal, category grid, unmet filter, module tree pagination & modal ---
     await screen.getByRole("radio", "学业").click();
     await screen.getByRole("button", "培养方案").click();
     await expect(screen.getByText("教务暂未公布")).toBeVisible({ timeout: 8_000 });
+    await screen.getByRole("button", /学业警示/).click();
+    await expect(screen.getByText(/尚未公布该学期的学业警示结果/)).toBeVisible({ timeout: 5_000 });
+    await screen.getByRole("button", "关闭").click();
+    await expect(browser.locator("[role=dialog]")).toHaveCount(0);
     await expect(screen.getByRole("button", "查看实践教学的学分归属")).toBeVisible();
 
     await screen.getByRole("button", "查看实践教学的学分归属").click();

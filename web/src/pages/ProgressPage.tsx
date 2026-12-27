@@ -30,36 +30,33 @@ import {
 } from "../components/UI";
 import { Button } from "../components/ui/button";
 import { ProgressCourses, type CourseGroup } from "./ProgressCourses";
+import { WarningModal, getWarningStatusMeta } from "./WarningModal";
 import { IconChevronRight } from "../components/Icons";
 import { cn } from "../lib/utils";
 
 type ProgressTab = "categories" | "modules";
 
-function warningStatus(warning: AcademicWarning) {
-  const published =
-    warning.isPublished && (warning.status === "normal" || warning.status === "warning");
-  const label = published
-    ? warning.hasWarning
-      ? "存在警示"
-      : "学业正常"
-    : warning.status === "unpublished"
-      ? "教务暂未公布"
-      : "暂无警示数据";
-  const tone: "rose" | "emerald" | "neutral" = published
-    ? warning.hasWarning
-      ? "rose"
-      : "emerald"
-    : "neutral";
-  return { published, label, tone };
-}
-
-function WarningBadge({ warning }: { warning: AcademicWarning }) {
-  const { label, tone } = warningStatus(warning);
+function WarningTrigger({
+  warning,
+  onClick,
+}: {
+  warning: AcademicWarning | null;
+  onClick: () => void;
+}) {
+  const meta = warning ? getWarningStatusMeta(warning) : null;
   return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 pr-1.5 pl-3 text-xs text-[var(--text-muted)] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+    <button
+      type="button"
+      onClick={onClick}
+      className="group inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 pr-2.5 pl-3 text-xs font-medium text-[var(--text-secondary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:border-[var(--brand-soft-border)] hover:text-[var(--text-primary)]"
+    >
       <span>学业警示</span>
-      <Badge tone={tone}>{label}</Badge>
-    </div>
+      <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? "查询失败"}</Badge>
+      <IconChevronRight
+        size={13}
+        className="text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+      />
+    </button>
   );
 }
 
@@ -278,6 +275,7 @@ function ModuleNode({
 
 export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => void }) {
   const [group, setGroup] = useState<CourseGroup | null>(null);
+  const [warningOpen, setWarningOpen] = useState(false);
   const [progress, setProgress] = useState<ProgressSnapshot | null>(null);
   const [warning, setWarning] = useState<AcademicWarning | null>(null);
   const [gradeSummary, setGradeSummary] = useState<GradeSummary | null>(null);
@@ -371,13 +369,15 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
       ? Math.min(100, Math.max(0, (overview.completed / overview.required) * 100))
       : null;
 
-  const warningMeta = warning ? warningStatus(warning) : null;
+  const warningMeta = warning ? getWarningStatusMeta(warning) : null;
 
   return (
     <div className="space-y-4 sm:space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1>培养方案</h1>
-        {!loading && warning && <WarningBadge warning={warning} />}
+        {!loading && !error && (
+          <WarningTrigger warning={warning} onClick={() => setWarningOpen(true)} />
+        )}
       </header>
 
       {error && <ErrorBanner message={error} onRetry={reload} />}
@@ -620,6 +620,14 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
           key={`${group.kind}-${group.id}`}
           group={group}
           onClose={() => setGroup(null)}
+          onSessionExpired={onSessionExpired}
+        />
+      )}
+
+      {warningOpen && (
+        <WarningModal
+          initialWarning={warning}
+          onClose={() => setWarningOpen(false)}
           onSessionExpired={onSessionExpired}
         />
       )}
