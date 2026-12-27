@@ -130,17 +130,31 @@ func (c *Client) StartQR(ctx context.Context, clientID, redirectURI string) (*do
 }
 
 // PollQR checks the current WeChat scan state once.
+// Because /connect/state is a pure read and mobile OSes frequently abort idle pooled sockets
+// when the user switches to WeChat to scan, a single stale-connection retry is performed on a fresh dial.
 func (c *Client) PollQR(ctx context.Context, sid string) (*domain.QRPollResult, error) {
 	if strings.TrimSpace(sid) == "" {
 		return nil, domain.ErrInvalidInput
 	}
 	stateURL := fmt.Sprintf("%s/connect/state?sid=%s", c.SISBase, url.QueryEscape(sid))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stateURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
+
+	var (
+		resp *http.Response
+		err  error
+	)
+	for attempt := 0; attempt < 2; attempt++ {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, stateURL, nil)
+		if reqErr != nil {
+			return nil, reqErr
+		}
+		resp, err = c.HTTPClient.Do(req)
+		if err == nil {
+			break
+		}
+		if attempt == 0 && (ctx == nil || ctx.Err() == nil) {
+			c.HTTPClient.CloseIdleConnections()
+			continue
+		}
 		return nil, wrapTransportError(ctx, err)
 	}
 	defer drainAndClose(resp.Body)

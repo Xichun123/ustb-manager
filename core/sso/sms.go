@@ -101,27 +101,17 @@ func (c *Client) SendSMSCode(ctx context.Context, ch *domain.SMSChallenge, phone
 	defer drainAndClose(resp.Body)
 
 	var result struct {
-		Code    any    `json:"code"`
-		Message string `json:"message"`
-		Data    struct {
-			Code    any    `json:"code"`
-			Message string `json:"message"`
-			Data    struct {
-				Code    any    `json:"code"`
-				Message string `json:"message"`
-			} `json:"data"`
-		} `json:"data"`
+		Code    any             `json:"code"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
 	}
 	if err := readLimitedJSON(resp, maxSSOJSONBytes, &result, "解析短信发送结果失败"); err != nil {
 		return err
 	}
 
-	innerCode := fmt.Sprint(result.Data.Data.Code)
-	if innerCode == "" || innerCode == "<nil>" {
-		innerCode = fmt.Sprint(result.Data.Code)
-	}
-	if innerCode == "" || innerCode == "<nil>" {
-		innerCode = fmt.Sprint(result.Code)
+	innerCode, innerMsg := extractNestedCodeMessage(result.Data)
+	if innerCode == "" {
+		innerCode = formatJSONCode(result.Code)
 	}
 	if innerCode == "200" {
 		return nil
@@ -132,7 +122,7 @@ func (c *Client) SendSMSCode(ctx context.Context, ch *domain.SMSChallenge, phone
 	if innerCode == "201" {
 		return errors.New("短信发送过于频繁，请稍后再试")
 	}
-	for _, msg := range []string{result.Data.Data.Message, result.Data.Message, result.Message} {
+	for _, msg := range []string{innerMsg, result.Message} {
 		if strings.TrimSpace(msg) != "" {
 			return errors.New(strings.TrimSpace(msg))
 		}
@@ -174,26 +164,31 @@ func (c *Client) VerifySMS(ctx context.Context, ch *domain.SMSChallenge, clientI
 	}
 	defer drainAndClose(resp.Body)
 
+	// BambooCloud IDP /idp/authn/authExecute returns heterogeneous `data` types across accounts:
+	// object ({redirectUrl, loginToken, ...}), empty/metadata array ([]), string URL (code 4340), or null.
 	var result struct {
-		Code       any    `json:"code"`
-		Message    string `json:"message"`
-		LoginToken string `json:"loginToken"`
-		Data       struct {
-			Code        any    `json:"code"`
-			Message     string `json:"message"`
-			RedirectURL string `json:"redirectUrl"`
-			URL         string `json:"url"`
-			LoginToken  string `json:"loginToken"`
-		} `json:"data"`
+		Code       any             `json:"code"`
+		Message    string          `json:"message"`
+		LoginToken string          `json:"loginToken"`
+		Second     any             `json:"second"`
+		Data       json.RawMessage `json:"data"`
 	}
 	if err := readLimitedJSON(resp, maxSSOJSONBytes, &result, "解析短信认证响应失败"); err != nil {
 		return err
 	}
-	code := fmt.Sprint(result.Code)
+
+	dataFields := parseAuthExecuteData(result.Data)
+	code := formatJSONCode(result.Code)
+
+	// BambooCloud code 4340 redirects directly to the string URL in `data`.
+	if code == "4340" && dataFields.redirectURL != "" {
+		return c.followAuthRedirect(ctx, dataFields.redirectURL)
+	}
+
 	if code != "200" && code != "0" {
 		msg := strings.TrimSpace(result.Message)
 		if msg == "" {
-			msg = strings.TrimSpace(result.Data.Message)
+			msg = dataFields.message
 		}
 		if msg == "" {
 			msg = "短信验证码校验失败"
@@ -201,9 +196,13 @@ func (c *Client) VerifySMS(ctx context.Context, ch *domain.SMSChallenge, clientI
 		return errors.New(msg)
 	}
 
+	if isTruthySecondFactor(result.Second) {
+		return errors.New("当前账号触发了学校统一认证二次验证，请改用微信扫码登录")
+	}
+
 	loginToken := strings.TrimSpace(result.LoginToken)
 	if loginToken == "" {
-		loginToken = strings.TrimSpace(result.Data.LoginToken)
+		loginToken = dataFields.loginToken
 	}
 	if loginToken != "" {
 		form := url.Values{"loginToken": {loginToken}}
@@ -232,13 +231,13 @@ func (c *Client) VerifySMS(ctx context.Context, ch *domain.SMSChallenge, clientI
 		return c.finishAuthDestination(ctx, engHTML)
 	}
 
-	nextURL := strings.TrimSpace(result.Data.RedirectURL)
-	if nextURL == "" {
-		nextURL = strings.TrimSpace(result.Data.URL)
+	if dataFields.redirectURL != "" {
+		return c.followAuthRedirect(ctx, dataFields.redirectURL)
 	}
-	if nextURL == "" {
-		return errors.New("短信认证成功但未返回登录令牌或跳转地址")
-	}
+	return errors.New("短信认证成功但未返回登录令牌或跳转地址，请改用微信扫码登录")
+}
+
+func (c *Client) followAuthRedirect(ctx context.Context, nextURL string) error {
 	validatedNext, err := c.resolveAndValidateURL(nextURL, c.SSOBase)
 	if err != nil {
 		return err
@@ -260,6 +259,124 @@ func (c *Client) VerifySMS(ctx context.Context, ch *domain.SMSChallenge, clientI
 		return err
 	}
 	return c.finishAuthDestination(ctx, bodyHTML)
+}
+
+type authExecuteDataFields struct {
+	message     string
+	loginToken  string
+	redirectURL string
+}
+
+func parseAuthExecuteData(raw json.RawMessage) authExecuteDataFields {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return authExecuteDataFields{}
+	}
+	switch trimmed[0] {
+	case '{':
+		var obj struct {
+			Message     string `json:"message"`
+			RedirectURL string `json:"redirectUrl"`
+			URL         string `json:"url"`
+			LoginToken  string `json:"loginToken"`
+		}
+		if err := json.Unmarshal(trimmed, &obj); err == nil {
+			nextURL := strings.TrimSpace(obj.RedirectURL)
+			if nextURL == "" {
+				nextURL = strings.TrimSpace(obj.URL)
+			}
+			return authExecuteDataFields{
+				message:     strings.TrimSpace(obj.Message),
+				loginToken:  strings.TrimSpace(obj.LoginToken),
+				redirectURL: nextURL,
+			}
+		}
+	case '"':
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err == nil {
+			s = strings.TrimSpace(s)
+			if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") {
+				return authExecuteDataFields{redirectURL: s}
+			}
+			return authExecuteDataFields{message: s}
+		}
+	case '[':
+		var items []json.RawMessage
+		if err := json.Unmarshal(trimmed, &items); err == nil {
+			var out authExecuteDataFields
+			for _, item := range items {
+				f := parseAuthExecuteData(item)
+				if out.loginToken == "" {
+					out.loginToken = f.loginToken
+				}
+				if out.redirectURL == "" {
+					out.redirectURL = f.redirectURL
+				}
+				if out.message == "" {
+					out.message = f.message
+				}
+			}
+			return out
+		}
+	}
+	return authExecuteDataFields{}
+}
+
+func extractNestedCodeMessage(raw json.RawMessage) (string, string) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return "", ""
+	}
+	var obj struct {
+		Code    any             `json:"code"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(trimmed, &obj); err != nil {
+		return "", ""
+	}
+	deepCode, deepMsg := extractNestedCodeMessage(obj.Data)
+	code := deepCode
+	if code == "" {
+		code = formatJSONCode(obj.Code)
+	}
+	msg := deepMsg
+	if msg == "" {
+		msg = strings.TrimSpace(obj.Message)
+	}
+	return code, msg
+}
+
+func formatJSONCode(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch n := v.(type) {
+	case float64:
+		return fmt.Sprintf("%.0f", n)
+	default:
+		s := strings.TrimSpace(fmt.Sprint(v))
+		if s == "<nil>" {
+			return ""
+		}
+		return s
+	}
+}
+
+func isTruthySecondFactor(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case string:
+		s := strings.ToLower(strings.TrimSpace(x))
+		return s != "" && s != "false" && s != "0" && s != "null"
+	default:
+		return true
+	}
 }
 
 func ensureDataURI(b64 string) string {

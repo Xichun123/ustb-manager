@@ -61,12 +61,20 @@ export function useQRLogin(active: boolean, onSuccess: () => void) {
     if (!active || !qr?.challengeId || loading || expired) return;
     let polling = true;
     let inFlight = false;
+    let consecutiveErrors = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let pollController: AbortController | null = null;
 
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
     const schedule = (delay: number) => {
-      if (!polling) return;
-      if (timer) clearTimeout(timer);
+      if (!polling || document.hidden) return;
+      clearTimer();
       timer = setTimeout(() => {
         timer = null;
         void tick();
@@ -74,13 +82,15 @@ export function useQRLogin(active: boolean, onSuccess: () => void) {
     };
 
     const tick = async () => {
-      if (!polling || inFlight) return;
+      if (!polling || inFlight || document.hidden) return;
       inFlight = true;
       const controller = new AbortController();
       pollController = controller;
       try {
         const res = await api.pollQRLogin(qr.challengeId, { signal: controller.signal });
         if (!polling) return;
+        consecutiveErrors = 0;
+        setError(null);
         setStatusText(res.message);
         if (res.status === "confirmed") {
           polling = false;
@@ -94,6 +104,15 @@ export function useQRLogin(active: boolean, onSuccess: () => void) {
         }
       } catch (e) {
         if (!polling || isAbortError(e)) return;
+        // Switching to WeChat puts the mobile app in background, where Android/iOS aborts sockets.
+        // Ignore background errors and resume cleanly as soon as the user switches back.
+        if (document.hidden) return;
+        consecutiveErrors++;
+        if (consecutiveErrors < 6) {
+          setStatusText("网络重连中，请稍候…");
+          schedule(Math.min(1500 * consecutiveErrors, 4000));
+          return;
+        }
         polling = false;
         setError(getErrorMessage(e, "登录未能完成，请刷新二维码重试"));
         setStatusText("登录未能完成，请刷新二维码重试");
@@ -107,19 +126,28 @@ export function useQRLogin(active: boolean, onSuccess: () => void) {
       if (polling) schedule(1800);
     };
 
-    const onVisible = () => {
-      if (!document.hidden && polling && !inFlight) {
+    const onVisibilityChange = () => {
+      if (!polling) return;
+      if (document.hidden) {
+        clearTimer();
+        pollController?.abort();
+        return;
+      }
+      consecutiveErrors = 0;
+      if (!inFlight) {
         schedule(150);
       }
     };
-    document.addEventListener("visibilitychange", onVisible);
-    schedule(1200);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (!document.hidden) {
+      schedule(1200);
+    }
 
     return () => {
       polling = false;
       pollController?.abort();
-      if (timer) clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      clearTimer();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [active, qr, loading, expired, onSuccess]);
 

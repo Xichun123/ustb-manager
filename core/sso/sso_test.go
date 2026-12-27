@@ -431,3 +431,111 @@ func TestSSOClonesTransportAndIsolatesCookieJar(t *testing.T) {
 		t.Fatalf("NewClient must not mutate caller http.Client")
 	}
 }
+
+func TestVerifySMSHandlesArrayDataCode4340AndSecondFactor(t *testing.T) {
+	byytSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "mock-sms-array-ok", Path: "/"})
+		_, _ = w.Write([]byte(`{"code":200}`))
+	}))
+	defer byytSrv.Close()
+
+	var responseBody atomic.Value
+	var ssoSrv *httptest.Server
+	ssoSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/idp/authn/authExecute":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(responseBody.Load().(string)))
+		case "/idp/authCenter/authnEngine", "/idp/redirect-4340":
+			dest := url.QueryEscape(byytSrv.URL + "/oauth/login/code?code=ok&state=null")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = fmt.Fprintf(w, `<html><script>var actionType = "GET"; var locationValue = "%s";</script></html>`, dest)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ssoSrv.Close()
+
+	client, err := sso.NewClient(ssoSrv.URL, ssoSrv.URL, nil)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	// Register byytSrv in allowlist via StartQR/bootstrap or direct VerifySMS with matching redirect host.
+	_, _ = client.StartSMS(context.Background(), sso.BYYTClientID, byytSrv.URL+"/oauth/login/code")
+	ch := &domain.SMSChallenge{LCK: "lck-1", AuthChainCode: "chain-1"}
+
+	// 1. data: [] with top-level loginToken (BambooCloud real-world shape).
+	responseBody.Store(`{"code":200,"loginToken":"tok-array","data":[]}`)
+	if err := client.VerifySMS(context.Background(), ch, sso.BYYTClientID, "13800138000", "654321"); err != nil {
+		t.Fatalf("VerifySMS with data=[] failed: %v", err)
+	}
+	if client.CookiesFor(byytSrv.URL)["SESSION"] != "mock-sms-array-ok" {
+		t.Fatalf("missing BYYT SESSION cookie after data=[] login")
+	}
+
+	// 2. data: [] on business error surfaces clean server message (never Go struct unmarshal error).
+	responseBody.Store(`{"code":500,"message":"动态码不正确或已过期","data":[]}`)
+	if err := client.VerifySMS(context.Background(), ch, sso.BYYTClientID, "13800138000", "000000"); err == nil || err.Error() != "动态码不正确或已过期" {
+		t.Fatalf("expected clean server error message, got %v", err)
+	}
+
+	// 3. code: 4340 with string data URL.
+	responseBody.Store(fmt.Sprintf(`{"code":4340,"data":"%s/idp/redirect-4340"}`, ssoSrv.URL))
+	if err := client.VerifySMS(context.Background(), ch, sso.BYYTClientID, "13800138000", "654321"); err != nil {
+		t.Fatalf("VerifySMS with code 4340 string data failed: %v", err)
+	}
+
+	// 4. second: true returns clear Chinese guidance.
+	responseBody.Store(`{"code":200,"second":true,"data":[]}`)
+	if err := client.VerifySMS(context.Background(), ch, sso.BYYTClientID, "13800138000", "654321"); err == nil || !strings.Contains(err.Error(), "二次验证") {
+		t.Fatalf("expected second-factor message, got %v", err)
+	}
+}
+
+type flakyFirstDialTransport struct {
+	base      http.RoundTripper
+	failCount atomic.Int32
+	calls     atomic.Int32
+}
+
+func (f *flakyFirstDialTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	n := f.calls.Add(1)
+	if n <= f.failCount.Load() {
+		return nil, errors.New("read tcp 10.60.1.1:42416->202.204.49.223:443: read: software caused connection abort")
+	}
+	return f.base.RoundTrip(req)
+}
+
+func TestPollQRRetriesStaleSocketAndSanitizesTransportErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 1, "data": "auth-after-retry"})
+	}))
+	defer srv.Close()
+
+	// 1. First dial fails with ECONNABORTED (Android background socket kill), second succeeds.
+	ft := &flakyFirstDialTransport{base: srv.Client().Transport}
+	ft.failCount.Store(1)
+	client, err := sso.NewClient(srv.URL, srv.URL, &http.Client{Transport: ft})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	res, err := client.PollQR(context.Background(), "secret-sid-123456")
+	if err != nil || res.Status != "confirmed" || res.AuthCode != "auth-after-retry" || ft.calls.Load() != 2 {
+		t.Fatalf("expected stale-socket retry success, got res=%+v calls=%d err=%v", res, ft.calls.Load(), err)
+	}
+
+	// 2. Persistent network failure returns sanitized ErrUnavailable (never leaking sid or TCP IP).
+	ft2 := &flakyFirstDialTransport{base: srv.Client().Transport}
+	ft2.failCount.Store(5)
+	client2, err := sso.NewClient(srv.URL, srv.URL, &http.Client{Transport: ft2})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	_, err = client2.PollQR(context.Background(), "secret-sid-123456")
+	if !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatalf("expected ErrUnavailable, got %v", err)
+	}
+	if strings.Contains(err.Error(), "secret-sid-123456") || strings.Contains(err.Error(), "202.204.49.223") || strings.Contains(err.Error(), "read tcp") {
+		t.Fatalf("transport error leaked raw URL/sid/IP details: %q", err.Error())
+	}
+}

@@ -45,6 +45,51 @@ export function LoginPage({
   const currentAppearance = appearances.find((a) => a.key === theme) ?? appearances[0];
   const AppearanceIcon = currentAppearance.icon;
 
+  const renderThemeMenu = (mobile: boolean) =>
+    onThemeChange ? (
+      <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
+        <Menu.Target>
+          <ActionIcon
+            variant={mobile ? "subtle" : "default"}
+            color={mobile ? "gray" : undefined}
+            size={mobile ? 34 : 36}
+            radius={999}
+            aria-label={`切换外观，当前${currentAppearance.label}`}
+            className={
+              mobile
+                ? "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 text-[var(--text-secondary)] backdrop-blur-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            }
+          >
+            <AppearanceIcon size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown className="p-1.5">
+          {appearances.map(({ key, label, icon: Icon }) => {
+            const active = theme === key;
+            return (
+              <Menu.Item
+                key={key}
+                onClick={() => onThemeChange(key)}
+                leftSection={<Icon size={15} />}
+                rightSection={
+                  active ? <Check size={14} className="text-[var(--brand-ink)]" /> : null
+                }
+                className={cn(
+                  "rounded-lg text-[13px] font-medium",
+                  active
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
+                    : "text-[var(--text-primary)]"
+                )}
+              >
+                {label}
+              </Menu.Item>
+            );
+          })}
+        </Menu.Dropdown>
+      </Menu>
+    ) : null;
+
   return (
     <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-3 sm:px-6">
       <div
@@ -52,43 +97,8 @@ export function LoginPage({
         className="app-drag-region fixed inset-x-0 top-0 z-10 h-14"
       />
       {onThemeChange && (
-        <div className="app-no-drag fixed top-4 right-4 z-20 sm:top-5 sm:right-5">
-          <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
-            <Menu.Target>
-              <ActionIcon
-                variant="default"
-                size={36}
-                radius={999}
-                aria-label={`切换外观，当前${currentAppearance.label}`}
-                className="border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 text-[var(--text-secondary)] backdrop-blur-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <AppearanceIcon size={16} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown className="p-1.5">
-              {appearances.map(({ key, label, icon: Icon }) => {
-                const active = theme === key;
-                return (
-                  <Menu.Item
-                    key={key}
-                    onClick={() => onThemeChange(key)}
-                    leftSection={<Icon size={15} />}
-                    rightSection={
-                      active ? <Check size={14} className="text-[var(--brand-ink)]" /> : null
-                    }
-                    className={cn(
-                      "rounded-lg text-[13px] font-medium",
-                      active
-                        ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
-                        : "text-[var(--text-primary)]"
-                    )}
-                  >
-                    {label}
-                  </Menu.Item>
-                );
-              })}
-            </Menu.Dropdown>
-          </Menu>
+        <div className="app-no-drag fixed top-5 right-5 z-20 hidden sm:block">
+          {renderThemeMenu(false)}
         </div>
       )}
 
@@ -96,8 +106,11 @@ export function LoginPage({
         component="section"
         data-apple-card="true"
         radius={24}
-        className="my-auto w-full max-w-[408px] p-5 sm:px-7 sm:py-5"
+        className="relative my-auto w-full max-w-[408px] p-5 sm:px-7 sm:py-5"
       >
+        {onThemeChange && (
+          <div className="absolute top-4 right-4 sm:hidden">{renderThemeMenu(true)}</div>
+        )}
         <header className="flex flex-col items-center text-center">
           <img
             src="/icon-192.png"

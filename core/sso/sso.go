@@ -213,7 +213,7 @@ func wrapTransportError(ctx context.Context, err error) error {
 	if errors.Is(err, errDisallowedTarget) {
 		return err
 	}
-	return fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
+	return domain.ErrUnavailable
 }
 
 func checkHTTPStatus(resp *http.Response, errPrefix string) error {
@@ -254,7 +254,7 @@ func readLimitedJSON(resp *http.Response, limit int64, dst any, errPrefix string
 		return err
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
-		return fmt.Errorf("%s: %w", errPrefix, err)
+		return fmt.Errorf("%s，请稍后重试", errPrefix)
 	}
 	return nil
 }
