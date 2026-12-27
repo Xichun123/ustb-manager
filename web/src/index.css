@@ -62,8 +62,17 @@
   --shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(0, 0, 0, 0.05);
   --scrollbar-thumb: rgba(0, 0, 0, 0.18);
   --schedule-row-height: 54px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   accent-color: var(--brand);
   scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+/* MyGo Android's WebWindow already margins the WebView below the status bar and above the nav bar/IME,
+   so zero CSS safe-area insets there to prevent double top/bottom padding on Android 15+/17. */
+:root[data-native-insets="android"] {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
 }
 
 :root.dark {
@@ -156,10 +165,10 @@
 
 @layer components {
   .safe-top {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--safe-top);
   }
   .safe-bottom {
-    padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(0.375rem, var(--safe-bottom));
   }
   .app-drag-region {
     --app-region: drag;
