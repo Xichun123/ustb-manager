@@ -259,36 +259,38 @@ jobs:
           fi
 
           apk_out="$("$APKSIGNER" verify --print-certs "$apk")"
-          echo "$apk_out"
-          if echo "$apk_out" | grep -qi "Android Debug"; then
+          printf '%s\n' "$apk_out"
+          if grep -qi "Android Debug" <<<"$apk_out"; then
             echo "::error::APK was signed with debug key instead of release keystore"
             exit 1
           fi
-          if ! echo "$apk_out" | grep -q "CN=USTB Manager"; then
+          if ! grep -q "CN=USTB Manager" <<<"$apk_out"; then
             echo "::error::APK signer DN does not match expected USTB Manager release certificate"
             exit 1
           fi
-          if ! echo "$apk_out" | tr -d ':' | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_ANDROID_CERT_SHA256"; then
+          apk_norm="$(tr -d ':' <<<"$apk_out" | tr '[:upper:]' '[:lower:]')"
+          if ! grep -q "$EXPECTED_ANDROID_CERT_SHA256" <<<"$apk_norm"; then
             echo "::error::APK SHA-256 certificate digest does not match expected release fingerprint"
             exit 1
           fi
 
           aab_out="$(jarsigner -verify -verbose -certs "$aab")"
-          if echo "$aab_out" | grep -qi "Android Debug"; then
+          if grep -qi "Android Debug" <<<"$aab_out"; then
             echo "::error::AAB was signed with debug key instead of release keystore"
             exit 1
           fi
-          if ! echo "$aab_out" | grep -q "CN=USTB Manager"; then
+          if ! grep -q "CN=USTB Manager" <<<"$aab_out"; then
             echo "::error::AAB signer DN does not match expected USTB Manager release certificate"
             exit 1
           fi
           aab_cert="$(keytool -printcert -jarfile "$aab")"
-          echo "$aab_cert"
-          if echo "$aab_cert" | grep -qi "Android Debug"; then
+          printf '%s\n' "$aab_cert"
+          if grep -qi "Android Debug" <<<"$aab_cert"; then
             echo "::error::AAB certificate indicates debug keystore"
             exit 1
           fi
-          if ! echo "$aab_cert" | tr -d ':' | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_ANDROID_CERT_SHA256"; then
+          aab_norm="$(tr -d ':' <<<"$aab_cert" | tr '[:upper:]' '[:lower:]')"
+          if ! grep -q "$EXPECTED_ANDROID_CERT_SHA256" <<<"$aab_norm"; then
             echo "::error::AAB SHA-256 certificate digest does not match expected release fingerprint"
             exit 1
           fi
