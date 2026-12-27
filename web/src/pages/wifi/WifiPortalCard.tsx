@@ -69,66 +69,18 @@ export function WifiPortalCard({
     </dl>
   );
 
-  if (compact) {
-    return (
-      <Card className="gateway space-y-3 px-5 py-3.5 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3">
-            <span className="grid size-8.5 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
-              <Wifi size={16} />
-            </span>
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                本机校园网实时状态
-              </h2>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ok-text)]">
-                <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                校内网关已认证
-              </span>
-              {portal.account && (
-                <span className="text-xs text-[var(--text-muted)] tabular-nums">
-                  {portal.account}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((v) => !v)}
-            >
-              <span>连接详情</span>
-              <ChevronDown
-                size={14}
-                className={cn("transition-transform", detailsOpen && "rotate-180")}
-              />
-            </Button>
-            <Button variant="outline" size="sm" disabled={loading} onClick={onRefresh}>
-              <IconRefresh size={14} className={loading ? "motion-safe:animate-spin" : ""} />
-              {loading ? "刷新中" : "刷新网关"}
-            </Button>
-          </div>
-        </div>
-        {detailsOpen && detailFields}
-      </Card>
-    );
-  }
-
   return (
-    <Card className="gateway space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
-            <Wifi size={19} />
+    <Card className="space-y-3 px-5 py-3.5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
+            <Wifi size={17} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
               本机校园网实时状态
             </h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ok-text)]">
                 <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                 校内网关已认证
@@ -137,42 +89,44 @@ export function WifiPortalCard({
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" disabled={loading} onClick={onRefresh}>
-          <IconRefresh size={14} className={loading ? "motion-safe:animate-spin" : ""} />
-          {loading ? "刷新中" : "刷新网关"}
-        </Button>
-      </div>
 
-      <dl className="grid grid-cols-2 gap-4 border-t border-[var(--border-subtle)] pt-4">
-        <div>
-          <dt className="text-xs font-medium text-[var(--text-muted)]">当前余额</dt>
-          <dd className="mt-1 text-2xl font-bold tracking-tight text-[var(--brand-ink)] tabular-nums">
-            ¥ {formatMoney(portal.balanceYuan)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-[var(--text-muted)]">IPv4 已用流量</dt>
-          <dd className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-            {formatFlow(portal.flowV4Mb)}
-          </dd>
-        </div>
-      </dl>
+        {!compact && (
+          <dl className="flex items-center gap-5 text-xs tabular-nums">
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">当前余额</dt>
+              <dd className="mt-0.5 text-sm font-bold leading-none text-[var(--brand-ink)]">
+                ¥ {formatMoney(portal.balanceYuan)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">IPv4 已用</dt>
+              <dd className="mt-0.5 text-sm font-semibold leading-none text-[var(--text-primary)]">
+                {formatFlow(portal.flowV4Mb)}
+              </dd>
+            </div>
+          </dl>
+        )}
 
-      <div>
-        <button
-          type="button"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen((v) => !v)}
-          className="flex min-h-9 w-full items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <span>连接详情</span>
-          <ChevronDown
-            size={15}
-            className={cn("text-[var(--text-muted)] transition-transform", detailsOpen && "rotate-180")}
-          />
-        </button>
-        {detailsOpen && <div className="pt-2">{detailFields}</div>}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen((v) => !v)}
+          >
+            <span>连接详情</span>
+            <ChevronDown
+              size={14}
+              className={cn("transition-transform", detailsOpen && "rotate-180")}
+            />
+          </Button>
+          <Button variant="outline" size="sm" disabled={loading} onClick={onRefresh}>
+            <IconRefresh size={14} className={loading ? "motion-safe:animate-spin" : ""} />
+            {loading ? "刷新中" : "刷新网关"}
+          </Button>
+        </div>
       </div>
+      {detailsOpen && detailFields}
     </Card>
   );
 }

@@ -66,7 +66,7 @@ export function WifiLoginCard({
     (challenge.captchaRequired && !captcha.trim());
 
   return (
-    <Card className="wifi-form mx-auto w-full max-w-lg">
+    <Card className="mx-auto w-full max-w-lg">
       <form
         className="space-y-4"
         onSubmit={(e) => {

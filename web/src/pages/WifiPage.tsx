@@ -71,13 +71,7 @@ export function WifiPage({
         </div>
       </header>
 
-      <div
-        className={
-          !s.dash && s.portal?.reachable && s.portal.authenticated
-            ? "wifi-login"
-            : "space-y-5"
-        }
-      >
+      <div className="space-y-5">
         {s.portal?.reachable && s.portal.authenticated && (
           <WifiPortalCard
             portal={s.portal}
