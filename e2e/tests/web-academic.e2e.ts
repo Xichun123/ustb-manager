@@ -167,10 +167,28 @@ test.describe("Web Academic Core Flows", () => {
 
     await screen.getByRole("button", /数据结构与算法/).click();
     await expect(screen.getByText("评分明细临时超时")).toBeVisible({ timeout: 8_000 });
+    const gradeModalGeometry = await browser.evaluate(() => {
+      const dialogs = document.querySelectorAll("[role=dialog]");
+      const dialog = dialogs[0]?.getBoundingClientRect();
+      const inner = document.querySelector(".mantine-Modal-inner")?.getBoundingClientRect();
+      return {
+        dialogCount: dialogs.length,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        innerWidth: inner?.width ?? 0,
+        dx: dialog ? Math.abs(dialog.left + dialog.width / 2 - window.innerWidth / 2) : 999,
+        dy: dialog ? Math.abs(dialog.top + dialog.height / 2 - window.innerHeight / 2) : 999,
+      };
+    });
+    expect(gradeModalGeometry.dialogCount).toBe(1);
+    expect(gradeModalGeometry.innerWidth).toBe(gradeModalGeometry.vw);
+    expect(gradeModalGeometry.dx).toBeLessThanOrEqual(2);
+    expect(gradeModalGeometry.dy).toBeLessThanOrEqual(2);
     await screen.getByRole("button", "重试").click();
     await expect(screen.getByText("平时成绩")).toBeVisible({ timeout: 8_000 });
     expect(componentAttempts).toBe(2);
     await screen.getByRole("button", "关闭").click();
+    await expect(browser.locator("[role=dialog]")).toHaveCount(0);
     await browser.unrouteAll();
 
     await browser.route(/\/api\/grades(\?|$)/, (route) => {

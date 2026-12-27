@@ -32,6 +32,12 @@ test.describe("macOS Desktop App", { platforms: ["macos"] }, () => {
     // Top-level workspace smoke via real MyGo IPC bridge
     await screen.getByRole("radio", "学业").tap();
     await expect(screen.getByText("118.5")).toBeVisible();
+    await screen.getByRole("button", /数据结构与算法/).first().tap();
+    await expect(screen.getByText("教务总评成绩")).toBeVisible({ timeout: 5_000 });
+    await expect(screen.getByRole("button", "关闭")).toHaveCount(1);
+    await app.screenshot("mac-grades-modal");
+    await screen.getByRole("button", "关闭").tap();
+    await expect(screen.getByText("教务总评成绩")).toHaveCount(0);
 
     await screen.getByRole("radio", "日程").tap();
     await screen.getByRole("button", "课表").tap();

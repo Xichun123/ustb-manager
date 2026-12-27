@@ -124,12 +124,14 @@ export function DetailPanel({
   children,
   label,
   modal = false,
+  size = 576,
   onClose,
   className = "",
 }: {
   children: ReactNode;
   label: string;
   modal?: boolean;
+  size?: string | number;
   onClose: () => void;
   className?: string;
 }) {
@@ -165,7 +167,11 @@ export function DetailPanel({
   }
 
   return (
-    <Modal onClose={onClose} className={cn("flex max-w-xl flex-col p-0!", className)}>
+    <Modal
+      onClose={onClose}
+      size={size}
+      className={cn("flex flex-col overflow-hidden p-0!", className)}
+    >
       <ModalTitle className="sr-only">{label}</ModalTitle>
       {children}
     </Modal>
@@ -570,18 +576,27 @@ export function Modal({
           closeOnClickOutside={!busy}
           closeOnEscape={!busy}
           returnFocus={false}
+          portalProps={{ reuseTargetNode: false }}
           transitionProps={{ duration: 180, transition: "slide-up" }}
         >
-          <Drawer.Overlay backgroundOpacity={0.38} blur={6} />
+          <Drawer.Overlay
+            backgroundOpacity={0.38}
+            blur={6}
+            onClick={(e) => e.stopPropagation()}
+          />
           <Drawer.Content
             aria-busy={busy || undefined}
-            className={cn(
-              "max-h-[90dvh] rounded-t-[24px] p-5 safe-bottom",
-              className
-            )}
+            onClick={(e) => e.stopPropagation()}
+            classNames={{
+              content: cn(
+                "max-h-[90dvh] rounded-t-[24px] p-5 safe-bottom",
+                className
+              ),
+            }}
             styles={{
               content: {
                 borderRadius: "24px 24px 0 0",
+                height: "auto",
                 maxHeight: "90dvh",
                 display: "flex",
                 flexDirection: "column",
@@ -591,7 +606,7 @@ export function Modal({
           >
             <div
               aria-hidden="true"
-              className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]"
+              className="mx-auto mt-2.5 mb-1 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]"
             />
             {children}
           </Drawer.Content>
@@ -611,15 +626,23 @@ export function Modal({
         closeOnClickOutside={!busy}
         closeOnEscape={!busy}
         returnFocus={false}
+        portalProps={{ reuseTargetNode: false }}
         transitionProps={{ duration: 160, transition: "pop" }}
       >
-        <MantineModal.Overlay backgroundOpacity={0.34} blur={8} />
+        <MantineModal.Overlay
+          backgroundOpacity={0.34}
+          blur={8}
+          onClick={(e) => e.stopPropagation()}
+        />
         <MantineModal.Content
           aria-busy={busy || undefined}
-          className={cn(
-            "max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain p-6",
-            className
-          )}
+          onClick={(e) => e.stopPropagation()}
+          classNames={{
+            content: cn(
+              "max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain p-6",
+              className
+            ),
+          }}
         >
           {children}
         </MantineModal.Content>
@@ -640,11 +663,15 @@ export function ModalCloseButton({
   return (
     <ActionIcon
       ref={buttonRef}
+      type="button"
       variant="subtle"
       color="gray"
       radius={999}
       size={34}
-      onClick={onClick}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
       aria-label="关闭"
       className={cn(
         "shrink-0 bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",

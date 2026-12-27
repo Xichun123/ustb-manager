@@ -175,7 +175,7 @@ export function QuickJump({
       transitionProps={{ duration: 150, transition: "pop" }}
     >
       <MantineModal.Overlay backgroundOpacity={0.32} blur={10} />
-      <MantineModal.Content className="overflow-hidden p-0!">
+      <MantineModal.Content classNames={{ content: "overflow-hidden p-0!" }}>
         <MantineModal.Title className="sr-only">快速跳转与操作</MantineModal.Title>
         <div className="flex items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
           <IconSearch size={18} className="shrink-0 text-[var(--text-muted)]" />
