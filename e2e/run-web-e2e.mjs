@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startMockUpstream } from "./mock-upstream.mjs";
+import { runE2E } from "./run-e2e-cli.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -149,29 +150,14 @@ async function main() {
 
     await waitForHealth(`${webUrl}/healthz`);
 
-    const e2eBin = path.join(
-      __dirname,
-      "node_modules/.bin",
-      process.platform === "win32" ? "e2e.cmd" : "e2e"
-    );
     const extraArgs = process.argv.slice(2);
     const hasExplicitFile = extraArgs.some(
       (arg) => arg.includes(".e2e.ts") || arg.startsWith("tests/")
     );
     const testFiles = hasExplicitFile ? [] : discoverWebTestFiles();
 
-    const runner = spawn(e2eBin, ["run", "--target", "web", ...testFiles, ...extraArgs], {
-      cwd: __dirname,
-      env: {
-        ...process.env,
-        E2E_TELEMETRY_DISABLED: "1",
-        E2E_WEB_URL: webUrl,
-      },
-      stdio: "inherit",
-    });
-
-    const exitCode = await new Promise((resolve) => {
-      runner.on("exit", (code) => resolve(code ?? 1));
+    const exitCode = await runE2E(["run", "--target", "web", ...testFiles, ...extraArgs], {
+      E2E_WEB_URL: webUrl,
     });
     process.exitCode = exitCode;
   } finally {

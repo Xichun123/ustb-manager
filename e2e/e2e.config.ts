@@ -11,10 +11,13 @@ const appVersion = JSON.parse(
 
 const configuredWorkers = Number(process.env.E2E_WORKERS);
 const workers = Number.isInteger(configuredWorkers) && configuredWorkers > 0 ? configuredWorkers : 2;
+const nonInteractive =
+  !process.stdout.isTTY || process.env.TERM === "dumb" || Boolean(process.env.CI);
 
 export default {
   tests: "tests/**/*.e2e.ts",
   workers,
+  reporters: nonInteractive ? ["line"] : ["list"],
   targets: [
     {
       name: "web",

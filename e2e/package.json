@@ -7,7 +7,7 @@
     "test": "node ./run-web-e2e.mjs",
     "test:web": "node ./run-web-e2e.mjs",
     "test:mac": "node ./run-mac-e2e.mjs",
-    "test:android": "E2E_TELEMETRY_DISABLED=1 e2e run --target android"
+    "test:android": "node ./run-e2e-cli.mjs run --target android"
   },
   "devDependencies": {
     "@e2e-dev/desktop": "0.1.1",
