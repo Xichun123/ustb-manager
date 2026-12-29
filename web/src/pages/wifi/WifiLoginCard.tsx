@@ -251,32 +251,34 @@ export function WifiLoginCard({
             </div>
           )}
 
-          <div className="flex min-h-11 items-center md:min-h-8">
-            <Checkbox
-              id="wifi-remember"
-              name="wifiRemember"
-              size="sm"
-              radius="sm"
-              checked={remember}
-              onChange={(e) => onRememberChange(e.currentTarget.checked)}
-              label={
-                runtimeMode === "web-server"
-                  ? "记住密码（会话内加密保存，免重复输入）"
-                  : "记住密码（本机加密保存，过期自动重连）"
-              }
-              className="w-full"
-              styles={{
-                body: { alignItems: "center" },
-                label: {
-                  fontSize: "12px",
-                  lineHeight: "1.5",
-                  color: "var(--text-secondary)",
-                  cursor: "pointer",
-                  paddingBlock: "6px",
-                },
-              }}
-            />
-          </div>
+          <Checkbox
+            id="wifi-remember"
+            name="wifiRemember"
+            size="sm"
+            radius="sm"
+            checked={remember}
+            onChange={(e) => onRememberChange(e.currentTarget.checked)}
+            label={
+              runtimeMode === "web-server"
+                ? "记住密码（会话内加密保存，免重复输入）"
+                : "记住密码（本机加密保存，过期自动重连）"
+            }
+            className="flex min-h-11 w-full items-center md:min-h-8"
+            styles={{
+              body: { alignItems: "center", minHeight: "inherit", width: "100%" },
+              labelWrapper: { display: "flex", alignItems: "center", minHeight: "inherit" },
+              label: {
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: "inherit",
+                fontSize: "12px",
+                lineHeight: "1.5",
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+                paddingBlock: "6px",
+              },
+            }}
+          />
         </div>
 
         <Button size="lg" type="submit" disabled={submitDisabled} className="w-full">

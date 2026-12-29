@@ -480,7 +480,7 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
                 >
                   <span>学分归属</span>
                   {allCategories.length > 0 && (
-                    <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+                    <span className="text-xs font-medium text-[var(--text-secondary)] tabular-nums">
                       {allCategories.length}
                     </span>
                   )}
@@ -493,7 +493,7 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
               >
                 <span>课程模块</span>
                 {allModules.length > 0 && (
-                  <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+                  <span className="text-xs font-medium text-[var(--text-secondary)] tabular-nums">
                     {allModules.length}
                   </span>
                 )}

@@ -152,7 +152,7 @@ export function ExamsPage({
                 }
               }}
               data={terms.map((t) => ({ value: `${t.year}-${t.semester}`, label: t.name }))}
-              className="min-w-[10.5rem] flex-1 sm:w-auto sm:flex-none"
+              className="min-w-[10.5rem] flex-1 max-sm:basis-full sm:w-auto sm:flex-none"
             />
             {examsICS && (
               <Button variant="outline" size="sm" onClick={handleExport}>
