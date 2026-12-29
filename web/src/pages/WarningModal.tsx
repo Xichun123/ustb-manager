@@ -179,20 +179,23 @@ export function WarningModal({
     <Modal
       onClose={onClose}
       size={540}
-      className="flex max-h-[min(82dvh,42rem)] flex-col overflow-hidden p-0!"
+      scrollable={false}
+      className="max-h-[min(82dvh,42rem)]"
     >
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-5">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-4 sm:px-6 sm:py-5">
         <div className="min-w-0">
           <ModalTitle>学业警示</ModalTitle>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {warning?.term ? `统计学期：${termLabel(warning.term)}` : "只读查询教务学业警示状态"}
-          </p>
+          {warning?.term && (
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              统计学期：{termLabel(warning.term)}
+            </p>
+          )}
         </div>
         <ModalCloseButton onClick={onClose} />
       </div>
 
       {terms.length > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-6 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-4 py-3 sm:px-6">
           <span className="text-xs font-medium text-[var(--text-secondary)]">查询学期</span>
           <NativeSelect
             aria-label="选择学业警示学期"
@@ -212,7 +215,7 @@ export function WarningModal({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         {loading ? (
           <SkeletonList rows={3} label="正在查询学业警示…" className="px-0 py-1" />
         ) : error ? (
@@ -233,21 +236,21 @@ export function WarningModal({
               </div>
 
               {meta.published ? (
-                <dl className="mt-3.5 grid grid-cols-3 gap-3 border-t border-[var(--border-subtle)] pt-3.5 text-center tabular-nums">
+                <dl className="mt-3.5 grid grid-cols-3 gap-3 border-t border-[var(--border-subtle)] pt-3.5 text-left tabular-nums">
                   <div>
-                    <dt className="text-[11px] text-[var(--text-muted)]">计入学分</dt>
+                    <dt className="text-xs text-[var(--text-muted)]">计入学分</dt>
                     <dd className="mt-0.5 text-base font-bold text-[var(--text-primary)]">
                       {warning.countedCredits ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[var(--text-muted)]">通过课程</dt>
+                    <dt className="text-xs text-[var(--text-muted)]">通过课程</dt>
                     <dd className="mt-0.5 text-base font-bold text-[var(--ok-text)]">
                       {warning.earnedCourses.length} 门
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[var(--text-muted)]">未通过课程</dt>
+                    <dt className="text-xs text-[var(--text-muted)]">未通过课程</dt>
                     <dd
                       className={`mt-0.5 text-base font-bold ${
                         warning.unearnedCourses.length > 0
@@ -279,7 +282,7 @@ export function WarningModal({
                 {warning.unearnedCourses.length > 0 && (
                   <WarningCourseSection
                     title="未获得学分课程"
-                    dotClass="bg-[#ff3b30]"
+                    dotClass="bg-[var(--danger-text)]"
                     courses={warning.unearnedCourses}
                     tone="unearned"
                   />
@@ -287,7 +290,7 @@ export function WarningModal({
                 {warning.earnedCourses.length > 0 && (
                   <WarningCourseSection
                     title="已获得学分课程"
-                    dotClass="bg-[#30d158]"
+                    dotClass="bg-[var(--ok-text)]"
                     courses={warning.earnedCourses}
                     tone="earned"
                   />

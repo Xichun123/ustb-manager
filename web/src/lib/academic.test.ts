@@ -116,6 +116,7 @@ describe("exam sorting, countdown, and copy formatting", () => {
       "past-recent",
       "past-old",
     ]);
+    expect(summarizeExams([], now)).toBe("");
     expect(summarizeExams(exams, now)).toBe("还剩 3 场待考 · 今天有考试");
     expect(summarizeExams([makeExam({ date: "2027-01-11" })], now)).toBe("还剩 1 场待考 · 最近一场 3 天后");
     expect(summarizeExams([makeExam({ date: "2027-01-02" })], now)).toBe("本学期 1 场考试已全部结束");

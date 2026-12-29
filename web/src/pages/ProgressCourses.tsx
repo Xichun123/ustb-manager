@@ -28,18 +28,29 @@ function sumCredits(courses: ProgressCourse[]): number {
 function CourseItemRow({
   course,
   groupKind,
+  grouped = false,
 }: {
   course: ProgressCourse;
   groupKind: CourseGroup["kind"];
+  grouped?: boolean;
 }) {
   const isEarned = course.earned === true;
   const isFailed = course.status === "failed";
   const isUnearned = course.earned === false;
+  const planLabel =
+    course.inPlan === true
+      ? "计划内"
+      : course.inPlan === false
+        ? "计划外"
+        : groupKind === "category"
+          ? "归属未注明"
+          : null;
+  const metaParts = [course.code, course.term].filter(Boolean);
 
   return (
     <li className="py-3.5 text-sm">
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 break-words font-semibold text-[var(--text-primary)]">
+        <span className="min-w-0 font-semibold text-[var(--text-primary)] wrap-anywhere">
           {course.name}
         </span>
         {course.credits != null && (
@@ -58,24 +69,29 @@ function CourseItemRow({
           </span>
         )}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] tabular-nums">
-        {isEarned ? (
-          <Badge tone="emerald">已获得</Badge>
-        ) : isFailed ? (
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] tabular-nums">
+        {isFailed ? (
           <Badge tone="rose">未通过</Badge>
-        ) : isUnearned ? (
+        ) : !grouped && isEarned ? (
+          <Badge tone="emerald">已获得</Badge>
+        ) : !grouped && isUnearned ? (
           <Badge tone="amber">未获得</Badge>
         ) : null}
-        {course.inPlan != null ? (
-          <Badge tone={course.inPlan ? "brand" : "gold"}>
-            {course.inPlan ? "计划内" : "计划外"}
-          </Badge>
-        ) : (
-          groupKind === "category" && <Badge tone="neutral">归属未注明</Badge>
+        {planLabel && (
+          <span
+            className={
+              course.inPlan === false
+                ? "font-medium text-[var(--warn-text)]"
+                : "text-[var(--text-secondary)]"
+            }
+          >
+            {planLabel}
+          </span>
         )}
-        <span className="break-words">
-          {[course.code, course.term].filter(Boolean).join(" · ")}
-        </span>
+        {planLabel && metaParts.length > 0 && <span aria-hidden="true">·</span>}
+        {metaParts.length > 0 && (
+          <span className="wrap-anywhere">{metaParts.join(" · ")}</span>
+        )}
       </div>
     </li>
   );
@@ -110,6 +126,7 @@ function CourseSection({
             key={`${course.code}-${course.name}-${i}`}
             course={course}
             groupKind={groupKind}
+            grouped
           />
         ))}
       </ul>
@@ -209,9 +226,9 @@ export function ProgressCourses({
       onClose={onClose}
       className="max-h-[min(82dvh,44rem)]"
     >
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-4 sm:px-6">
         <div className="min-w-0">
-          <h2 className="break-words text-base font-semibold leading-snug text-[var(--text-primary)]">
+          <h2 className="text-base font-semibold leading-snug text-[var(--text-primary)] wrap-anywhere">
             {group.name}
           </h2>
           <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums" aria-live="polite">
@@ -222,7 +239,7 @@ export function ProgressCourses({
       </div>
 
       {data && hasEarnedInfo && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-5 py-2.5 sm:px-6">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-4 py-2.5 sm:px-6">
           <div
             role="group"
             aria-label="按学分获得状态筛选"
@@ -250,7 +267,7 @@ export function ProgressCourses({
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2 pb-4 sm:px-6"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2 pb-4 sm:px-6"
         tabIndex={0}
         role="region"
         aria-label="课程列表"
@@ -279,7 +296,7 @@ export function ProgressCourses({
           unearnedItems.length > 0 ? (
             <CourseSection
               title="未获得学分"
-              dotClass="bg-[#ff9500]"
+              dotClass="bg-[var(--warn-text)]"
               courses={unearnedItems}
               groupKind={group.kind}
             />
@@ -296,7 +313,7 @@ export function ProgressCourses({
           earnedItems.length > 0 ? (
             <CourseSection
               title="已获得学分"
-              dotClass="bg-[#30d158]"
+              dotClass="bg-[var(--ok-text)]"
               courses={earnedItems}
               groupKind={group.kind}
             />
@@ -310,7 +327,7 @@ export function ProgressCourses({
             {unearnedItems.length > 0 && (
               <CourseSection
                 title="未获得学分"
-                dotClass="bg-[#ff9500]"
+                dotClass="bg-[var(--warn-text)]"
                 courses={unearnedItems}
                 groupKind={group.kind}
               />
@@ -318,7 +335,7 @@ export function ProgressCourses({
             {earnedItems.length > 0 && (
               <CourseSection
                 title="已获得学分"
-                dotClass="bg-[#30d158]"
+                dotClass="bg-[var(--ok-text)]"
                 courses={earnedItems}
                 groupKind={group.kind}
               />
@@ -336,7 +353,7 @@ export function ProgressCourses({
       </div>
 
       {group.kind === "module" && (page > 1 || (data && data.total > data.pageSize)) && (
-        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-5 py-3 sm:px-6">
+        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/35 px-4 py-3 sm:px-6">
           <PaginationBar
             page={page}
             totalPages={totalPages}

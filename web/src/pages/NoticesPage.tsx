@@ -17,10 +17,9 @@ import { IconChevronRight, IconSearch } from "../components/Icons";
 import { cn } from "../lib/utils";
 
 export function NoticesPage({
-  onBack,
   onSessionExpired,
 }: {
-  onBack: () => void;
+  onBack?: () => void;
   onSessionExpired: () => void;
 }) {
   const [pageNum, setPageNum] = useState(1);
@@ -74,8 +73,7 @@ export function NoticesPage({
     <div className="space-y-4 sm:space-y-5">
       <SubHeader
         title="通知公告"
-        subtitle={data ? `共 ${data.total} 条教务通知` : "教务处与院系最新公告"}
-        onBack={onBack}
+        subtitle={data ? `共 ${data.total} 条教务通知` : undefined}
         right={
           <div className="w-full sm:w-64">
             <TextInput
@@ -127,7 +125,7 @@ export function NoticesPage({
                       type="button"
                       onClick={() => setActive(n)}
                       className={cn(
-                        "group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors duration-150 sm:gap-6 sm:px-6 sm:py-4",
+                        "group flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors duration-150 ease-out sm:gap-6 sm:px-6 sm:py-4",
                         selected
                           ? "bg-[var(--brand-soft)]"
                           : "hover:bg-[var(--bg-subtle)]/65",
@@ -177,10 +175,10 @@ export function NoticesPage({
                         <IconChevronRight
                           size={15}
                           className={cn(
-                            "shrink-0 transition-transform duration-150 group-hover:translate-x-0.5",
+                            "shrink-0 transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5",
                             selected
                               ? "text-[var(--brand-ink)]"
-                              : "text-[var(--text-muted)]/70 group-hover:text-[var(--brand-ink)]"
+                              : "text-[var(--text-muted)] group-hover:text-[var(--brand-ink)]"
                           )}
                         />
                       </div>

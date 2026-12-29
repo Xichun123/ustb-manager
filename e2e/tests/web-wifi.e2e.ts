@@ -187,6 +187,8 @@ test.describe("Web Campus WiFi & Mobile Layout", () => {
     await screen.getByRole("button", "使用已记住密码登录").click();
     await expect(screen.getByText("共 2 台")).toBeVisible({ timeout: 8_000 });
     await screen.getByRole("button", "忘记密码").click();
+    await expect(screen.getByText("清除已记住的校园网密码？")).toBeVisible();
+    await screen.getByRole("button", "确认清除").click();
     await expect(screen.getByText("已清除记住的校园网密码")).toBeVisible();
     await screen.getByRole("button", "退出校园网").click();
     await expect(screen.getByRole("button", "登录校园网自助服务")).toBeVisible({ timeout: 8_000 });

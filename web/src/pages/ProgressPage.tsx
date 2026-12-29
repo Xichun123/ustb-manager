@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RingProgress } from "@mantine/core";
-import { CheckCircle2 } from "lucide-react";
 import {
   api,
   getErrorMessage,
@@ -48,13 +47,13 @@ function WarningTrigger({
     <button
       type="button"
       onClick={onClick}
-      className="group inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 pr-2.5 pl-3 text-xs font-medium text-[var(--text-secondary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:border-[var(--brand-soft-border)] hover:text-[var(--text-primary)]"
+      className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pr-3 pl-3.5 text-xs font-medium text-[var(--text-secondary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,color,background-color] duration-150 ease-out hover:border-[var(--brand-soft-border)] hover:text-[var(--text-primary)] md:min-h-8.5 md:py-1 md:pr-2.5 md:pl-3"
     >
       <span>学业警示</span>
       <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? "查询失败"}</Badge>
       <IconChevronRight
         size={13}
-        className="text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+        className="text-[var(--text-muted)] transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
       />
     </button>
   );
@@ -79,12 +78,12 @@ function CategoryPendingTile({
       disabled={!category.code}
       aria-label={`查看${category.name}的学分归属`}
       onClick={() => onOpen({ kind: "category", id: category.code, name: category.name })}
-      className="apple-surface group flex w-full min-w-0 flex-col gap-3 rounded-[18px] px-4.5 py-4 text-left transition-all duration-150 enabled:hover:border-[var(--brand-soft-border)]"
+      className="apple-surface group flex w-full min-w-0 flex-col gap-3 rounded-[20px] px-4 py-4 text-left transition-[border-color,background-color] duration-150 ease-out enabled:hover:border-[var(--brand-soft-border)] sm:px-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="break-words text-[14px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+            <span className="text-[14px] font-semibold leading-snug text-[var(--text-primary)] wrap-anywhere group-hover:text-[var(--brand-ink)]">
               {category.name}
             </span>
             {category.nature && (
@@ -105,7 +104,7 @@ function CategoryPendingTile({
           {category.code && (
             <IconChevronRight
               size={14}
-              className="text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+              className="text-[var(--text-muted)] transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
             />
           )}
         </div>
@@ -132,7 +131,7 @@ function CategoryPendingTile({
   );
 }
 
-function CategoryMetTile({
+function CategoryMetRow({
   category,
   onOpen,
 }: {
@@ -148,20 +147,17 @@ function CategoryMetTile({
       disabled={!category.code}
       aria-label={`查看${category.name}的学分归属`}
       onClick={() => onOpen({ kind: "category", id: category.code, name: category.name })}
-      className="group flex w-full min-w-0 items-center justify-between gap-3 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.025)] transition-all duration-150 enabled:hover:border-[var(--brand-soft-border)]"
+      className="group flex min-h-12 w-full min-w-0 items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 ease-out enabled:hover:bg-[var(--bg-subtle)]/70 sm:px-5"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <CheckCircle2 size={16} className="shrink-0 text-[var(--ok-text)]" aria-hidden="true" />
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="break-words text-[14px] font-medium leading-snug text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
-            {category.name}
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-[14px] font-medium leading-snug text-[var(--text-primary)] wrap-anywhere group-hover:text-[var(--brand-ink)]">
+          {category.name}
+        </span>
+        {category.nature && (
+          <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+            {category.nature}
           </span>
-          {category.nature && (
-            <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-              {category.nature}
-            </span>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--ok-text)] tabular-nums">
@@ -171,7 +167,7 @@ function CategoryMetTile({
         {category.code && (
           <IconChevronRight
             size={14}
-            className="text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+            className="text-[var(--text-muted)] transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
           />
         )}
       </div>
@@ -193,6 +189,14 @@ function ModuleNode({
   const required = mod.requiredCredits ?? 0;
   const reached = Boolean(mod.passed);
   const deficit = reached ? 0 : creditDeficit(completed, required);
+  const indentClass =
+    depth === 0
+      ? "px-4 sm:px-6"
+      : depth === 1
+        ? "pr-4 pl-7 sm:pr-6 sm:pl-11"
+        : depth === 2
+          ? "pr-4 pl-10 sm:pr-6 sm:pl-16"
+          : "pr-4 pl-10 sm:pr-6 sm:pl-[5.5rem]";
 
   return (
     <li>
@@ -201,26 +205,36 @@ function ModuleNode({
         disabled={!mod.id}
         aria-label={`${mod.name}明细`}
         onClick={() => onOpen({ kind: "module", id: mod.id, name: mod.name })}
-        className="group flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors enabled:hover:bg-[var(--bg-subtle)]/70 sm:px-6"
-        style={depth > 0 ? { paddingLeft: `${Math.min(depth, 3) * 1.375 + 1.25}rem` } : undefined}
+        className={cn(
+          "group flex min-h-11 w-full items-start justify-between gap-3 py-3.5 text-left transition-colors duration-150 ease-out enabled:hover:bg-[var(--bg-subtle)]/70 sm:items-center sm:gap-4 sm:py-4",
+          indentClass
+        )}
       >
         <div
           className={cn(
             "min-w-0 flex-1",
-            depth > 0 && "border-l-2 border-[var(--border-subtle)] pl-3.5"
+            depth > 0 && "border-l-2 border-[var(--border-subtle)] pl-2.5 sm:pl-3.5"
           )}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="break-words text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-ink)]">
+            <span className="text-sm font-semibold text-[var(--text-primary)] wrap-anywhere group-hover:text-[var(--brand-ink)]">
               {mod.name}
             </span>
             {mod.passed && <Badge tone="emerald">已达标</Badge>}
           </div>
           {mod.remark && (
-            <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{mod.remark}</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)] wrap-anywhere">
+              {mod.remark}
+            </p>
+          )}
+          {mod.requiredCredits != null && (
+            <div className="mt-1.5 text-xs font-semibold text-[var(--brand-ink)] tabular-nums sm:hidden">
+              {mod.completedCredits != null ? formatCreditNumber(mod.completedCredits) : "—"} /{" "}
+              {formatCreditNumber(mod.requiredCredits)} 学分
+            </div>
           )}
           {hasProgress && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:mt-2.5">
               <ProgressBar
                 value={completed}
                 max={required}
@@ -241,9 +255,9 @@ function ModuleNode({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 text-right text-xs font-semibold text-[var(--brand-ink)] tabular-nums">
+        <div className="mt-0.5 flex shrink-0 items-center gap-2 text-right text-xs font-semibold text-[var(--brand-ink)] tabular-nums sm:mt-0">
           {mod.requiredCredits != null && (
-            <span>
+            <span className="hidden sm:inline">
               {mod.completedCredits != null ? formatCreditNumber(mod.completedCredits) : "—"} /{" "}
               {formatCreditNumber(mod.requiredCredits)} 学分
             </span>
@@ -251,7 +265,7 @@ function ModuleNode({
           {mod.id && (
             <IconChevronRight
               size={15}
-              className="text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
+              className="text-[var(--text-muted)] transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[var(--brand-ink)]"
             />
           )}
         </div>
@@ -466,7 +480,7 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
                 >
                   <span>学分归属</span>
                   {allCategories.length > 0 && (
-                    <span className="text-[11px] opacity-70 tabular-nums">
+                    <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
                       {allCategories.length}
                     </span>
                   )}
@@ -479,7 +493,9 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
               >
                 <span>课程模块</span>
                 {allModules.length > 0 && (
-                  <span className="text-[11px] opacity-70 tabular-nums">{allModules.length}</span>
+                  <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+                    {allModules.length}
+                  </span>
                 )}
               </button>
             </div>
@@ -522,7 +538,10 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between px-1 text-xs font-semibold text-[var(--text-secondary)]">
                       <span className="flex items-center gap-2">
-                        <span className="size-2 rounded-full bg-[#ff9500]" aria-hidden="true" />
+                        <span
+                          className="size-2 rounded-full bg-[var(--warn-text)]"
+                          aria-hidden="true"
+                        />
                         <span>待补学分</span>
                       </span>
                       <span className="font-medium text-[var(--text-muted)] tabular-nums">
@@ -545,22 +564,27 @@ export function ProgressPage({ onSessionExpired }: { onSessionExpired: () => voi
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between px-1 text-xs font-semibold text-[var(--text-secondary)]">
                       <span className="flex items-center gap-2">
-                        <span className="size-2 rounded-full bg-[#30d158]" aria-hidden="true" />
+                        <span
+                          className="size-2 rounded-full bg-[var(--ok-text)]"
+                          aria-hidden="true"
+                        />
                         <span>已达标</span>
                       </span>
                       <span className="font-medium text-[var(--text-muted)] tabular-nums">
                         {metCategories.length} 项
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                      {metCategories.map((category) => (
-                        <CategoryMetTile
-                          key={category.code + (category.nature ?? "")}
-                          category={category}
-                          onOpen={setGroup}
-                        />
-                      ))}
-                    </div>
+                    <Card className="overflow-hidden p-0!">
+                      <div className="divide-y divide-[var(--border-subtle)]">
+                        {metCategories.map((category) => (
+                          <CategoryMetRow
+                            key={category.code + (category.nature ?? "")}
+                            category={category}
+                            onOpen={setGroup}
+                          />
+                        ))}
+                      </div>
+                    </Card>
                   </section>
                 )}
 

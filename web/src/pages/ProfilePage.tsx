@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, LogOut, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import {
   api,
   getErrorMessage,
@@ -12,7 +12,12 @@ import {
 import { Card, ErrorBanner, SectionTitle, Skeleton } from "../components/UI";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/button";
-import { IconDownload } from "../components/Icons";
+import {
+  IconCheck,
+  IconChevronRight,
+  IconDownload,
+  IconShieldCheck,
+} from "../components/Icons";
 import { appearances, services, type RouteKey } from "../lib/navigation";
 import { cn } from "../lib/utils";
 
@@ -104,7 +109,6 @@ export function ProfilePage({
     <div className="space-y-5 sm:space-y-6">
       <header>
         <h1>我的</h1>
-        <p className="mt-1 text-[13px] text-[var(--text-muted)]">账号档案、外观偏好与服务入口</p>
       </header>
 
       <Card className="flex items-center gap-4 sm:gap-5">
@@ -150,7 +154,7 @@ export function ProfilePage({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-5">
           <Card>
-            <SectionTitle title="外观设置" subtitle="支持跟随系统自动切换浅色与深色模式" />
+            <SectionTitle title="外观设置" />
             <div
               role="group"
               aria-label="选择外观主题"
@@ -165,9 +169,9 @@ export function ProfilePage({
                     aria-pressed={active}
                     onClick={() => onThemeChange(key)}
                     className={cn(
-                      "flex min-w-0 flex-col gap-2.5 rounded-2xl border p-2.5 text-xs transition-all duration-150",
+                      "flex min-w-0 flex-col gap-2.5 rounded-2xl border-[1.5px] p-2.5 text-xs transition-[border-color,background-color,color] duration-150 ease-out",
                       active
-                        ? "border-[var(--brand)] bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)] ring-1 ring-[var(--brand)]/25"
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                         : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     )}
                   >
@@ -182,10 +186,10 @@ export function ProfilePage({
                             : "sample-dark"
                       )}
                     />
-                    <span className="flex w-full items-center justify-center gap-1.5">
-                      <Icon size={14} className="hidden sm:inline" />
+                    <span className="flex w-full items-center justify-center gap-1">
+                      <Icon size={14} className="hidden shrink-0 sm:inline" />
                       <span>{label}</span>
-                      {active && <Check size={13} className="hidden sm:inline" />}
+                      {active && <IconCheck size={13} className="shrink-0" />}
                     </span>
                   </button>
                 );
@@ -197,7 +201,7 @@ export function ProfilePage({
             <SectionTitle title="连接与数据保护" />
             <div className="flex items-start gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
-                <ShieldCheck size={18} />
+                <IconShieldCheck size={18} />
               </span>
               <div className="text-sm leading-relaxed">
                 <p className="font-semibold text-[var(--text-primary)]">
@@ -210,15 +214,21 @@ export function ProfilePage({
                 </p>
               </div>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-4">
+            <div className="mt-5 flex flex-col gap-3.5 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
               {!direct && onOpenDownload && (
-                <Button variant="outline" className="w-full sm:w-auto" onClick={onOpenDownload}>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="w-full sm:w-auto"
+                  onClick={onOpenDownload}
+                >
                   <IconDownload size={15} />
                   下载多端客户端
                 </Button>
               )}
               <Button
                 variant="outline"
+                size="lg"
                 className="w-full border-[var(--danger-border)] bg-[var(--danger-soft)]/55 text-[var(--danger-text)] hover:bg-[var(--danger-soft)] sm:w-auto"
                 onClick={() => {
                   setLogoutError(null);
@@ -242,13 +252,13 @@ export function ProfilePage({
                 key={key}
                 type="button"
                 onClick={() => onNavigate(key)}
-                className="flex min-h-13.5 w-full items-center gap-3.5 px-5 text-left text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]/75 hover:text-[var(--brand-ink)] sm:px-6"
+                className="flex min-h-13.5 w-full items-center gap-3.5 px-5 text-left text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)]/75 hover:text-[var(--brand-ink)] sm:px-6"
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-ink)]">
                   <Icon size={16} />
                 </span>
                 <span>{label}</span>
-                <ChevronRight size={15} className="ml-auto text-[var(--text-muted)]" />
+                <IconChevronRight size={15} className="ml-auto text-[var(--text-muted)]" />
               </button>
             ))}
           </div>

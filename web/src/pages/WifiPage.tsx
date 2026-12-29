@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Alert } from "@mantine/core";
 import { Badge, Card, ErrorBanner, SkeletonList } from "../components/UI";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -20,6 +21,8 @@ export function WifiPage({
   onOpenLogin,
 }: WifiPageProps) {
   const s = useWifiSession(defaultAccount);
+  const [confirmForget, setConfirmForget] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
 
   const errorRetry = s.dash
     ? () => void s.refreshDashboard()
@@ -38,7 +41,7 @@ export function WifiPage({
             </Badge>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {s.dash && (
             <>
               <Button
@@ -53,14 +56,20 @@ export function WifiPage({
                 />
                 {s.refreshing ? "刷新中" : "刷新"}
               </Button>
-              {s.wifiSaved && (
-                <Button variant="ghost" size="sm" onClick={() => void s.forgetSaved()}>
-                  忘记密码
+              <span
+                aria-hidden="true"
+                className="hidden h-4 w-px bg-[var(--border-strong)] sm:inline-block"
+              />
+              <div className="flex flex-wrap items-center gap-2.5">
+                {s.wifiSaved && (
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmForget(true)}>
+                    忘记密码
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => void s.logout()}>
+                  退出校园网
                 </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={() => void s.logout()}>
-                退出校园网
-              </Button>
+              </div>
             </>
           )}
           {authenticated === false && onOpenLogin && (
@@ -136,7 +145,7 @@ export function WifiPage({
       {s.pendingUnbind && (
         <ConfirmDialog
           title="确认解绑设备"
-          description="解绑后该设备需重新认证方可接入校园网，此操作不会自动重试。"
+          description="解绑后该设备需重新认证方可接入校园网。"
           detail={
             <div className="text-xs">
               <div className="text-sm font-semibold text-[var(--text-primary)]">
@@ -156,6 +165,29 @@ export function WifiPage({
             if (!s.unbinding) s.setPendingUnbind(null);
           }}
           onConfirm={() => void s.confirmUnbind()}
+        />
+      )}
+
+      {confirmForget && (
+        <ConfirmDialog
+          title="清除已记住的校园网密码？"
+          description="清除后，下次登录校园网自助服务时需要重新输入密码。"
+          variant="destructive"
+          confirmLabel="确认清除"
+          busyLabel="正在清除…"
+          busy={forgetting}
+          showCloseButton
+          onCancel={() => {
+            if (!forgetting) setConfirmForget(false);
+          }}
+          onConfirm={() => {
+            if (forgetting) return;
+            setForgetting(true);
+            void s.forgetSaved().finally(() => {
+              setForgetting(false);
+              setConfirmForget(false);
+            });
+          }}
         />
       )}
     </div>

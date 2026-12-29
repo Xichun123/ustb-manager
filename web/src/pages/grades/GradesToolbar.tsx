@@ -58,7 +58,7 @@ export function GradesToolbar({
             { value: "", label: "全部性质" },
             ...natures.map((nature) => ({ value: nature, label: nature })),
           ]}
-          className="min-w-0 max-w-full sm:w-36"
+          className="min-w-0 max-w-full max-sm:flex-1 sm:w-36"
         />
       )}
 
@@ -69,7 +69,7 @@ export function GradesToolbar({
         value={sortMode}
         onChange={(e) => onSortModeChange(e.currentTarget.value as GradeSortMode)}
         data={GRADE_SORT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-        className="min-w-0 max-w-full sm:w-40"
+        className="min-w-0 max-w-full max-sm:flex-1 sm:w-40"
       />
     </div>
   );

@@ -45,7 +45,7 @@ function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
                 key={rowId}
                 onClick={() => onPick(rowId)}
                 className={cn(
-                  "cursor-pointer transition-colors duration-150",
+                  "group cursor-pointer transition-colors duration-150 ease-out",
                   isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-subtle)]/75"
                 )}
               >
@@ -54,6 +54,10 @@ function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
                     <button
                       type="button"
                       aria-expanded={isActive}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPick(rowId);
+                      }}
                       aria-label={[
                         item.courseName,
                         item.rank
@@ -87,13 +91,33 @@ function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
                   {item.credit.toFixed(1)}
                 </Table.Td>
                 <Table.Td className="px-3 py-3.5 text-right text-xs whitespace-nowrap text-[var(--text-secondary)] tabular-nums">
-                  {item.rank != null && item.rank > 0 ? `单科排名 ${item.rank}${rankText(item)}` : "—"}
+                  {item.rank != null && item.rank > 0 ? (
+                    <>
+                      <span className="sr-only">单科排名 </span>
+                      {item.rank}
+                      {rankText(item)}
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </Table.Td>
                 <Table.Td className="py-3.5 pl-3 pr-5 text-right tabular-nums">
-                  <span
-                    className={`text-base font-semibold ${scoreToneClass(item.score, item.passed)}`}
-                  >
-                    {item.score || "—"}
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    <span
+                      className={`text-base font-semibold ${scoreToneClass(item.score, item.passed)}`}
+                    >
+                      {item.score || "—"}
+                    </span>
+                    <IconChevronRight
+                      size={15}
+                      aria-hidden="true"
+                      className={cn(
+                        "shrink-0 transition-[opacity,transform,color] duration-150 ease-out",
+                        isActive
+                          ? "text-[var(--brand-ink)] opacity-100"
+                          : "text-[var(--text-muted)] opacity-0 group-hover:translate-x-0.5 group-hover:opacity-100"
+                      )}
+                    />
                   </span>
                 </Table.Td>
               </Table.Tr>
@@ -123,7 +147,7 @@ function GradeList({
             type="button"
             onClick={() => onPick(rowId)}
             className={cn(
-              "group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150",
+              "group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 ease-out",
               isActive ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--bg-subtle)]/75",
               deferred && "list-row-deferred"
             )}

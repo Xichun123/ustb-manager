@@ -64,10 +64,10 @@ export function GradeDetails({
 
   return (
     <DetailPanel modal size={440} label={course.courseName} onClose={onClose}>
-      <div className="shrink-0 border-b border-[var(--border-subtle)] p-5 sm:p-6">
+      <div className="shrink-0 border-b border-[var(--border-subtle)] px-4 py-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold leading-snug tracking-tight text-[var(--text-primary)]">
+            <h2 className="text-lg font-bold leading-snug tracking-tight text-[var(--text-primary)] wrap-anywhere">
               {course.courseName}
             </h2>
             <p className="mt-1.5 flex flex-wrap gap-x-2 text-xs text-[var(--text-muted)]">
@@ -102,8 +102,8 @@ export function GradeDetails({
         </dl>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
-        <h3 className="text-[13px] font-semibold text-[var(--text-secondary)]">评分组成明细</h3>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:p-6">
+        <h3 className="text-sm font-semibold text-[var(--text-primary)]">评分组成明细</h3>
         {error ? (
           <ErrorBanner message={error} onRetry={() => setAttempt((number) => number + 1)} />
         ) : unavailableMsg ? (

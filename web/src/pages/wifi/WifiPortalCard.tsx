@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { ChevronDown, Wifi } from "lucide-react";
 import type { WifiPortalStatus } from "../../lib/transport";
 import { formatFlow, formatMinutes, formatMoney } from "../../lib/wifi";
 import { Card, CopyButton } from "../../components/UI";
 import { Button } from "../../components/ui/button";
-import { IconRefresh } from "../../components/Icons";
+import { IconChevronDown, IconRefresh, IconWifi } from "../../components/Icons";
 import { cn } from "../../lib/utils";
 
 export interface WifiPortalCardProps {
@@ -46,7 +45,7 @@ export function WifiPortalCard({
               ariaLabel={`复制 IPv4 ${portal.ipv4}`}
               variant="ghost"
               size="icon"
-              className="size-7 text-[var(--text-muted)]"
+              className="text-[var(--text-muted)] max-md:-my-2 md:size-7 md:min-h-7 md:min-w-7"
             />
           </dd>
         </div>
@@ -61,7 +60,7 @@ export function WifiPortalCard({
               ariaLabel="复制校内 IPv6"
               variant="ghost"
               size="icon"
-              className="size-7 text-[var(--text-muted)]"
+              className="text-[var(--text-muted)] max-md:-my-2 md:size-7 md:min-h-7 md:min-w-7"
             />
           </dd>
         </div>
@@ -70,11 +69,11 @@ export function WifiPortalCard({
   );
 
   return (
-    <Card className="space-y-3 px-5 py-3.5 sm:px-6">
+    <Card className="space-y-3 px-4 py-3.5 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
-            <Wifi size={17} />
+            <IconWifi size={17} />
           </span>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
@@ -107,7 +106,7 @@ export function WifiPortalCard({
           </dl>
         )}
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <Button
             variant="ghost"
             size="sm"
@@ -115,9 +114,12 @@ export function WifiPortalCard({
             onClick={() => setDetailsOpen((v) => !v)}
           >
             <span>连接详情</span>
-            <ChevronDown
+            <IconChevronDown
               size={14}
-              className={cn("transition-transform", detailsOpen && "rotate-180")}
+              className={cn(
+                "transition-transform duration-150 ease-out",
+                detailsOpen && "rotate-180"
+              )}
             />
           </Button>
           <Button variant="outline" size="sm" disabled={loading} onClick={onRefresh}>

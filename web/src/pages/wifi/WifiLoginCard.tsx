@@ -161,7 +161,7 @@ export function WifiLoginCard({
                   <button
                     type="button"
                     onClick={onForgetSaved}
-                    className="font-medium text-[var(--text-muted)] hover:text-[var(--danger-text)]"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 font-medium text-[var(--text-muted)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)] hover:text-[var(--danger-text)] md:min-h-7 md:min-w-0 md:px-1.5"
                   >
                     清除
                   </button>
@@ -181,21 +181,20 @@ export function WifiLoginCard({
               value={password}
               onChange={(e) => onPasswordChange(e.currentTarget.value)}
               placeholder={
-                usingSavedPassword
-                  ? "已记住密码（留空直接登录，或输入新密码覆盖）"
-                  : "校园网密码"
+                usingSavedPassword ? "已记住密码，留空即可登录" : "校园网密码"
               }
+              rightSectionWidth={46}
               rightSection={
                 <ActionIcon
                   variant="subtle"
                   color="gray"
-                  size={30}
+                  size={34}
                   radius="md"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  className="text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className="text-[var(--text-muted)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] max-md:size-11 max-md:min-h-11 max-md:min-w-11"
                 >
-                  {showPassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                  {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                 </ActionIcon>
               }
             />
@@ -234,44 +233,50 @@ export function WifiLoginCard({
                   disabled={challengeLoading || submitting}
                   aria-label="刷新图形验证码"
                   title="点击刷新验证码"
-                  className="flex h-[42px] w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
+                  className="flex h-11 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-white"
                 >
                   {challenge.captchaBase64 ? (
                     <img
                       src={challenge.captchaBase64}
                       alt="图形验证码"
-                      className={`h-full w-full object-contain transition-opacity ${
+                      className={`h-full w-full object-contain transition-opacity duration-150 ease-out ${
                         challengeLoading ? "opacity-50" : ""
                       }`}
                     />
                   ) : (
-                    <span className="text-xs text-[#6e6e73]">刷新</span>
+                    <span className="text-xs text-[#525257]">刷新</span>
                   )}
                 </button>
               </div>
             </div>
           )}
 
-          <Checkbox
-            id="wifi-remember"
-            name="wifiRemember"
-            size="xs"
-            radius="sm"
-            checked={remember}
-            onChange={(e) => onRememberChange(e.currentTarget.checked)}
-            label={
-              runtimeMode === "web-server"
-                ? "记住密码（会话内加密保存，免重复输入）"
-                : "记住密码（本机加密保存，过期自动重连）"
-            }
-            styles={{
-              label: {
-                fontSize: "12px",
-                color: "var(--text-secondary)",
-                cursor: "pointer",
-              },
-            }}
-          />
+          <div className="flex min-h-11 items-center md:min-h-8">
+            <Checkbox
+              id="wifi-remember"
+              name="wifiRemember"
+              size="sm"
+              radius="sm"
+              checked={remember}
+              onChange={(e) => onRememberChange(e.currentTarget.checked)}
+              label={
+                runtimeMode === "web-server"
+                  ? "记住密码（会话内加密保存，免重复输入）"
+                  : "记住密码（本机加密保存，过期自动重连）"
+              }
+              className="w-full"
+              styles={{
+                body: { alignItems: "center" },
+                label: {
+                  fontSize: "12px",
+                  lineHeight: "1.5",
+                  color: "var(--text-secondary)",
+                  cursor: "pointer",
+                  paddingBlock: "6px",
+                },
+              }}
+            />
+          </div>
         </div>
 
         <Button size="lg" type="submit" disabled={submitDisabled} className="w-full">

@@ -94,7 +94,7 @@ export function sortExams(exams: readonly ExamItem[], now: Date = new Date()): E
 }
 
 export function summarizeExams(exams: readonly ExamItem[], now: Date = new Date()): string {
-  if (exams.length === 0) return "查看考试时间、考场与座次";
+  if (exams.length === 0) return "";
   let upcomingCount = 0;
   let nearestDays = Number.POSITIVE_INFINITY;
   let finishedCount = 0;

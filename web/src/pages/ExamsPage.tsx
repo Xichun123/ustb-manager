@@ -18,23 +18,15 @@ import {
   splitExamDate,
   summarizeExams,
 } from "../lib/academic";
-import { Badge, Card, CopyButton, SkeletonList } from "../components/UI";
+import { Badge, Card, CopyButton, EmptyState, ErrorBanner, SkeletonList } from "../components/UI";
 import { SubHeader } from "../components/SubHeader";
 import { Button } from "../components/ui/button";
-import {
-  IconCalendar,
-  IconClock,
-  IconDownload,
-  IconMapPin,
-  IconRefresh,
-  IconWifiOff,
-} from "../components/Icons";
+import { IconClock, IconDownload, IconMapPin, IconRefresh } from "../components/Icons";
 
 export function ExamsPage({
-  onBack,
   onSessionExpired,
 }: {
-  onBack: () => void;
+  onBack?: () => void;
   onSessionExpired: () => void;
 }) {
   const [terms, setTerms] = useState<TermOption[]>([]);
@@ -142,8 +134,7 @@ export function ExamsPage({
     <div className="space-y-4 sm:space-y-5">
       <SubHeader
         title="考试安排"
-        subtitle={subtitle}
-        onBack={onBack}
+        subtitle={subtitle || undefined}
         right={
           <>
             <NativeSelect
@@ -201,22 +192,19 @@ export function ExamsPage({
         <Card className="p-0!">
           <SkeletonList rows={4} label="正在加载考试安排…" />
         </Card>
-      ) : error || sortedExams.length === 0 ? (
-        <Card className="flex min-h-[42dvh] flex-col items-center justify-center gap-3 px-6 text-center">
-          {error ? (
-            <IconWifiOff size={38} className="text-[var(--text-muted)]" />
-          ) : (
-            <IconCalendar size={38} className="text-[var(--text-muted)]" />
-          )}
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            {error ? "暂未获取到考试安排" : "当前学期暂无考试安排"}
-          </h2>
-          <p className="max-w-sm text-sm text-[var(--text-secondary)]" role="status">
-            {error || "可切换学期查看其他考试安排"}
-          </p>
-          <Button variant="secondary" size="sm" onClick={handleRefresh}>
-            {error ? "重新加载" : "刷新"}
-          </Button>
+      ) : error ? (
+        <ErrorBanner message={error} onRetry={handleRefresh} />
+      ) : sortedExams.length === 0 ? (
+        <Card>
+          <EmptyState
+            title="当前学期暂无考试安排"
+            detail="可切换学期查看其他考试安排"
+            action={
+              <Button variant="secondary" size="sm" onClick={handleRefresh}>
+                刷新
+              </Button>
+            }
+          />
         </Card>
       ) : (
         <Card className="overflow-hidden p-0!">
@@ -226,12 +214,14 @@ export function ExamsPage({
               const finished = countdown != null && countdown.diffDays < 0;
               const place = formatExamPlace(exam.building, exam.room);
               const examDate = splitExamDate(exam.date, exam.dateDisplay);
+              const isNumericDay = /^\d{1,2}$/.test(examDate.day);
+              const primaryTextClass = finished
+                ? "text-[var(--text-secondary)]"
+                : "text-[var(--text-primary)]";
               return (
                 <li
                   key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}`}
-                  className={`flex items-start gap-4 px-5 py-5 transition-opacity sm:items-center sm:gap-5 sm:px-6 ${
-                    finished ? "opacity-60" : ""
-                  }`}
+                  className="flex items-start gap-3.5 px-4 py-4 sm:items-center sm:gap-5 sm:px-6 sm:py-5"
                 >
                   <time
                     dateTime={exam.date}
@@ -241,8 +231,14 @@ export function ExamsPage({
                         : "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
                     }`}
                   >
-                    <span className="text-[11px] font-semibold">{examDate.month}</span>
-                    <strong className="mt-0.5 text-xl font-bold leading-tight tabular-nums sm:text-2xl">
+                    <span className="max-w-full truncate text-[11px] font-semibold">
+                      {examDate.month}
+                    </span>
+                    <strong
+                      className={`mt-0.5 max-w-full truncate font-bold leading-tight tabular-nums ${
+                        isNumericDay ? "text-xl sm:text-2xl" : "text-sm sm:text-base"
+                      }`}
+                    >
                       {examDate.day}
                     </strong>
                   </time>
@@ -250,10 +246,12 @@ export function ExamsPage({
                   <div className="grid min-w-0 flex-1 items-center gap-3 md:grid-cols-[1.2fr_1fr_1fr] lg:grid-cols-[1.25fr_1fr_1fr_auto] lg:gap-5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                        <h2
+                          className={`text-[15px] font-semibold wrap-anywhere ${primaryTextClass}`}
+                        >
                           {exam.courseName}
                         </h2>
-                        <p className="mt-1 text-xs text-[var(--text-muted)]">
+                        <p className="mt-1 text-xs text-[var(--text-muted)] wrap-anywhere">
                           {[exam.courseCode, exam.examType].filter(Boolean).join(" · ")}
                         </p>
                       </div>
@@ -266,8 +264,8 @@ export function ExamsPage({
 
                     <div className="flex items-start gap-2 text-sm">
                       <IconClock size={15} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
-                      <div>
-                        <p className="font-semibold text-[var(--text-primary)] tabular-nums">
+                      <div className="min-w-0">
+                        <p className={`font-semibold tabular-nums ${primaryTextClass}`}>
                           {exam.time || "时间待定"}
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-muted)]">
@@ -281,7 +279,7 @@ export function ExamsPage({
                     <div className="flex items-start gap-2 text-sm">
                       <IconMapPin size={15} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
                       <div className="min-w-0">
-                        <p className="font-semibold text-[var(--text-primary)]">{place}</p>
+                        <p className={`font-semibold wrap-anywhere ${primaryTextClass}`}>{place}</p>
                         <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
                           {exam.seatNumber ? `座位 ${exam.seatNumber}` : "座位待公布"}
                         </p>
