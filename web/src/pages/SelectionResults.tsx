@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Paper } from "@mantine/core";
 import { Button } from "../components/ui/button";
-import { Badge, EmptyState } from "../components/UI";
+import { EmptyState } from "../components/UI";
 import {
   filterAndSortCourses,
   groupCourses,
@@ -79,8 +79,12 @@ export function SelectionResults({
     <>
       {(paged || filteredOutCount > 0) && (
         <p className="px-1 text-xs text-[var(--text-muted)] tabular-nums">
-          {paged ? `共 ${courses.total} 条，以下按本页课程分组` : "以下按本页课程分组"}
-          {filteredOutCount > 0 && ` · 已隐藏 ${filteredOutCount} 门已满课程`}
+          {[
+            paged ? `共 ${courses.total} 条，以下按本页课程分组` : "",
+            filteredOutCount > 0 ? `已隐藏 ${filteredOutCount} 门已满课程` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       )}
       {!groups.pending.length && !searching && (
@@ -110,21 +114,19 @@ export function SelectionResults({
                     history.load();
                   }
                 }}
-                className="flex min-h-13 w-full items-center gap-2.5 px-5 py-3 text-left text-sm font-semibold text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)]/60 sm:px-6"
+                className="flex min-h-13 w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)]/60 sm:px-6"
               >
                 <span>{LABELS[kind]}</span>
-                <Badge
-                  tone={kind === "pending" ? "brand" : kind === "selected" ? "emerald" : "neutral"}
-                >
-                  {rows.length} 门
-                </Badge>
+                <span className="text-xs font-normal text-[var(--text-muted)] tabular-nums">
+                  · {rows.length} 门
+                </span>
                 <span className="ml-auto">
                   <SelectionChevron open={open} />
                 </span>
               </button>
             </h2>
             {open && (
-              <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-5 sm:px-6">
+              <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-4 sm:px-6">
                 {rows.map((c, index) => (
                   <CourseRow
                     key={

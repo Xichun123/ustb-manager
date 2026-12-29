@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { IconChevronDown } from "../../components/Icons";
 import { WeekStrip } from "../../components/WeekStrip";
 import { useClock } from "../../lib/useClock";
 import {
@@ -26,7 +27,7 @@ function slotStyle(courses: DisplayCourse[]): { box: string; barColor: string | 
   if (hasMixedOrigins) {
     return {
       box: "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]",
-      barColor: "#ff3b30",
+      barColor: "var(--danger-text)",
     };
   }
   if (first.origin === "已选") {
@@ -108,7 +109,7 @@ export function ScheduleGrid({
                   type="button"
                   onClick={() => onSelect(courses)}
                   className={cn(
-                    "relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border py-3.5 pr-3.5 text-left transition-all duration-150 hover:brightness-97 dark:hover:brightness-110",
+                    "relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border py-3.5 pr-3.5 text-left transition-[filter,background-color] duration-150 ease-out hover:brightness-97 dark:hover:brightness-110",
                     style.barColor ? "pl-4.5" : "pl-3.5",
                     style.box
                   )}
@@ -125,7 +126,7 @@ export function ScheduleGrid({
                       第 {start === end ? start : `${start}–${end}`} 节
                     </div>
                     {startTime && endTime && (
-                      <div className="mt-0.5 whitespace-nowrap opacity-80">
+                      <div className="mt-0.5 text-[11px] font-normal whitespace-nowrap">
                         {startTime}–{endTime}
                       </div>
                     )}
@@ -135,19 +136,29 @@ export function ScheduleGrid({
                       const status = isToday ? courseTiming(c, periods, now) : null;
                       return (
                         <div key={idx} className={idx > 0 ? "border-t border-current/15 pt-1.5" : ""}>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-semibold">{c.courseName}</span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-sm font-semibold wrap-anywhere">
+                              {c.courseName}
+                            </span>
                             {c.origin && <Badge tone="neutral">{c.origin}</Badge>}
                             {status?.ongoing && (
-                              <Badge tone="emerald">
-                                上课中{status.untilEnd > 0 ? ` · 剩 ${status.untilEnd} 分` : ""}
-                              </Badge>
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-ink)]">
+                                <span
+                                  aria-hidden="true"
+                                  className="size-1.5 shrink-0 rounded-full bg-[var(--brand)]"
+                                />
+                                <span>
+                                  上课中{status.untilEnd > 0 ? ` · 剩 ${status.untilEnd} 分` : ""}
+                                </span>
+                              </span>
                             )}
                             {upcoming === c && status && status.remaining > 0 && (
-                              <Badge tone="brand">下一节</Badge>
+                              <span className="text-xs font-semibold text-[var(--brand-ink)]">
+                                下一节
+                              </span>
                             )}
                           </div>
-                          <div className="mt-1 text-xs opacity-85">
+                          <div className="mt-1 text-xs font-normal wrap-anywhere">
                             {[c.location, c.teacher, c.weekText].filter(Boolean).join(" · ")}
                           </div>
                           {status?.ongoing && status.duration > 0 && (
@@ -155,7 +166,7 @@ export function ScheduleGrid({
                               <ProgressBar
                                 value={status.progress}
                                 max={100}
-                                tone="emerald"
+                                tone="brand"
                                 size="xs"
                                 label={`${c.courseName}进度`}
                               />
@@ -176,52 +187,53 @@ export function ScheduleGrid({
 
   return (
     <div className="relative">
-      <div role="region" aria-label="每周课程表">
-        <div className="week-grid grid grid-cols-[2rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
-          <div className="sticky top-0 z-20 flex h-13 items-center justify-center border-r border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md">
-            节次
-          </div>
-          {WEEKDAYS.map((day, idx) => {
-            const fullDate = dates?.[String(idx + 1)];
-            const isToday = fullDate ? fullDate === todayISO : false;
-            return (
-              <div
-                key={day}
-                className={cn(
-                  "sticky top-0 z-20 flex h-13 flex-col items-center justify-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-1 text-center backdrop-blur-md",
-                  idx > 0 && "border-l border-l-[var(--border-subtle)]"
-                )}
-              >
-                <span
+      <div role="region" aria-label="每周课程表" className="max-sm:overflow-x-auto">
+        <div className="@container min-w-[34rem] sm:min-w-0">
+          <div className="week-grid grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
+            <div className="sticky top-0 z-20 flex h-13 items-center justify-center border-r border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md max-sm:left-0 max-sm:z-30">
+              节次
+            </div>
+            {WEEKDAYS.map((day, idx) => {
+              const fullDate = dates?.[String(idx + 1)];
+              const isToday = fullDate ? fullDate === todayISO : false;
+              return (
+                <div
+                  key={day}
                   className={cn(
-                    "text-[11px] font-semibold",
-                    isToday ? "text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
+                    "sticky top-0 z-20 flex h-13 flex-col items-center justify-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-1 text-center backdrop-blur-md",
+                    idx > 0 && "border-l border-l-[var(--border-subtle)]"
                   )}
                 >
-                  {day}
-                </span>
-                <span
-                  className={cn(
-                    "mt-0.5 text-xs leading-none tabular-nums",
-                    isToday
-                      ? "inline-flex items-center justify-center rounded-full bg-[var(--brand)] px-2 py-0.5 font-semibold text-white"
-                      : "font-medium text-[var(--text-primary)]"
-                  )}
-                >
-                  {fullDate ? (
-                    <>
-                      <span className="hidden sm:inline">{fullDate.slice(5, 8)}</span>
-                      {fullDate.slice(8)}
-                    </>
-                  ) : (
-                    "\u00A0"
-                  )}
-                </span>
-              </div>
-            );
-          })}
+                  <span
+                    className={cn(
+                      "text-[11px] font-semibold",
+                      isToday ? "text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
+                    )}
+                  >
+                    {day}
+                  </span>
+                  <span
+                    className={cn(
+                      "mt-0.5 text-xs leading-none tabular-nums",
+                      isToday
+                        ? "inline-flex items-center justify-center rounded-full bg-[var(--brand-solid)] px-2 py-0.5 font-semibold text-white"
+                        : "font-medium text-[var(--text-primary)]"
+                    )}
+                  >
+                    {fullDate ? (
+                      <>
+                        <span className="hidden sm:inline">{fullDate.slice(5, 8)}</span>
+                        {fullDate.slice(8)}
+                      </>
+                    ) : (
+                      "\u00A0"
+                    )}
+                  </span>
+                </div>
+              );
+            })}
 
-          <div className="schedule-row-track grid auto-rows-[54px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center tabular-nums">
+            <div className="schedule-row-track grid auto-rows-[54px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center tabular-nums max-sm:sticky max-sm:left-0 max-sm:z-20">
             {visiblePeriods.map((period) => {
               const isBandBreak = period.number === 4 || period.number === 9;
               return (
@@ -321,8 +333,10 @@ export function ScheduleGrid({
                           : undefined,
                       }}
                       className={cn(
-                        "course-slot relative z-10 m-[3px] flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-[11px] border py-1.5 pr-2 text-left text-xs leading-snug transition-[filter,transform] duration-150 hover:brightness-96 dark:hover:brightness-112 @min-[52rem]:py-2 @min-[52rem]:pr-2.5",
-                        style.barColor ? "pl-2.5 @min-[52rem]:pl-3.5" : "pl-2 @min-[52rem]:pl-2.5",
+                        "course-slot relative z-10 m-[3px] flex min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-xl border py-1.5 pr-2 text-left text-xs leading-snug transition-[filter,transform] duration-150 ease-out hover:brightness-96 dark:hover:brightness-112 @min-[52rem]:py-2 @min-[52rem]:pr-2.5",
+                        style.barColor
+                          ? "pl-3! @min-[52rem]:pl-3.5!"
+                          : "pl-2 @min-[52rem]:pl-2.5",
                         style.box
                       )}
                     >
@@ -338,7 +352,7 @@ export function ScheduleGrid({
                           className={
                             span === 1
                               ? "line-clamp-1 font-semibold"
-                              : "line-clamp-2 font-semibold text-balance @min-[52rem]:text-[13px] @min-[52rem]:leading-tight"
+                              : "line-clamp-2 font-semibold @min-[52rem]:text-[13px] @min-[52rem]:leading-tight @min-[52rem]:text-balance"
                           }
                         >
                           {first.courseName}
@@ -358,18 +372,18 @@ export function ScheduleGrid({
                       ) : (
                         <span className="block w-full min-w-0">
                           {span > 1 && first.origin && (
-                            <span className="block font-semibold">{first.origin}</span>
+                            <span className="block text-[11px] font-semibold">{first.origin}</span>
                           )}
                           <span
                             className={cn(
-                              "slot-location opacity-85",
+                              "slot-location text-[11px] font-normal leading-tight",
                               span === 1 ? "block truncate" : "line-clamp-2"
                             )}
                           >
                             {first.location || first.teacher || first.weekText}
                           </span>
                           {span > 1 && !first.origin && first.location && first.teacher && (
-                            <span className="hidden truncate opacity-75 @min-[52rem]:block">
+                            <span className="hidden truncate text-[11px] font-normal leading-tight @min-[52rem]:block">
                               {first.teacher}
                             </span>
                           )}
@@ -391,19 +405,29 @@ export function ScheduleGrid({
               </div>
             );
           })}
+          </div>
         </div>
       </div>
 
       {canCollapseEvening && (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-2 text-center">
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-1 text-center sm:py-1.5">
           <button
             type="button"
             onClick={() => setShowEmptyEvening((v) => !v)}
-            className="text-xs font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--brand-ink)]"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[var(--text-muted)] transition-colors duration-150 ease-out hover:text-[var(--brand-ink)] sm:min-h-8"
           >
-            {showEmptyEvening
-              ? `收起晚间空节次（第 10–${periods.length} 节）`
-              : `晚间第 10–${periods.length} 节无排课 · 展开完整节次`}
+            <span>
+              {showEmptyEvening
+                ? `收起晚间空节次（第 10–${periods.length} 节）`
+                : `晚间第 10–${periods.length} 节无排课 · 展开完整节次`}
+            </span>
+            <IconChevronDown
+              size={14}
+              className={cn(
+                "shrink-0 transition-transform duration-150 ease-out",
+                showEmptyEvening && "rotate-180"
+              )}
+            />
           </button>
         </div>
       )}

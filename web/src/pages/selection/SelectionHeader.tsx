@@ -1,8 +1,6 @@
 import type { RefObject } from "react";
 import type { SelectionContext } from "../../lib/transport";
 import { termLabel } from "../../lib/schedule";
-import { IconBack } from "../../components/Icons";
-import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 
 export type SelectionSubTab = "browse" | "selected" | "cart" | "logs";
@@ -28,7 +26,6 @@ export function SelectionHeader({
   cartSummaryFailed,
   selectedTotal,
   logsTabRef,
-  onBack,
   onSubTabChange,
   onMethodChange,
 }: {
@@ -39,7 +36,7 @@ export function SelectionHeader({
   cartSummaryFailed: boolean;
   selectedTotal: number;
   logsTabRef: RefObject<HTMLButtonElement | null>;
-  onBack: () => void;
+  onBack?: () => void;
   onSubTabChange: (tab: SelectionSubTab) => void;
   onMethodChange: (code: string) => void;
 }) {
@@ -48,24 +45,11 @@ export function SelectionHeader({
   return (
     <div className="space-y-3.5">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onBack}
-            aria-label="返回"
-            className="shrink-0 md:hidden"
-          >
-            <IconBack size={18} />
-          </Button>
-          <div className="min-w-0">
-            <h1>选课中心</h1>
-            <p className="mt-1 truncate text-xs text-[var(--text-muted)] sm:text-[13px]">
-              {ctx?.term.termCode
-                ? `${termLabel(ctx.term.termCode)} · 提交前自动检查冲突`
-                : "正在加载选课配置…"}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h1>选课中心</h1>
+          <p className="mt-1 truncate text-xs text-[var(--text-muted)]">
+            {ctx?.term.termCode ? termLabel(ctx.term.termCode) : "正在加载选课配置…"}
+          </p>
         </div>
 
         <div
@@ -80,9 +64,9 @@ export function SelectionHeader({
               type="button"
               aria-pressed={subTab === k}
               onClick={() => onSubTabChange(k)}
-              className="px-1.5 sm:px-3.5"
+              className="min-w-0 gap-1 px-1 text-[12px] sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
-              <span>{label}</span>
+              <span className="truncate">{label}</span>
               {k === "cart" && activeCart && activeCart.total > 0 ? (
                 <>
                   <span className="hidden text-[11px] font-semibold text-[var(--brand-ink)] tabular-nums sm:inline">
@@ -90,7 +74,7 @@ export function SelectionHeader({
                   </span>
                   <span
                     aria-hidden="true"
-                    className="text-[11px] font-semibold leading-none text-[var(--brand-ink)] tabular-nums sm:hidden"
+                    className="shrink-0 text-[11px] font-semibold leading-none text-[var(--brand-ink)] tabular-nums sm:hidden"
                   >
                     {activeCart.total}
                   </span>
@@ -102,7 +86,7 @@ export function SelectionHeader({
                 selectedTotal > 0 && (
                   <span
                     aria-hidden="true"
-                    className="max-[370px]:hidden text-[11px] font-semibold leading-none text-[var(--brand-ink)] tabular-nums"
+                    className="shrink-0 text-[11px] font-semibold leading-none text-[var(--brand-ink)] tabular-nums"
                   >
                     {selectedTotal}
                   </span>
@@ -114,7 +98,7 @@ export function SelectionHeader({
       </header>
 
       {ctx && ctx.methods.length > 0 && (subTab === "browse" || subTab === "cart") && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {ctx.methods.map((m) => {
             const active = methodCode === m.code;
             return (
@@ -124,7 +108,7 @@ export function SelectionHeader({
                 aria-pressed={active}
                 onClick={() => onMethodChange(m.code)}
                 className={cn(
-                  "min-h-8.5 rounded-full px-3.5 text-xs font-medium transition-all duration-150",
+                  "min-h-11 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 ease-out sm:min-h-8.5",
                   active
                     ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
@@ -134,9 +118,6 @@ export function SelectionHeader({
               </button>
             );
           })}
-          {subTab === "cart" && (
-            <span className="ml-1 text-xs text-[var(--text-muted)]">购物车按当前选课方式分类展示</span>
-          )}
         </div>
       )}
     </div>

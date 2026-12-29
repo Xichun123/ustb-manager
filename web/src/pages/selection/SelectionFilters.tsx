@@ -1,5 +1,5 @@
 import type { CompositionEventHandler } from "react";
-import { Checkbox, Divider, Drawer, NativeSelect, Popover, TextInput } from "@mantine/core";
+import { Checkbox, Divider, NativeSelect, Popover, TextInput } from "@mantine/core";
 import type { SelectionContext } from "../../lib/transport";
 import {
   ANY_FREE_TIME,
@@ -7,9 +7,9 @@ import {
   type SelectionSortMode,
 } from "../../lib/selection";
 import { WEEKDAYS } from "../../lib/schedule";
-import { Badge, useMedia } from "../../components/UI";
+import { Badge, Modal, ModalCloseButton, ModalTitle, useMedia } from "../../components/UI";
 import { Button } from "../../components/ui/button";
-import { IconFilter, IconSearch } from "../../components/Icons";
+import { IconClose, IconFilter, IconSearch } from "../../components/Icons";
 
 export interface SelectionFiltersProps {
   ctx: SelectionContext | null;
@@ -61,10 +61,72 @@ export function SelectionFilters({
 }: SelectionFiltersProps) {
   const isMobile = useMedia("(max-width: 47.999rem)");
   const periods = ctx?.periodNumbers ?? [];
-  const totalConditionCount =
-    activeFilterCount + (keyword.trim() ? 1 : 0) + (onlyAvailable ? 1 : 0);
+  const hasAnyResettable =
+    activeFilterCount > 0 || keyword.trim() !== "" || onlyAvailable;
 
-  const filterFormBody = (
+  const collegeName = college
+    ? ctx?.colleges.find((opt) => opt.code === college)?.name || college
+    : "";
+  const categoryName = category
+    ? ctx?.categories.find((opt) => opt.code === category)?.name || category
+    : "";
+  const campusName = campus
+    ? ctx?.campuses.find((opt) => opt.code === campus)?.name || campus
+    : "";
+  const timeLabel =
+    time.freeWeekday > 0
+      ? `${WEEKDAYS[time.freeWeekday - 1]}${
+          time.freeStartPeriod > 0
+            ? ` 第 ${time.freeStartPeriod}${time.freeEndPeriod > time.freeStartPeriod ? `–${time.freeEndPeriod}` : ""} 节`
+            : ""
+        }`
+      : "";
+  const sortLabel =
+    sort === "remaining" ? "余量优先" : sort === "credits" ? "学分由高到低" : "";
+
+  const activeChips: { key: string; label: string; tone: "brand" | "neutral"; onClear: () => void }[] = [];
+  if (collegeName) {
+    activeChips.push({
+      key: "college",
+      label: collegeName,
+      tone: "brand",
+      onClear: () => onCollegeChange(""),
+    });
+  }
+  if (categoryName) {
+    activeChips.push({
+      key: "category",
+      label: categoryName,
+      tone: "brand",
+      onClear: () => onCategoryChange(""),
+    });
+  }
+  if (campusName) {
+    activeChips.push({
+      key: "campus",
+      label: campusName,
+      tone: "brand",
+      onClear: () => onCampusChange(""),
+    });
+  }
+  if (timeLabel) {
+    activeChips.push({
+      key: "time",
+      label: timeLabel,
+      tone: "brand",
+      onClear: () => onTimeChange(ANY_FREE_TIME),
+    });
+  }
+  if (sortLabel) {
+    activeChips.push({
+      key: "sort",
+      label: sortLabel,
+      tone: "neutral",
+      onClear: () => onSortChange("default"),
+    });
+  }
+
+  const filterFields = (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <NativeSelect
@@ -80,7 +142,12 @@ export function SelectionFilters({
             ...(ctx?.colleges ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
           ]}
           styles={{
-            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+            label: {
+              fontSize: "12px",
+              fontWeight: 500,
+              color: "var(--text-secondary)",
+              marginBottom: "4px",
+            },
           }}
         />
         <NativeSelect
@@ -96,7 +163,12 @@ export function SelectionFilters({
             ...(ctx?.categories ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
           ]}
           styles={{
-            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+            label: {
+              fontSize: "12px",
+              fontWeight: 500,
+              color: "var(--text-secondary)",
+              marginBottom: "4px",
+            },
           }}
         />
         <NativeSelect
@@ -112,7 +184,12 @@ export function SelectionFilters({
             ...(ctx?.campuses ?? []).map((opt) => ({ value: opt.code, label: opt.name })),
           ]}
           styles={{
-            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+            label: {
+              fontSize: "12px",
+              fontWeight: 500,
+              color: "var(--text-secondary)",
+              marginBottom: "4px",
+            },
           }}
         />
         <NativeSelect
@@ -129,7 +206,12 @@ export function SelectionFilters({
             { value: "credits", label: "学分由高到低" },
           ]}
           styles={{
-            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+            label: {
+              fontSize: "12px",
+              fontWeight: 500,
+              color: "var(--text-secondary)",
+              marginBottom: "4px",
+            },
           }}
         />
       </div>
@@ -146,7 +228,7 @@ export function SelectionFilters({
                 <button
                   type="button"
                   onClick={() => onTimeChange(ANY_FREE_TIME)}
-                  className="text-xs font-medium text-[var(--brand-ink)] hover:underline"
+                  className="-mx-2 inline-flex min-h-11 items-center px-2 text-xs font-medium text-[var(--brand-ink)] hover:underline sm:mx-0 sm:min-h-7 sm:px-1"
                 >
                   清除时间
                 </button>
@@ -213,21 +295,23 @@ export function SelectionFilters({
           </fieldset>
         </>
       )}
-
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={totalConditionCount === 0}
-          onClick={onClearFilters}
-        >
-          重置条件
-        </Button>
-        <Button size="sm" onClick={() => onFiltersOpenChange(false)}>
-          完成
-        </Button>
-      </div>
     </div>
+  );
+
+  const filterFooter = (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!hasAnyResettable}
+        onClick={onClearFilters}
+      >
+        重置条件
+      </Button>
+      <Button size="sm" onClick={() => onFiltersOpenChange(false)}>
+        完成
+      </Button>
+    </>
   );
 
   const filterButton = (
@@ -236,7 +320,7 @@ export function SelectionFilters({
       size="sm"
       aria-expanded={filtersOpen}
       onClick={() => onFiltersOpenChange(!filtersOpen)}
-      className="min-h-9.5 gap-1.5"
+      className="min-h-11 gap-1.5 md:min-h-9.5"
     >
       <IconFilter size={14} />
       <span>筛选</span>
@@ -266,7 +350,7 @@ export function SelectionFilters({
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <Checkbox
             name="onlyAvailable"
             size="xs"
@@ -274,8 +358,14 @@ export function SelectionFilters({
             label="仅看有余量"
             checked={onlyAvailable}
             onChange={(e) => onOnlyAvailableChange(e.currentTarget.checked)}
+            className="flex min-h-11 items-center sm:min-h-9.5"
             styles={{
+              body: { alignItems: "center", minHeight: "inherit" },
+              labelWrapper: { display: "flex", alignItems: "center", minHeight: "inherit" },
               label: {
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: "inherit",
                 fontSize: "13px",
                 fontWeight: 500,
                 color: "var(--text-secondary)",
@@ -288,30 +378,20 @@ export function SelectionFilters({
           {isMobile ? (
             <>
               {filterButton}
-              <Drawer
-                opened={filtersOpen}
-                onClose={() => onFiltersOpenChange(false)}
-                position="bottom"
-                size="auto"
-                withCloseButton={false}
-                overlayProps={{ backgroundOpacity: 0.36, blur: 6 }}
-                styles={{
-                  content: {
-                    borderRadius: "24px 24px 0 0",
-                    maxHeight: "88dvh",
-                  },
-                  body: { padding: "16px 20px 24px" },
-                }}
-              >
-                <div
-                  aria-hidden="true"
-                  className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-[var(--border-strong)]"
-                />
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[var(--text-primary)]">筛选课程</h2>
-                </div>
-                {filterFormBody}
-              </Drawer>
+              {filtersOpen && (
+                <Modal scrollable={false} onClose={() => onFiltersOpenChange(false)}>
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 pt-1 pb-3">
+                    <ModalTitle>筛选课程</ModalTitle>
+                    <ModalCloseButton onClick={() => onFiltersOpenChange(false)} />
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+                    {filterFields}
+                  </div>
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--border-subtle)] px-4 py-3">
+                    {filterFooter}
+                  </div>
+                </Modal>
+              )}
             </>
           ) : (
             <Popover
@@ -319,34 +399,42 @@ export function SelectionFilters({
               onChange={onFiltersOpenChange}
               position="bottom-end"
               width={440}
-              radius={18}
+              radius={16}
               shadow="lg"
               offset={8}
             >
               <Popover.Target>{filterButton}</Popover.Target>
-              <Popover.Dropdown className="p-4">{filterFormBody}</Popover.Dropdown>
+              <Popover.Dropdown className="space-y-4 p-4">
+                {filterFields}
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  {filterFooter}
+                </div>
+              </Popover.Dropdown>
             </Popover>
           )}
         </div>
       </div>
 
-      {totalConditionCount > 0 && (
+      {activeFilterCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-[var(--text-muted)]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span>已选 {totalConditionCount} 项筛选条件</span>
-            {time.freeWeekday > 0 && (
-              <Badge tone="brand">
-                {WEEKDAYS[time.freeWeekday - 1]}
-                {time.freeStartPeriod > 0
-                  ? ` 第 ${time.freeStartPeriod}${time.freeEndPeriod > time.freeStartPeriod ? `–${time.freeEndPeriod}` : ""} 节`
-                  : ""}
-              </Badge>
-            )}
-            {sort !== "default" && (
-              <Badge tone="neutral">
-                {sort === "remaining" ? "余量优先" : "学分由高到低"}
-              </Badge>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span>已选 {activeFilterCount} 项筛选</span>
+            {activeChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                aria-label={`清除筛选：${chip.label}`}
+                onClick={chip.onClear}
+                className={
+                  chip.tone === "brand"
+                    ? "inline-flex min-h-11 items-center gap-1 rounded-full bg-[var(--brand-soft)] px-3 text-xs font-medium text-[var(--brand-ink)] transition-colors duration-150 ease-out hover:brightness-95 sm:min-h-7 sm:px-2.5"
+                    : "inline-flex min-h-11 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)] sm:min-h-7 sm:px-2.5"
+                }
+              >
+                <span className="max-w-44 truncate">{chip.label}</span>
+                <IconClose size={12} aria-hidden="true" className="shrink-0" />
+              </button>
+            ))}
           </div>
           <Button variant="link" size="sm" onClick={onClearFilters}>
             清除筛选

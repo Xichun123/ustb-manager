@@ -16,7 +16,7 @@ export function SelectionSelectedTab({
 }) {
   return (
     <Card className="overflow-hidden p-0!">
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-5 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-4 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
         <span>
           {selectedPage
             ? `已选 ${selectedPage.total} 门 · 共 ${selectedPage.totalCredits.toFixed(1)} 学分`
@@ -26,7 +26,7 @@ export function SelectionSelectedTab({
       {loading ? (
         <SkeletonList rows={4} label="正在加载已选课程…" />
       ) : !selectedPage || selectedPage.items.length === 0 ? (
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <EmptyState
             compact
             title="暂无已选课程"
@@ -39,50 +39,43 @@ export function SelectionSelectedTab({
         </div>
       ) : (
         <div className="divide-y divide-[var(--border-subtle)]">
-          {selectedPage.items.map((c) => (
-            <div
-              key={`${c.actionId}:${c.courseCode}`}
-              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[15px] font-semibold text-[var(--text-primary)]">
-                    {c.courseName}
-                  </span>
-                  {c.lotteryStatus && <Badge tone="brand">{c.lotteryStatus}</Badge>}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)] tabular-nums">
-                  <span>{c.credits.toFixed(1)} 学分</span>
-                  {c.teacher && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{c.teacher}</span>
-                    </>
-                  )}
-                  {c.scheduleTime && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{c.scheduleTime}</span>
-                    </>
-                  )}
-                  {c.scheduleLocation && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{c.scheduleLocation}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onRequestDrop(c)}
-                className="border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] hover:brightness-95"
+          {selectedPage.items.map((c) => {
+            const scheduleParts = [c.scheduleTime, c.scheduleLocation].filter(Boolean);
+            const auxParts = [`${c.credits.toFixed(1)} 学分`, c.teacher].filter(Boolean);
+            return (
+              <div
+                key={`${c.actionId}:${c.courseCode}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 wrap-anywhere sm:px-6"
               >
-                退课
-              </Button>
-            </div>
-          ))}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] font-semibold leading-snug text-[var(--text-primary)] wrap-anywhere">
+                      {c.courseName}
+                    </span>
+                    {c.lotteryStatus && <Badge tone="brand">{c.lotteryStatus}</Badge>}
+                  </div>
+                  {scheduleParts.length > 0 && (
+                    <div className="text-[13px] leading-5 text-[var(--text-secondary)] tabular-nums">
+                      {scheduleParts.join(" · ")}
+                    </div>
+                  )}
+                  {auxParts.length > 0 && (
+                    <div className="text-xs text-[var(--text-muted)] tabular-nums">
+                      {auxParts.join(" · ")}
+                    </div>
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRequestDrop(c)}
+                  className="shrink-0 border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] hover:brightness-95"
+                >
+                  退课
+                </Button>
+              </div>
+            );
+          })}
         </div>
       )}
     </Card>

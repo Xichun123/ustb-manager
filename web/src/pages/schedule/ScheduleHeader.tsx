@@ -1,4 +1,6 @@
 import { SegmentedControl } from "@mantine/core";
+import { LayoutGrid, List } from "lucide-react";
+import { Button } from "../../components/ui/button";
 import { SCHEDULE_SOURCES } from "../../lib/schedule";
 import type { ScheduleKind, ScheduleResult } from "../../lib/transport";
 
@@ -19,8 +21,10 @@ export function ScheduleHeader({
   mobileView: ScheduleMobileView;
   onMobileViewChange: (view: ScheduleMobileView) => void;
 }) {
+  const nextMobileView: ScheduleMobileView = mobileView === "day" ? "grid" : "day";
+
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
       <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <h1>课程表</h1>
@@ -33,22 +37,16 @@ export function ScheduleHeader({
           </span>
         </div>
 
-        <div className="apple-pills sm:hidden" role="group" aria-label="显示方式">
-          <button
-            type="button"
-            aria-pressed={mobileView === "grid"}
-            onClick={() => onMobileViewChange("grid")}
-          >
-            周视图
-          </button>
-          <button
-            type="button"
-            aria-pressed={mobileView === "day"}
-            onClick={() => onMobileViewChange("day")}
-          >
-            日视图
-          </button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onMobileViewChange(nextMobileView)}
+          aria-label={mobileView === "day" ? "切换为周视图" : "切换为日视图"}
+          className="gap-1.5 sm:hidden"
+        >
+          {mobileView === "day" ? <LayoutGrid size={15} /> : <List size={15} />}
+          <span>{mobileView === "day" ? "周视图" : "日视图"}</span>
+        </Button>
       </div>
 
       <SegmentedControl
@@ -63,8 +61,8 @@ export function ScheduleHeader({
           label: SCHEDULE_SOURCES[key],
         }))}
         className="max-sm:w-full"
-        styles={{
-          label: { paddingBlock: "5px", paddingInline: "12px", fontSize: "12px" },
+        classNames={{
+          label: "text-xs sm:px-3 sm:py-[5px]",
         }}
       />
     </header>

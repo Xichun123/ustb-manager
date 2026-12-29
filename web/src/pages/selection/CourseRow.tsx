@@ -1,13 +1,14 @@
-import { memo, useState } from "react";
-import { IconAlert, IconBack, IconCheck } from "../../components/Icons";
+import { memo, useEffect, useRef, useState } from "react";
+import { IconAlert, IconCheck, IconChevronDown } from "../../components/Icons";
 import { Button } from "../../components/ui/button";
-import { Badge, ProgressBar } from "../../components/UI";
+import { Badge } from "../../components/UI";
 import type { Course } from "../../lib/selection";
 import {
   getErrorMessage,
   isSessionExpiredError,
   type PreflightResult,
 } from "../../lib/transport";
+import { cn } from "../../lib/utils";
 import type { CourseHistoryState } from "./useSelectionHistory";
 
 export interface SelectionRowActions {
@@ -19,42 +20,35 @@ export interface SelectionRowActions {
 
 export function SelectionChevron({ open }: { open: boolean }) {
   return (
-    <IconBack
+    <IconChevronDown
       aria-hidden="true"
       size={15}
-      className={`shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
-        open ? "-rotate-90" : "rotate-180"
-      }`}
+      className={cn(
+        "shrink-0 text-[var(--text-muted)] transition-transform duration-150 ease-out",
+        open && "rotate-180"
+      )}
     />
   );
 }
 
-function CapacityMeter({ selected, capacity }: { selected: number; capacity: number }) {
+function CapacityText({ selected, capacity }: { selected: number; capacity: number }) {
   const ratio = capacity > 0 ? selected / capacity : 0;
   const full = capacity > 0 && selected >= capacity;
   const tight = !full && ratio >= 0.85;
   const remaining = Math.max(0, capacity - selected);
-  const tone = full ? "rose" : tight ? "amber" : "brand";
-  const textColor = full
-    ? "text-[var(--danger-text)] font-medium"
-    : tight
-      ? "text-[var(--warn-text)] font-medium"
-      : "text-[var(--text-muted)]";
 
   return (
-    <span className={`inline-flex items-center gap-2 text-xs tabular-nums ${textColor}`}>
-      <span className="inline-block w-16">
-        <ProgressBar
-          value={selected}
-          max={Math.max(1, capacity)}
-          tone={tone}
-          size="sm"
-          label="课程容量进度"
-        />
-      </span>
-      <span>
-        {full ? `已满 ${selected} / ${capacity}` : `人数 ${selected} / ${capacity}（余 ${remaining}）`}
-      </span>
+    <span
+      className={cn(
+        "shrink-0 text-xs whitespace-nowrap tabular-nums",
+        full
+          ? "font-semibold text-[var(--danger-text)]"
+          : tight
+            ? "font-semibold text-[var(--warn-text)]"
+            : "font-medium text-[var(--text-muted)]"
+      )}
+    >
+      {full ? `已满 ${selected} / ${capacity}` : `余 ${remaining} / ${capacity}`}
     </span>
   );
 }
@@ -78,14 +72,14 @@ function CourseActions({
 
   if (c.isSelected) {
     return (
-      <Button size="sm" variant="secondary" onClick={onManage}>
+      <Button size="sm" variant="secondary" onClick={onManage} className="shrink-0">
         已选 · 去管理
       </Button>
     );
   }
   if (repeat && !showActions) {
     return (
-      <Button size="sm" variant="outline" onClick={() => setShowActions(true)}>
+      <Button size="sm" variant="outline" onClick={() => setShowActions(true)} className="shrink-0">
         展开选课操作
       </Button>
     );
@@ -101,22 +95,37 @@ function CourseActions({
     <fieldset
       disabled={busy}
       aria-busy={busy}
-      className="grid min-w-0 grid-cols-3 gap-1.5 disabled:opacity-55 lg:flex lg:shrink-0"
+      className="flex min-w-0 flex-col gap-2 disabled:opacity-55 lg:shrink-0 lg:flex-row lg:items-center lg:gap-2"
     >
       <legend className="sr-only">{c.courseName}选课操作</legend>
-      <Button size="sm" variant="ghost" autoFocus={repeat} onClick={() => onRun("preflight")}>
-        冲突预检
-      </Button>
-      <Button size="sm" variant="outline" disabled={blocked} onClick={() => onRun("cart")}>
-        加购物车
-      </Button>
+      <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={blocked}
+          onClick={() => onRun("cart")}
+          className="min-h-11 lg:min-h-8.5"
+        >
+          加购物车
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={blocked}
+          onClick={() => onRun("select")}
+          className="min-h-11 lg:min-h-8.5"
+        >
+          {repeat ? "再次选课" : "选课"}
+        </Button>
+      </div>
       <Button
         size="sm"
-        variant={repeat ? "secondary" : "default"}
-        disabled={blocked}
-        onClick={() => onRun("select")}
+        variant="ghost"
+        autoFocus={repeat}
+        onClick={() => onRun("preflight")}
+        className="min-h-11 w-full justify-center text-[var(--text-secondary)] hover:text-[var(--brand-ink)] lg:order-first lg:min-h-8.5 lg:w-auto"
       >
-        {repeat ? "再次选课" : "选课"}
+        冲突预检
       </Button>
     </fieldset>
   );
@@ -145,25 +154,33 @@ export const CourseRow = memo(function CourseRow({
   const [preflight, setPreflight] = useState<PreflightResult>();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const preflightRef = useRef<HTMLDivElement>(null);
 
   const toggle = () => {
     if (!open && c.courseCode) history.load();
     setOpen((prev) => !prev);
   };
 
+  useEffect(() => {
+    if (preflight && !busy && preflight.status !== "clear" && preflight.code !== "1") {
+      preflightRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }
+  }, [preflight, busy]);
+
   const attempts = history.data?.get(c.courseCode);
-  const metaParts = [
+  const scheduleParts = [c.scheduleTime, c.scheduleLocation].filter(Boolean);
+  const auxParts = [
     `${c.credits.toFixed(1)} 学分`,
-    c.courseCategory,
     c.teacher,
-    c.scheduleTime,
-    c.scheduleLocation,
+    c.courseCategory,
     c.campus,
   ].filter(Boolean);
 
-  const titleBlock = (
-    <span className="flex flex-wrap items-center gap-2">
-      <span className="text-[15px] font-semibold text-[var(--text-primary)]">{c.courseName}</span>
+  const titleBadges = (
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      <span className="text-[15px] font-semibold leading-snug text-[var(--text-primary)] wrap-anywhere">
+        {c.courseName}
+      </span>
       {c.isSelected && <Badge tone="emerald">已选</Badge>}
       {c.isSelected && c.previousScore && <Badge tone="neutral">曾修读</Badge>}
       {!completed && c.previousScore && c.previousPassed === false && (
@@ -201,6 +218,13 @@ export const CourseRow = memo(function CourseRow({
     }
   };
 
+  const preflightIsClear =
+    preflight != null && (preflight.status === "clear" || preflight.code === "1");
+  const preflightIsConflict =
+    preflight != null &&
+    !preflightIsClear &&
+    (preflight.code === "-9" || preflight.status === "conflict");
+
   return (
     <li className={`py-4 text-xs wrap-anywhere ${deferred ? "list-row-deferred" : ""}`}>
       {completed && (
@@ -208,10 +232,10 @@ export const CourseRow = memo(function CourseRow({
           type="button"
           aria-expanded={open}
           onClick={toggle}
-          className="group flex min-h-10 w-full items-center gap-2.5 rounded-xl text-left text-[var(--text-primary)]"
+          className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl py-1 text-left text-[var(--text-primary)]"
         >
           <span className="min-w-0 flex-1">
-            {titleBlock}
+            {titleBadges}
             {!open && (
               <span className="mt-1 block text-xs text-[var(--text-muted)] tabular-nums">
                 {[`${c.credits.toFixed(1)} 学分`, c.courseCategory, summary || c.courseCode]
@@ -228,34 +252,62 @@ export const CourseRow = memo(function CourseRow({
         </button>
       )}
 
-      {(!completed || (open && (metaParts.length > 0 || c.capacity != null))) && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            {!completed && titleBlock}
-            {metaParts.length > 0 && (
+      {(!completed || (open && (scheduleParts.length > 0 || auxParts.length > 0 || c.capacity != null))) && (
+        <div
+          className={cn(
+            "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between",
+            completed && "mt-2"
+          )}
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            {!completed ? (
+              <div className="flex items-baseline justify-between gap-3">
+                {titleBadges}
+                {c.capacity != null && (
+                  <CapacityText selected={c.selectedCount ?? 0} capacity={c.capacity} />
+                )}
+              </div>
+            ) : (
+              c.capacity != null && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">本次开课</span>
+                  <CapacityText selected={c.selectedCount ?? 0} capacity={c.capacity} />
+                </div>
+              )
+            )}
+
+            {scheduleParts.length > 0 && (
               <div className="text-[13px] leading-5 text-[var(--text-secondary)] tabular-nums">
-                {completed && (
+                {completed && c.capacity == null && (
                   <span className="font-medium text-[var(--text-muted)]">本次开课 · </span>
                 )}
-                {metaParts.join(" · ")}
+                {scheduleParts.join(" · ")}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {c.capacity != null && (
-                <CapacityMeter selected={c.selectedCount ?? 0} capacity={c.capacity} />
-              )}
-              {!completed && c.previousScore && (
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={toggle}
-                  className="inline-flex min-h-7 items-center gap-1 font-medium text-[var(--brand-ink)] hover:underline max-sm:min-h-10"
-                >
-                  <span>修读记录</span>
-                  <SelectionChevron open={open} />
-                </button>
-              )}
-            </div>
+
+            {(auxParts.length > 0 || (!completed && c.previousScore)) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs leading-5 text-[var(--text-muted)] tabular-nums">
+                {auxParts.length > 0 && (
+                  <span>
+                    {completed && c.capacity == null && scheduleParts.length === 0 && (
+                      <span className="font-medium">本次开课 · </span>
+                    )}
+                    {auxParts.join(" · ")}
+                  </span>
+                )}
+                {!completed && c.previousScore && (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={toggle}
+                    className="-mx-2 inline-flex min-h-11 items-center gap-1 px-2 font-medium text-[var(--brand-ink)] hover:underline sm:mx-0 sm:min-h-7 sm:px-0"
+                  >
+                    <span>修读记录</span>
+                    <SelectionChevron open={open} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {!completed && (
@@ -291,12 +343,12 @@ export const CourseRow = memo(function CourseRow({
               </p>
             )}
             {c.courseCode && history.request === "error" && (
-              <p role="status">
-                暂时无法查询修读学期
+              <p role="status" className="flex flex-wrap items-center gap-1">
+                <span>暂时无法查询修读学期</span>
                 <button
                   type="button"
                   onClick={history.retry}
-                  className="ml-2 font-medium text-[var(--brand-ink)] underline"
+                  className="inline-flex min-h-11 items-center px-2 font-medium text-[var(--brand-ink)] underline sm:min-h-7 sm:px-1"
                 >
                   重试
                 </button>
@@ -327,27 +379,37 @@ export const CourseRow = memo(function CourseRow({
           {actionError}
         </div>
       )}
-      {preflight && !busy && (
-        <div
-          role="status"
-          className={`mt-2.5 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-5 ${
-            preflight.status === "clear"
-              ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]"
-              : preflight.status === "conflict"
-                ? "border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)]"
-                : "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]"
-          }`}
-        >
-          {preflight.status === "clear" ? (
-            <IconCheck size={14} className="shrink-0" />
-          ) : (
-            <IconAlert size={14} className="shrink-0" />
-          )}
-          <span>
-            预检结果（{preflight.code || "未知"}）{preflight.message}
-          </span>
-        </div>
-      )}
+
+      <div aria-live="polite">
+        {preflight && !busy && (
+          <div
+            ref={preflightRef}
+            role="status"
+            className={cn(
+              "mt-2.5 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-5",
+              preflightIsClear
+                ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok-text)]"
+                : preflightIsConflict
+                  ? "border-[var(--warn-border)] border-l-[3px] border-l-[var(--warn-text)] bg-[var(--warn-soft)] text-[var(--warn-text)]"
+                  : "border-[var(--danger-border)] border-l-[3px] border-l-[var(--danger-text)] bg-[var(--danger-soft)] text-[var(--danger-text)]"
+            )}
+          >
+            {preflightIsClear ? (
+              <IconCheck size={14} className="mt-0.5 shrink-0" />
+            ) : (
+              <IconAlert size={14} className="mt-0.5 shrink-0" />
+            )}
+            <span className="min-w-0">
+              {!preflightIsClear && (
+                <span className="mr-1.5 font-semibold">
+                  {preflightIsConflict ? "冲突警示 ·" : "禁止操作 ·"}
+                </span>
+              )}
+              预检结果（{preflight.code || "未知"}）{preflight.message}
+            </span>
+          </div>
+        )}
+      </div>
     </li>
   );
 });

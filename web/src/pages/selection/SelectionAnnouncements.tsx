@@ -16,13 +16,13 @@ export function SelectionAnnouncements({
   return (
     <section
       aria-label="选课通知"
-      className="apple-surface overflow-hidden rounded-2xl!"
+      className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80"
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)] sm:px-5"
+        className="flex min-h-11 w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)]/60 hover:text-[var(--text-primary)] sm:px-5"
       >
         <span className="shrink-0 font-semibold text-[var(--brand-ink)]">
           选课通知（{announcements.length} 条）
@@ -32,18 +32,18 @@ export function SelectionAnnouncements({
         )}
         <IconChevronDown
           size={15}
-          className={`ml-auto shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
+          className={`ml-auto shrink-0 text-[var(--text-muted)] transition-transform duration-150 ease-out ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
 
       {open && (
-        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-4 sm:px-5">
+        <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] px-4 wrap-anywhere sm:px-5">
           {announcements.map((item, idx) => (
             <li key={`${item.title}-${idx}`} className="space-y-1 py-3 text-xs">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="font-semibold text-[var(--text-primary)]">
+                <strong className="font-semibold text-[var(--text-primary)] wrap-anywhere">
                   {item.title || "选课通知"}
                 </strong>
                 {item.time && (
@@ -53,7 +53,7 @@ export function SelectionAnnouncements({
                 )}
               </div>
               {item.content && (
-                <p className="whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
+                <p className="whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)] wrap-anywhere">
                   {item.content}
                 </p>
               )}

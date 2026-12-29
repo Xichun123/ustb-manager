@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionIcon, Menu, NativeSelect, Popover, Tooltip } from "@mantine/core";
-import { CalendarRange, Clock3, MoreHorizontal } from "lucide-react";
+import { Clock3, MoreHorizontal } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import {
   IconChevronDown,
@@ -60,10 +60,10 @@ export function ScheduleControls({
   const awayFromThisWeek =
     isCurrentTerm && currentWeek != null && (week !== currentWeek || allWeeks);
 
-  const hasDesktopMore = canExport || unscheduledCount > 0;
+  const hasMoreActions = canExport || unscheduledCount > 0;
 
   return (
-    <div className="flex items-center justify-between gap-1.5 sm:flex-wrap sm:gap-2.5">
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <NativeSelect
         name="scheduleTerm"
         aria-label="选择学期"
@@ -74,75 +74,77 @@ export function ScheduleControls({
         value={termKey}
         onChange={(e) => onSelectTerm(e.currentTarget.value)}
         data={terms.map((t) => ({ value: `${t.year}-${t.semester}`, label: t.name }))}
-        className="min-w-0 flex-1 sm:w-auto sm:min-w-[11rem] sm:flex-none"
+        className="w-full min-w-0 sm:w-auto sm:min-w-[11rem]"
         styles={{
           input: {
-            fontSize: "12.5px",
+            fontSize: "13px",
             paddingInlineStart: "10px",
             paddingInlineEnd: "24px",
           },
         }}
       />
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex items-center gap-2 sm:shrink-0">
+        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:flex-none">
           <ActionIcon
             variant="subtle"
             color="gray"
-            size={26}
+            size={32}
             radius="md"
             aria-label="上一周"
             disabled={allWeeks || week <= 1}
             onClick={() => selectWeek(week - 1)}
-            className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] sm:size-8"
+            className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
           >
-            <IconChevronLeft size={14} />
+            <IconChevronLeft size={15} />
           </ActionIcon>
 
           <Popover
             opened={weekPickerOpen}
             onChange={setWeekPickerOpen}
             position="bottom"
-            radius={18}
+            radius={16}
             shadow="lg"
-            width={280}
+            width={284}
           >
             <Popover.Target>
               <button
                 type="button"
                 aria-haspopup={undefined}
-                onClick={() => {
-                  onAllWeeksChange(false);
-                  setWeekPickerOpen((v) => !v);
-                }}
+                onClick={() => setWeekPickerOpen((v) => !v)}
                 className={cn(
-                  "inline-flex h-[28px] items-center justify-center gap-0.5 rounded-lg px-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:h-8 sm:min-w-[5.5rem] sm:gap-1 sm:px-2.5",
+                  "inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 ease-out sm:h-8 sm:min-h-8 sm:min-w-[5.5rem] sm:flex-none",
                   allWeeks
                     ? "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                     : "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
                 )}
               >
-                <span>第 {week} 周</span>
+                <span className="sm:hidden">{allWeeks ? "整学期" : `第 ${week} 周`}</span>
+                <span className="hidden sm:inline">第 {week} 周</span>
                 <IconChevronDown
-                  size={12}
-                  className={cn("transition-transform", weekPickerOpen && "rotate-180")}
+                  size={13}
+                  className={cn(
+                    "transition-transform duration-150 ease-out",
+                    weekPickerOpen && "rotate-180"
+                  )}
                 />
               </button>
             </Popover.Target>
 
             <Popover.Dropdown aria-label="选择教学周" className="p-3.5">
-              <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
                 <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">选择教学周</h2>
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  size="sm"
                   onClick={() => {
-                    onAllWeeksChange(true);
+                    onAllWeeksChange(!allWeeks);
                     setWeekPickerOpen(false);
                   }}
-                  className="text-xs font-medium text-[var(--brand-ink)] hover:underline sm:hidden"
+                  className="sm:hidden"
                 >
-                  查看整学期
-                </button>
+                  {allWeeks ? `回到第 ${week} 周` : "查看整学期"}
+                </Button>
               </div>
               <div className="grid grid-cols-5 gap-1.5">
                 {WEEK_NUMBERS.map((n) => {
@@ -156,9 +158,9 @@ export function ScheduleControls({
                       aria-current={selectedWeek ? "true" : undefined}
                       onClick={() => selectWeek(n)}
                       className={cn(
-                        "flex h-9 items-center justify-center rounded-xl text-[13px] font-medium tabular-nums transition-colors",
+                        "flex h-11 items-center justify-center rounded-xl text-[13px] font-medium tabular-nums transition-colors duration-150 ease-out sm:h-9",
                         selectedWeek
-                          ? "bg-[var(--brand)] font-semibold text-white"
+                          ? "bg-[var(--brand-solid)] font-semibold text-white"
                           : thisWeek
                             ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                             : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
@@ -185,14 +187,14 @@ export function ScheduleControls({
           <ActionIcon
             variant="subtle"
             color="gray"
-            size={26}
+            size={32}
             radius="md"
             aria-label="下一周"
             disabled={allWeeks || week >= MAX_WEEK}
             onClick={() => selectWeek(week + 1)}
-            className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] sm:size-8"
+            className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
           >
-            <IconChevronRight size={14} />
+            <IconChevronRight size={15} />
           </ActionIcon>
         </div>
 
@@ -217,60 +219,42 @@ export function ScheduleControls({
           整学期
         </Button>
 
-        <Menu position="bottom-end" width={196} radius={14} shadow="lg" offset={6}>
-          <Menu.Target>
-            <ActionIcon
-              variant="default"
-              size={32}
-              radius="lg"
-              aria-label="更多课表操作"
-              className={cn(
-                "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:size-9",
-                !hasDesktopMore && "sm:hidden"
+        {hasMoreActions && (
+          <Menu position="bottom-end" width={196} radius={16} shadow="lg" offset={6}>
+            <Menu.Target>
+              <ActionIcon
+                variant="default"
+                size={36}
+                radius="lg"
+                aria-label="更多课表操作"
+                className="border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
+              >
+                <MoreHorizontal size={16} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown className="p-1.5">
+              {canExport && (
+                <Menu.Item
+                  disabled={exporting}
+                  onClick={onExport}
+                  leftSection={<IconDownload size={15} />}
+                  className="rounded-lg text-[13px] font-medium text-[var(--text-primary)]"
+                >
+                  {exporting ? "导出中…" : "导出日历"}
+                </Menu.Item>
               )}
-            >
-              <MoreHorizontal size={16} />
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown className="p-1.5">
-            <Menu.Item
-              onClick={() => onAllWeeksChange(!allWeeks)}
-              leftSection={<CalendarRange size={15} />}
-              className="rounded-lg text-[13px] font-medium text-[var(--text-primary)] sm:hidden"
-            >
-              {allWeeks ? `回到第 ${week} 周` : "查看整学期"}
-            </Menu.Item>
-            {canExport && (
-              <Menu.Item
-                disabled={exporting}
-                onClick={onExport}
-                leftSection={<IconDownload size={15} />}
-                className="rounded-lg text-[13px] font-medium text-[var(--text-primary)]"
-              >
-                {exporting ? "导出中…" : "导出日历"}
-              </Menu.Item>
-            )}
-            {unscheduledCount > 0 && (
-              <Menu.Item
-                onClick={onShowUnscheduled}
-                leftSection={<Clock3 size={15} />}
-                className="rounded-lg text-[13px] font-medium text-[var(--text-primary)]"
-              >
-                {unscheduledCount} 门未排时间
-              </Menu.Item>
-            )}
-            <Menu.Item
-              disabled={loading}
-              onClick={onRefresh}
-              leftSection={
-                <IconRefresh size={15} className={loading ? "motion-safe:animate-spin" : ""} />
-              }
-              className="rounded-lg text-[13px] font-medium text-[var(--text-primary)] sm:hidden"
-            >
-              刷新课表
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
+              {unscheduledCount > 0 && (
+                <Menu.Item
+                  onClick={onShowUnscheduled}
+                  leftSection={<Clock3 size={15} />}
+                  className="rounded-lg text-[13px] font-medium text-[var(--text-primary)]"
+                >
+                  {unscheduledCount} 门未排时间
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        )}
 
         <Tooltip label="刷新课表">
           <Button
@@ -279,7 +263,6 @@ export function ScheduleControls({
             aria-label="刷新课表"
             disabled={loading}
             onClick={onRefresh}
-            className="hidden sm:inline-flex"
           >
             <IconRefresh size={16} className={loading ? "motion-safe:animate-spin" : ""} />
           </Button>

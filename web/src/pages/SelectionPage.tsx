@@ -16,6 +16,7 @@ import {
   type SelectionSortMode,
 } from "../lib/selection";
 import { Card, EmptyState, ErrorBanner, SkeletonList } from "../components/UI";
+import { Button } from "../components/ui/button";
 import { PaginationBar } from "../components/PaginationBar";
 import { SelectionResults } from "./SelectionResults";
 import { SelectionAnnouncements } from "./selection/SelectionAnnouncements";
@@ -33,13 +34,13 @@ import { useSelectionActions } from "./selection/useSelectionActions";
 import { useSessionCourseHistory } from "./selection/useSelectionHistory";
 
 export interface SelectionPageProps {
-  onBack: () => void;
+  onBack?: () => void;
   onSessionExpired: () => void;
   onOpenCartSchedule?: () => void;
 }
 
 export function SelectionPage({
-  onBack,
+  onBack: _onBack,
   onSessionExpired,
   onOpenCartSchedule,
 }: SelectionPageProps) {
@@ -261,7 +262,6 @@ export function SelectionPage({
         cartSummaryFailed={cartSummaryFailed}
         selectedTotal={selectedPage?.total ?? 0}
         logsTabRef={logsTab}
-        onBack={onBack}
         onSubTabChange={setSubTab}
         onMethodChange={(code) => {
           setMethodCode(code);
@@ -335,9 +335,16 @@ export function SelectionPage({
             />
 
             {incomplete ? (
-              <p role="status" className="py-10 text-center text-sm text-[var(--text-muted)]">
-                选好起始和结束节次后，自动查询空闲时段的课程。
-              </p>
+              <EmptyState
+                compact
+                title="请先选好空闲时段的起止节次"
+                detail="选好起始和结束节次后，自动查询空闲时段的课程。"
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => setFiltersOpen(true)}>
+                    打开筛选
+                  </Button>
+                }
+              />
             ) : loading ? (
               <Card className="p-0!">
                 <SkeletonList rows={5} label="正在查询可选课程…" />
@@ -408,6 +415,7 @@ export function SelectionPage({
       <SelectionDialogs
         confirmation={actions.confirmation}
         cartBusy={actions.cartBusy}
+        cartProgress={actions.cartProgress}
         pendingDrop={actions.pendingDrop}
         dropping={actions.dropping}
         onCancelDrop={() => {

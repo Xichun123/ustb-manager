@@ -83,13 +83,13 @@ export function SelectionLogsTab({
 }) {
   return (
     <Card className="overflow-hidden p-0!">
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-5 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-4 py-3 text-xs font-medium text-[var(--text-secondary)] sm:px-6">
         选课操作记录{logs.length > 0 ? ` · 共 ${logs.length} 条` : ""}
       </div>
       {loading ? (
         <SkeletonList rows={4} label="正在加载操作日志…" />
       ) : logs.length === 0 ? (
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <EmptyState compact title="暂无操作记录" />
         </div>
       ) : (
@@ -97,11 +97,11 @@ export function SelectionLogsTab({
           {logs.map((l, idx) => (
             <div
               key={`${l.time}-${l.courseCode}-${idx}`}
-              className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm sm:px-6"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-sm wrap-anywhere sm:px-6"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <Badge tone={logBadgeTone(l.action)}>{l.action || "记录"}</Badge>
-                <span className="truncate font-medium text-[var(--text-primary)]">
+                <span className="line-clamp-2 font-medium text-[var(--text-primary)] wrap-anywhere sm:line-clamp-1">
                   {l.courseName || l.courseCode}
                 </span>
               </div>

@@ -21,10 +21,10 @@ import { Button } from "../components/ui/button";
 import { IconChevronLeft, IconChevronRight } from "../components/Icons";
 
 export function CalendarPage({
-  onBack,
+  onBack: _onBack,
   onSessionExpired,
 }: {
-  onBack: () => void;
+  onBack?: () => void;
   onSessionExpired: () => void;
 }) {
   const [terms, setTerms] = useState<TermOption[]>([]);
@@ -45,7 +45,6 @@ export function CalendarPage({
 
     setLoading(true);
     setError(null);
-    setCal(null);
 
     async function load() {
       if (!termCode) {
@@ -95,6 +94,7 @@ export function CalendarPage({
   const weekRows = useMemo(() => buildCalendarWeekRows(cal), [cal]);
   const hasWeeks = weekRows.some((row) => row.weekNo != null);
   const weekRangeText = useMemo(() => calendarWeekRangeText(weekRows, cal), [weekRows, cal]);
+  const subtitleText = cal ? weekRangeText : loading ? "正在加载校历…" : weekRangeText;
 
   const awayFromCurrentMonth =
     month !== currentMonth || (currentTermCode !== "" && termCode !== currentTermCode);
@@ -113,8 +113,7 @@ export function CalendarPage({
     <div className="space-y-4 sm:space-y-5">
       <SubHeader
         title="月度校历"
-        subtitle={weekRangeText}
-        onBack={onBack}
+        subtitle={subtitleText}
         right={
           <>
             <NativeSelect
@@ -129,7 +128,7 @@ export function CalendarPage({
               className="w-full min-w-[10.5rem] sm:w-auto"
             />
 
-            <div className="flex flex-1 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:flex-none">
+            <div className="flex flex-1 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:flex-none">
               <ActionIcon
                 variant="subtle"
                 color="gray"
@@ -138,7 +137,7 @@ export function CalendarPage({
                 aria-label="上一月"
                 disabled={month <= 1}
                 onClick={() => setMonth((m) => Math.max(1, m - 1))}
-                className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
               >
                 <IconChevronLeft size={15} />
               </ActionIcon>
@@ -147,7 +146,7 @@ export function CalendarPage({
                 aria-label="选择校历月份"
                 value={month}
                 onChange={(e) => setMonth(Number(e.target.value))}
-                className="h-8 flex-1 cursor-pointer appearance-none bg-transparent px-3 text-center text-[13px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none"
+                className="h-11 flex-1 cursor-pointer appearance-none bg-transparent px-3 text-center text-[13px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none sm:h-8"
               >
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                   <option key={m} value={m}>
@@ -163,7 +162,7 @@ export function CalendarPage({
                 aria-label="下一月"
                 disabled={month >= 12}
                 onClick={() => setMonth((m) => Math.min(12, m + 1))}
-                className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
               >
                 <IconChevronRight size={15} />
               </ActionIcon>
@@ -222,9 +221,16 @@ export function CalendarPage({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
+              <tbody>
                 {weekRows.map((row, index) => (
-                  <tr key={index}>
+                  <tr
+                    key={index}
+                    className={
+                      hasWeeks && row.weekNo == null
+                        ? "bg-[var(--bg-subtle)]/35 text-[var(--text-muted)]"
+                        : undefined
+                    }
+                  >
                     {hasWeeks && (
                       <th
                         scope="row"
@@ -244,7 +250,7 @@ export function CalendarPage({
                       <td key={weekday} aria-current={day?.date === todayISO ? "date" : undefined}>
                         {day && <time dateTime={day.date}>{day.day}</time>}
                         {day?.date === todayISO && (
-                          <span className="mt-1 block text-[11px] font-semibold text-[var(--brand-ink)]">
+                          <span className="sr-only sm:not-sr-only sm:mt-1 sm:block sm:text-[11px] sm:font-semibold sm:text-[var(--brand-ink)]">
                             今日
                           </span>
                         )}

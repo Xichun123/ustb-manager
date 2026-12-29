@@ -7,15 +7,30 @@ import {
 } from "../../lib/transport";
 import { resolveDropMethodCode, type Course } from "../../lib/selection";
 
+export interface SelectionConfirmationItem {
+  courseName: string;
+  courseCode?: string;
+  credits?: number;
+  scheduleTime?: string;
+  scheduleLocation?: string;
+}
+
 export interface SelectionConfirmation {
   title: string;
   detail: string;
+  items?: SelectionConfirmationItem[];
+  totalCredits?: number;
   finish: (confirmed: boolean) => void;
 }
 
 export interface SelectionFeedback {
   ok: boolean;
   text: string;
+}
+
+export interface CartBusyProgress {
+  current: number;
+  total: number;
 }
 
 export function useSelectionActions({
@@ -47,29 +62,56 @@ export function useSelectionActions({
   const [pendingDrop, setPendingDrop] = useState<Course | null>(null);
   const [dropping, setDropping] = useState(false);
   const [cartBusy, setCartBusy] = useState("");
+  const [cartProgress, setCartProgress] = useState<CartBusyProgress | null>(null);
   const [confirmation, setConfirmation] = useState<SelectionConfirmation | null>(null);
 
-  const ask = useCallback((title: string, detail: string) => {
-    return new Promise<boolean>((resolve) => {
-      setConfirmation({
-        title,
-        detail,
-        finish(confirmed) {
-          setConfirmation(null);
-          resolve(confirmed);
-        },
+  const ask = useCallback(
+    (
+      title: string,
+      detail: string,
+      extra?: Pick<SelectionConfirmation, "items" | "totalCredits">
+    ) => {
+      return new Promise<boolean>((resolve) => {
+        setConfirmation({
+          title,
+          detail,
+          ...extra,
+          finish(confirmed) {
+            setConfirmation(null);
+            resolve(confirmed);
+          },
+        });
       });
-    });
-  }, []);
+    },
+    []
+  );
 
   const updateCart = async (remove?: Course) => {
     if (!cartPage?.items.length || !methodCode || cartBusy || loading || error) return;
     const items = cartPage.items;
-    if (!remove && !(await ask("确认提交购物车", items.map((c) => c.courseName).join("、")))) {
-      return;
+    if (!remove) {
+      const totalCredits =
+        cartPage.totalCredits ??
+        items.reduce((sum, item) => sum + (Number.isFinite(item.credits) ? item.credits : 0), 0);
+      const confirmed = await ask(
+        "确认提交购物车",
+        `将对以下 ${items.length} 门课程逐一预检后统一提交：`,
+        {
+          items: items.map((c) => ({
+            courseName: c.courseName,
+            courseCode: c.courseCode,
+            credits: c.credits,
+            scheduleTime: c.scheduleTime,
+            scheduleLocation: c.scheduleLocation,
+          })),
+          totalCredits,
+        }
+      );
+      if (!confirmed) return;
     }
     if (!mountedRef.current) return;
     setFeedback(null);
+    setCartProgress(null);
     setCartBusy(remove ? "正在移除课程…" : "正在核对购物车…");
     try {
       if (!remove) {
@@ -89,6 +131,7 @@ export function useSelectionActions({
         }
         for (const [i, course] of items.entries()) {
           if (!mountedRef.current) return;
+          setCartProgress({ current: i + 1, total: items.length });
           setCartBusy(`正在预检（${i + 1}/${items.length}） · ${course.courseName}`);
           const check = await api.preflightCourse(methodCode, course.actionId);
           if (!check.allowed || check.code !== "1") {
@@ -114,7 +157,10 @@ export function useSelectionActions({
       }
       setFeedback({ ok: false, text: getErrorMessage(e) });
     } finally {
-      if (mountedRef.current) setCartBusy("");
+      if (mountedRef.current) {
+        setCartBusy("");
+        setCartProgress(null);
+      }
     }
   };
 
@@ -178,6 +224,7 @@ export function useSelectionActions({
     feedback,
     confirmation,
     cartBusy,
+    cartProgress,
     pendingDrop,
     dropping,
     setPendingDrop,

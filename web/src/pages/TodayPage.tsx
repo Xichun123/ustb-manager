@@ -138,7 +138,7 @@ export function TodayPage({
   }
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-6 sm:space-y-7">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1>{studentName ? `${greeting}，${studentName}` : "今日概览"}</h1>
@@ -157,7 +157,7 @@ export function TodayPage({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2">
           <Tooltip label={syncedAt ? `刷新（上次同步 ${syncedAt}）` : "刷新"}>
             <Button
               size="icon"
@@ -204,27 +204,21 @@ export function TodayPage({
       <button
         type="button"
         onClick={() => (next ? setCourseDetail(next) : onNavigate("schedule"))}
-        className="apple-surface group relative flex w-full min-w-0 flex-col items-start overflow-hidden py-5 pr-5 pl-7 text-left transition-all duration-150 hover:border-[var(--brand-soft-border)] sm:py-6 sm:pr-7 sm:pl-9"
+        className="apple-surface group relative flex w-full min-w-0 flex-col items-start overflow-hidden py-5 pr-5 pl-7 text-left transition-colors duration-150 ease-out hover:border-[var(--brand-soft-border)] sm:py-6 sm:pr-7 sm:pl-9"
       >
         <span
           aria-hidden="true"
           className={cn(
-            "absolute inset-y-4 left-3 w-[3.5px] rounded-full transition-colors sm:inset-y-5 sm:left-4",
+            "absolute inset-y-4 left-3 w-[3.5px] rounded-full transition-colors duration-150 ease-out sm:inset-y-5 sm:left-4",
             time?.ongoing
               ? "bg-[var(--brand)]"
               : "bg-[var(--border-strong)] group-hover:bg-[var(--brand)]"
           )}
         />
-        {time?.ongoing && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-[var(--brand)]/[0.06] blur-3xl dark:bg-[var(--brand)]/[0.11]"
-          />
-        )}
 
         {next && time ? (
           <span className="relative flex w-full flex-col gap-2">
-            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--brand-ink)] sm:text-[13px]">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--brand-ink)]">
               {time.ongoing ? (
                 <span className="size-2 rounded-full bg-[var(--brand)]" aria-hidden="true" />
               ) : (
@@ -282,17 +276,12 @@ export function TodayPage({
           </span>
         ) : (
           <span className="relative flex w-full items-center justify-between gap-4 py-1">
-            <span className="space-y-1">
-              <strong
-                role="status"
-                className="block text-xl font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-2xl"
-              >
-                {scheduleStatus()}
-              </strong>
-              <span className="block text-xs text-[var(--text-muted)] sm:text-sm">
-                点击查看完整周课表安排
-              </span>
-            </span>
+            <strong
+              role="status"
+              className="block text-xl font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-2xl"
+            >
+              {scheduleStatus()}
+            </strong>
             <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--brand-ink)]">
               周课表 <ArrowRight size={15} />
             </span>
@@ -301,7 +290,7 @@ export function TodayPage({
       </button>
 
       {/* Clean Agenda Card */}
-      <Card className="p-4 sm:p-6">
+      <Card>
         <SectionTitle
           title={day === weekday ? "今日课程" : `${WEEKDAYS[day - 1]}课程`}
           action={
@@ -331,15 +320,13 @@ export function TodayPage({
 
             {!dayCourses.length ? (
               <div
-                className="mt-5 border-t border-[var(--border-subtle)] pt-7 pb-2 text-center text-sm text-[var(--text-muted)]"
+                className="mt-3 border-t border-[var(--border-subtle)] pt-7 pb-2 text-center text-sm text-[var(--text-muted)]"
                 role="status"
               >
-                {day === weekday && !next
-                  ? `本周共 ${courses.length} 条排课`
-                  : `${day === weekday ? "今天" : WEEKDAYS[day - 1]}暂无定时排课`}
+                {day === weekday ? "今日无排课" : `${WEEKDAYS[day - 1]}无排课`}
               </div>
             ) : (
-              <ul className="mt-4 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-1">
+              <ul className="mt-3 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-1">
                 {dayCourses.map((course, index) => {
                   const slot = timing(course);
                   const highlighted = course === next || slot.ongoing;
@@ -373,42 +360,23 @@ export function TodayPage({
                           />
 
                           <span className="min-w-0 flex-1">
-                            <span className="block sm:flex sm:items-baseline sm:justify-between sm:gap-3">
-                              <strong
-                                className={cn(
-                                  "block truncate text-[15px] font-semibold",
-                                  highlighted
-                                    ? "text-[var(--brand-ink)]"
-                                    : slot.finished
-                                      ? "text-[var(--text-secondary)]"
-                                      : "text-[var(--text-primary)]"
-                                )}
-                              >
-                                {course.courseName}
-                              </strong>
-                            </span>
-                            <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)] sm:text-[13px]">
+                            <strong
+                              className={cn(
+                                "line-clamp-2 text-[15px] font-semibold leading-snug wrap-anywhere",
+                                highlighted
+                                  ? "text-[var(--brand-ink)]"
+                                  : slot.finished
+                                    ? "text-[var(--text-secondary)]"
+                                    : "text-[var(--text-primary)]"
+                              )}
+                            >
+                              {course.courseName}
+                            </strong>
+                            <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">
                               {[course.location || "地点待定", course.teacher]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>
-
-                            {slot.ongoing && slot.duration > 0 && (
-                              <span className="mt-2 flex items-center gap-2.5">
-                                <span className="block max-w-[11rem] flex-1">
-                                  <ProgressBar
-                                    value={slot.progress}
-                                    max={100}
-                                    tone="brand"
-                                    size="xs"
-                                    label={`${course.courseName}进度`}
-                                  />
-                                </span>
-                                <span className="shrink-0 text-xs font-semibold text-[var(--brand-ink)] tabular-nums">
-                                  剩 {slot.untilEnd} 分钟
-                                </span>
-                              </span>
-                            )}
                           </span>
 
                           <span
@@ -449,11 +417,11 @@ export function TodayPage({
       </Card>
 
       {/* Quiet 1-line footer: latest notice + 学分明细 */}
-      <div className="flex items-center justify-between gap-4 px-1 text-[13px] text-[var(--text-muted)]">
+      <div className="flex items-center justify-between gap-3 px-1 text-[13px] text-[var(--text-muted)]">
         {notice ? (
           <button
             type="button"
-            className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl px-1 text-left transition-colors hover:text-[var(--brand-ink)]"
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-1 text-left transition-colors duration-150 ease-out hover:text-[var(--brand-ink)] sm:min-h-9"
             onClick={() => setNoticeDetail(notice)}
           >
             <Megaphone size={15} className="shrink-0 text-[var(--text-muted)]" />

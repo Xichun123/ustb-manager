@@ -22,7 +22,7 @@ export function ScheduleCompareBar({
       {kind !== "personal" && (
         <div className="flex flex-wrap items-center gap-3">
           {canCompare && (
-            <div className="inline-flex min-h-9 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(0,0,0,0.025)]">
+            <div className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(0,0,0,0.025)] sm:min-h-9">
               <Checkbox
                 size="xs"
                 radius="sm"
@@ -30,6 +30,7 @@ export function ScheduleCompareBar({
                 checked={compare}
                 onChange={(event) => onCompareChange(event.currentTarget.checked)}
                 styles={{
+                  body: { alignItems: "center" },
                   label: {
                     fontSize: "12px",
                     fontWeight: 500,
@@ -52,7 +53,7 @@ export function ScheduleCompareBar({
                 购物车
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2.5 rounded-full bg-[#ff3b30]" />
+                <span className="size-2.5 rounded-full bg-[var(--danger-text)]" />
                 同格多课
               </span>
             </div>

@@ -1,4 +1,3 @@
-import { CalendarDays, Clock3, Hash, MapPin, UserRound } from "lucide-react";
 import { Badge, CopyButton, Modal, ModalCloseButton, ModalTitle } from "../../components/UI";
 import {
   courseTone,
@@ -7,6 +6,7 @@ import {
   type DisplayCourse,
 } from "../../lib/schedule";
 import type { ScheduleResult } from "../../lib/transport";
+import { cn } from "../../lib/utils";
 
 export function ScheduleDetails({
   courses,
@@ -23,6 +23,8 @@ export function ScheduleDetails({
 }) {
   const first = courses[0];
   const single = courses.length === 1;
+  const hasMixedOrigins =
+    !single && courses.some((c) => c.origin && c.origin !== first.origin);
   const heading = single
     ? first.courseName
     : (day ? "同格排课" : "未排时间") + `（${courses.length} 门）`;
@@ -30,14 +32,28 @@ export function ScheduleDetails({
   const copyText = formatCourseCopyText(courses, periods, day);
 
   return (
-    <Modal onClose={onClose} size={480} className="flex flex-col overflow-hidden p-0!">
+    <Modal onClose={onClose} size={480} scrollable={false}>
       <div
-        data-course={courseTone(first)}
-        className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--course-bg)] px-6 py-5 text-[var(--course-ink)]"
+        data-course={single ? courseTone(first) : undefined}
+        className={cn(
+          "flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-4 sm:px-6 sm:py-5",
+          single
+            ? "bg-[var(--course-bg)] text-[var(--course-ink)]"
+            : hasMixedOrigins
+              ? "bg-[var(--danger-soft)] text-[var(--danger-text)]"
+              : "bg-[var(--bg-subtle)]/75 text-[var(--text-primary)]"
+        )}
       >
         <div className="min-w-0">
-          <ModalTitle className="text-xl font-bold leading-snug text-current">{heading}</ModalTitle>
-          <p className="mt-1.5 flex flex-wrap gap-x-1.5 text-xs font-medium opacity-85">
+          <ModalTitle className="text-xl font-bold leading-snug text-current wrap-anywhere">
+            {heading}
+          </ModalTitle>
+          <p
+            className={cn(
+              "mt-1.5 flex flex-wrap gap-x-1.5 text-xs font-medium",
+              single || hasMixedOrigins ? "text-current" : "text-[var(--text-muted)]"
+            )}
+          >
             <span>{subtitle}</span>
             {single && (
               <>
@@ -49,12 +65,15 @@ export function ScheduleDetails({
         </div>
         <ModalCloseButton
           onClick={onClose}
-          className="bg-black/6 text-current hover:bg-black/12 dark:bg-white/10 dark:hover:bg-white/18"
+          className={cn(
+            (single || hasMixedOrigins) &&
+              "bg-black/6 text-current hover:bg-black/12 dark:bg-white/10 dark:hover:bg-white/18"
+          )}
         />
       </div>
 
       <div
-        className="min-h-0 divide-y divide-[var(--border-subtle)] overflow-y-auto overscroll-contain px-6"
+        className="min-h-0 flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto overscroll-contain px-4 sm:px-6"
         role="region"
         aria-label="课程详情"
         tabIndex={0}
@@ -65,24 +84,24 @@ export function ScheduleDetails({
           const fields = [
             {
               label: "上课时间",
-              icon: Clock3,
               value: start && end ? `${start}–${end}` : course.periodText,
+              mono: false,
             },
             {
               label: "上课地点",
-              icon: MapPin,
               value: [course.campus, course.location].filter(Boolean).join(" · ") || "地点待定",
+              mono: false,
             },
-            { label: "授课教师", icon: UserRound, value: course.teacher || "待定" },
-            { label: "教学周次", icon: CalendarDays, value: course.weekText || "待定" },
-            { label: "课程代码", icon: Hash, value: course.courseCode },
+            { label: "授课教师", value: course.teacher || "待定", mono: false },
+            { label: "教学周次", value: course.weekText || "待定", mono: false },
+            { label: "课程代码", value: course.courseCode, mono: true },
           ];
           return (
-            <section key={index} className="py-2">
+            <section key={index} className="py-4">
               {(!single || course.origin) && (
-                <div className="flex flex-wrap items-center gap-2 py-2.5">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
                   {!single && (
-                    <h3 className="w-full text-[15px] font-semibold text-[var(--text-primary)]">
+                    <h3 className="w-full text-[15px] font-semibold text-[var(--text-primary)] wrap-anywhere">
                       {course.courseName}
                     </h3>
                   )}
@@ -96,19 +115,23 @@ export function ScheduleDetails({
                   )}
                 </div>
               )}
-              <dl className="divide-y divide-[var(--border-subtle)] text-sm">
+              <dl className="space-y-3 text-sm">
                 {fields.map(
-                  ({ label, icon: Icon, value }) =>
+                  ({ label, value, mono }) =>
                     value && (
                       <div
                         key={label}
-                        className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3.5"
+                        className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-x-3"
                       >
-                        <dt className="flex shrink-0 items-center gap-2 text-xs text-[var(--text-muted)]">
-                          <Icon size={15} />
-                          {label}
-                        </dt>
-                        <dd className="min-w-0 font-medium text-[var(--text-primary)]">{value}</dd>
+                        <dt className="text-xs font-medium text-[var(--text-muted)]">{label}</dt>
+                        <dd
+                          className={cn(
+                            "min-w-0 font-medium text-[var(--text-primary)] wrap-anywhere",
+                            mono && "font-mono text-[13px] break-all"
+                          )}
+                        >
+                          {value}
+                        </dd>
                       </div>
                     )
                 )}
@@ -119,7 +142,7 @@ export function ScheduleDetails({
       </div>
 
       {copyText && (
-        <div className="flex shrink-0 items-center justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 px-6 py-3.5">
+        <div className="flex shrink-0 items-center justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 px-4 py-3.5 sm:px-6">
           <CopyButton
             text={copyText}
             label="复制课程信息"
