@@ -1,62 +1,22 @@
-import { Modal, ModalCloseButton, ModalTitle } from "../components/UI";
+import { Modal } from "../components/UI";
 import {
-  CLIENT_RELEASES_URL,
+  ClientDownloadContent,
   detectClientPlatform,
-  getPlatformCopy,
 } from "../components/WebDownloadPrompt";
-import { IconExternal } from "../components/Icons";
-import { Button } from "../components/ui/button";
 
 export function ClientDownloadDialog({ onClose }: { onClose: () => void }) {
   const platform =
     typeof navigator !== "undefined"
       ? detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints ?? 0)
       : "other";
-  const copy = getPlatformCopy(platform);
 
   return (
     <Modal onClose={onClose} size={440}>
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <img
-              src="/icon-192.png"
-              alt=""
-              width={44}
-              height={44}
-              className="size-11 shrink-0 rounded-2xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
-            />
-            <div className="min-w-0">
-              <ModalTitle>下载北科教务客户端</ModalTitle>
-              <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
-                支持 macOS、Windows、Linux 与 Android
-              </p>
-            </div>
-          </div>
-          <ModalCloseButton onClick={onClose} />
-        </div>
-
-        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          客户端由本机直连学校，登录凭据加密保存在设备上。离线时也能查看已同步的课表。
-        </p>
-        <p className="text-xs leading-relaxed text-[var(--text-muted)]">{copy.tip}</p>
-
-        <div className="flex flex-col gap-2.5 pt-1">
-          <a
-            href={CLIENT_RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-medium text-white transition-[background-color] duration-150 hover:bg-[var(--brand-hover)]"
-          >
-            <span>{copy.ctaLabel}</span>
-            <IconExternal size={15} />
-          </a>
-          <Button variant="outline" onClick={onClose} className="w-full">
-            关闭
-          </Button>
-        </div>
-      </div>
+      <ClientDownloadContent
+        title="下载北科教务客户端"
+        platform={platform}
+        onClose={onClose}
+      />
     </Modal>
   );
 }

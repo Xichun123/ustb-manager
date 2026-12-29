@@ -27,7 +27,7 @@ export function SubHeader({ title, subtitle, onBack, right }: SubHeaderProps) {
         <div className="min-w-0">
           <h1>{title}</h1>
           {subtitle && (
-            <p className="mt-1 truncate text-xs text-[var(--text-muted)] sm:text-[13px]">
+            <p className="mt-1 line-clamp-2 text-xs text-[var(--text-muted)]">
               {subtitle}
             </p>
           )}

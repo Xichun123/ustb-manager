@@ -11,15 +11,10 @@ export function CookieLoginForm({ cookie }: { cookie: CookieLoginState }) {
         void cookie.submit();
       }}
     >
-      <div className="rounded-2xl bg-[var(--bg-subtle)]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-        从已登录的{" "}
-        <code className="font-mono font-semibold text-[var(--text-primary)]">byyt.ustb.edu.cn</code>{" "}
-        浏览器会话复制 Cookie，然后粘贴到下方。
-      </div>
-
       <Textarea
         id="login-cookie"
         label="教务会话 Cookie"
+        description="粘贴已登录 byyt.ustb.edu.cn 的浏览器 Cookie"
         rows={4}
         radius="lg"
         value={cookie.text}
@@ -32,9 +27,10 @@ export function CookieLoginForm({ cookie }: { cookie: CookieLoginState }) {
         }}
         placeholder="SESSION=…"
         styles={{
-          label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "6px" },
+          label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "2px" },
+          description: { fontSize: "12px", color: "var(--text-muted)", marginBottom: "6px" },
           input: {
-            fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            fontFamily: "var(--font-mono)",
             fontSize: "12px",
             lineHeight: 1.6,
             resize: "none",

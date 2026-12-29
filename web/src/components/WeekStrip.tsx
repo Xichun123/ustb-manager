@@ -25,13 +25,13 @@ export function WeekStrip({
             aria-pressed={active}
             title={date}
             className={cn(
-              "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-xs transition-colors duration-150",
+              "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-xs transition-colors duration-150 ease-out",
               active
-                ? "bg-[var(--brand)] text-white"
+                ? "bg-[var(--brand-solid)] text-white"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
             )}
           >
-            <span className={cn("text-[11px] font-medium", active && "text-white/85")}>
+            <span className={cn("text-[11px] font-medium", active && "text-white")}>
               {label}
             </span>
             {!!dayNumber && (
@@ -50,7 +50,7 @@ export function WeekStrip({
             <span
               aria-hidden="true"
               className={cn(
-                "mt-0.5 size-1 rounded-full transition-opacity",
+                "mt-0.5 size-1 rounded-full transition-opacity duration-150 ease-out",
                 hasClass
                   ? active
                     ? "bg-white"

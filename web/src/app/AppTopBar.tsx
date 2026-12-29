@@ -1,16 +1,16 @@
-import { ActionIcon, Menu, SegmentedControl, Tooltip } from "@mantine/core";
-import { Check, Command } from "lucide-react";
+import { SegmentedControl, Tooltip } from "@mantine/core";
 import type { AuthStatus, ThemeMode } from "../lib/transport";
 import {
-  appearances,
   getWorkspaceForRoute,
   WORKSPACES,
   type RouteKey,
   type WorkspaceId,
 } from "../lib/navigation";
 import { cn } from "../lib/utils";
+import { IconCommand } from "../components/Icons";
 import { Button } from "../components/ui/button";
 import { prefetchRoute } from "./routes";
+import { ThemeMenu } from "./ThemeMenu";
 
 export function AppTopBar({
   route,
@@ -29,8 +29,6 @@ export function AppTopBar({
 }) {
   const authenticated = Boolean(auth?.authenticated);
   const activeWorkspace = getWorkspaceForRoute(route);
-  const currentAppearance = appearances.find((item) => item.key === theme) ?? appearances[0];
-  const AppearanceIcon = currentAppearance.icon;
   const avatarText = auth?.studentName?.slice(0, 1) || "我";
 
   const handleWorkspaceChange = (nextId: string) => {
@@ -40,48 +38,7 @@ export function AppTopBar({
     onNavigate(target.defaultRoute);
   };
 
-  const appearanceMenu = (
-    <Menu position="bottom-end" width={164} radius={14} shadow="lg" offset={8}>
-      <Menu.Target>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          size={34}
-          radius={999}
-          aria-label={`切换外观，当前${currentAppearance.label}`}
-          className="text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-        >
-          <AppearanceIcon size={17} />
-        </ActionIcon>
-      </Menu.Target>
-      <Menu.Dropdown className="p-1.5">
-        <Menu.Label className="px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-          外观
-        </Menu.Label>
-        {appearances.map(({ key, label, icon: Icon }) => {
-          const active = theme === key;
-          return (
-            <Menu.Item
-              key={key}
-              onClick={() => onThemeChange(key)}
-              leftSection={<Icon size={15} />}
-              rightSection={
-                active ? <Check size={14} className="text-[var(--brand-ink)]" /> : null
-              }
-              className={cn(
-                "rounded-lg text-[13px] font-medium",
-                active
-                  ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
-                  : "text-[var(--text-primary)]"
-              )}
-            >
-              {label}
-            </Menu.Item>
-          );
-        })}
-      </Menu.Dropdown>
-    </Menu>
-  );
+  const appearanceMenu = <ThemeMenu theme={theme} onThemeChange={onThemeChange} />;
 
   const avatarButton = authenticated ? (
     <Tooltip label={auth?.studentName ? `${auth.studentName} · 我的` : "我的"} position="bottom">
@@ -92,14 +49,18 @@ export function AppTopBar({
         onMouseEnter={() => prefetchRoute("profile")}
         onFocus={() => prefetchRoute("profile")}
         onClick={() => onNavigate("profile")}
-        className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold transition-all duration-150",
-          route === "profile"
-            ? "bg-[var(--brand)] text-white ring-2 ring-[var(--brand-soft-border)] ring-offset-2 ring-offset-[var(--bg-canvas)]"
-            : "bg-[var(--brand-soft)] text-[var(--brand-ink)] hover:brightness-95 dark:hover:brightness-110"
-        )}
+        className="group grid size-11 shrink-0 place-items-center rounded-full md:size-8"
       >
-        {avatarText}
+        <span
+          className={cn(
+            "grid size-9 place-items-center rounded-full text-xs font-semibold transition-[background-color,color,filter] duration-150 ease-out md:size-8",
+            route === "profile"
+              ? "bg-[var(--brand-solid)] text-white"
+              : "bg-[var(--brand-soft)] text-[var(--brand-ink)] group-hover:brightness-95 dark:group-hover:brightness-110"
+          )}
+        >
+          {avatarText}
+        </span>
       </button>
     </Tooltip>
   ) : (
@@ -122,14 +83,14 @@ export function AppTopBar({
           <button
             type="button"
             onClick={() => onNavigate(authenticated ? "today" : "wifi")}
-            className="group inline-flex items-center gap-2.5 rounded-xl py-1 pr-2 text-left transition-opacity hover:opacity-85"
+            className="group inline-flex items-center gap-2.5 rounded-xl py-1 pr-2 text-left transition-opacity duration-150 ease-out hover:opacity-85"
           >
             <img
               src="/icon-192.png"
               alt=""
               width={28}
               height={28}
-              className="size-7 rounded-[8px] shadow-[0_1px_3px_rgba(0,0,0,0.12)] ring-1 ring-black/6 dark:ring-white/12"
+              className="size-7 rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.12)] ring-1 ring-black/6 dark:ring-white/12"
             />
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               北科教务
@@ -172,10 +133,10 @@ export function AppTopBar({
                 type="button"
                 aria-label="快速跳转"
                 onClick={onOpenQuickJump}
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--text-muted)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--text-muted)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
-                <Command size={13} />
-                <span className="font-sans text-[11px] tracking-tight">K</span>
+                <IconCommand size={13} />
+                <span className="text-[11px] tracking-[0.05em]">K</span>
               </button>
             </Tooltip>
           )}
@@ -185,26 +146,26 @@ export function AppTopBar({
       </div>
 
       {/* Mobile compact frosted top chrome */}
-      <div className="flex h-[52px] items-center justify-between gap-3 px-4 md:hidden">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 md:hidden">
         <button
           type="button"
           onClick={() => onNavigate(authenticated ? "today" : "wifi")}
           style={{ paddingLeft: "var(--mygo-titlebar-inset-left, 0px)" }}
-          className="inline-flex items-center gap-2 text-left"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl pr-1 text-left transition-opacity duration-150 ease-out hover:opacity-85"
         >
           <img
             src="/icon-192.png"
             alt=""
             width={24}
             height={24}
-            className="size-6 rounded-[7px] shadow-xs ring-1 ring-black/6 dark:ring-white/12"
+            className="size-6 rounded-lg shadow-xs ring-1 ring-black/6 dark:ring-white/12"
           />
           <span className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
             北科教务
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {appearanceMenu}
           {avatarButton}
         </div>

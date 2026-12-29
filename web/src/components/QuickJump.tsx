@@ -172,7 +172,7 @@ export function QuickJump({
       size={540}
       radius={20}
       yOffset="12dvh"
-      transitionProps={{ duration: 150, transition: "pop" }}
+      transitionProps={{ duration: 150, transition: "pop", timingFunction: "ease-out" }}
     >
       <MantineModal.Overlay backgroundOpacity={0.32} blur={10} />
       <MantineModal.Content classNames={{ content: "overflow-hidden p-0!" }}>
@@ -209,7 +209,7 @@ export function QuickJump({
                 runItem(filtered[clampedIndex]);
               }
             }}
-            className="min-h-8 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none md:min-h-8"
           />
           <kbd className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)] sm:inline">
             Esc
@@ -246,7 +246,7 @@ export function QuickJump({
                         onMouseEnter={() => setActiveIndex(flatIndex)}
                         onClick={() => runItem(item)}
                         className={cn(
-                          "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors",
+                          "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 ease-out md:min-h-10",
                           selected
                             ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand-ink)]"
                             : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"

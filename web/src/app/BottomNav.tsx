@@ -31,13 +31,13 @@ export function BottomNav({
             onFocus={() => prefetchRoute(ws.defaultRoute)}
             onClick={() => onNavigate(ws.defaultRoute)}
             className={cn(
-              "group flex min-h-[58px] flex-col items-center justify-center gap-0.5 pt-1 text-[11px] font-medium transition-colors",
+              "group flex min-h-14 flex-col items-center justify-center gap-0.5 py-1 text-[12px] font-medium tracking-[0.02em] transition-colors duration-150 ease-out",
               active ? "font-semibold text-[var(--brand-ink)]" : "text-[var(--text-muted)]"
             )}
           >
             <span
               className={cn(
-                "grid h-7 w-12 place-items-center rounded-full transition-colors",
+                "grid h-7 w-12 place-items-center rounded-full transition-colors duration-150 ease-out",
                 active && "bg-[var(--brand-soft)]"
               )}
             >

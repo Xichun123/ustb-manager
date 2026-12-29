@@ -1,5 +1,11 @@
 import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from "@mantine/core";
 
+const SYSTEM_FONT_STACK =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif';
+
+const MONO_FONT_STACK =
+  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
 const appleBlue: MantineColorsTuple = [
   "#ebf5ff",
   "#d6ebff",
@@ -19,11 +25,11 @@ const appleRed: MantineColorsTuple = [
   "#ffbdb9",
   "#ff9892",
   "#ff746b",
-  "#ff5247",
-  "#ff3b30",
+  "#d70015",
   "#d70015",
   "#b80012",
   "#96000f",
+  "#78000c",
 ];
 
 const appleGreen: MantineColorsTuple = [
@@ -54,21 +60,33 @@ const appleOrange: MantineColorsTuple = [
 
 export const appleMantineTheme = createTheme({
   primaryColor: "appleBlue",
-  primaryShade: { light: 6, dark: 5 },
+  primaryShade: { light: 6, dark: 6 },
   colors: {
     appleBlue,
     red: appleRed,
     green: appleGreen,
     orange: appleOrange,
   },
-  fontFamily:
-    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif',
-  fontFamilyMonospace:
-    'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  fontFamily: SYSTEM_FONT_STACK,
+  fontFamilyMonospace: MONO_FONT_STACK,
   headings: {
-    fontFamily:
-      '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif',
+    fontFamily: SYSTEM_FONT_STACK,
     fontWeight: "700",
+    textWrap: "balance",
+  },
+  lineHeights: {
+    xs: "1.45",
+    sm: "1.55",
+    md: "1.65",
+    lg: "1.7",
+    xl: "1.75",
+  },
+  radius: {
+    xs: "0.25rem",
+    sm: "0.375rem",
+    md: "0.5rem",
+    lg: "0.75rem",
+    xl: "1rem",
   },
   defaultRadius: "lg",
   cursorType: "pointer",
@@ -83,14 +101,14 @@ export const appleMantineTheme = createTheme({
   components: {
     Badge: {
       defaultProps: {
-        radius: "xl",
+        radius: 999,
         variant: "light",
       },
       styles: {
         root: {
           textTransform: "none",
           fontWeight: 600,
-          letterSpacing: "0",
+          letterSpacing: "0.02em",
         },
       },
     },
@@ -127,7 +145,7 @@ export const appleMantineTheme = createTheme({
     },
     Menu: {
       defaultProps: {
-        radius: 14,
+        radius: 16,
         shadow: "lg",
       },
     },
@@ -136,11 +154,13 @@ export const appleMantineTheme = createTheme({
         radius: 20,
         centered: true,
         overlayProps: { backgroundOpacity: 0.34, blur: 8 },
+        transitionProps: { timingFunction: "ease-out" },
       },
     },
     Drawer: {
       defaultProps: {
         overlayProps: { backgroundOpacity: 0.36, blur: 6 },
+        transitionProps: { timingFunction: "ease-out" },
       },
     },
     TextInput: {
@@ -148,7 +168,17 @@ export const appleMantineTheme = createTheme({
         radius: "lg",
       },
     },
+    PasswordInput: {
+      defaultProps: {
+        radius: "lg",
+      },
+    },
     NativeSelect: {
+      defaultProps: {
+        radius: "lg",
+      },
+    },
+    Select: {
       defaultProps: {
         radius: "lg",
       },
@@ -160,13 +190,13 @@ export const appleMantineTheme = createTheme({
     },
     SegmentedControl: {
       defaultProps: {
-        radius: "xl",
+        radius: 999,
         withItemsBorders: false,
       },
     },
     Progress: {
       defaultProps: {
-        radius: "xl",
+        radius: 999,
       },
     },
     Tooltip: {
@@ -180,10 +210,7 @@ export const appleMantineTheme = createTheme({
 });
 
 export const appleCssVariablesResolver: CSSVariablesResolver = () => ({
-  variables: {
-    "--mantine-radius-lg": "0.75rem",
-    "--mantine-radius-xl": "1.25rem",
-  },
+  variables: {},
   light: {
     "--mantine-color-body": "#f5f5f7",
     "--mantine-color-text": "#1d1d1f",
@@ -192,7 +219,7 @@ export const appleCssVariablesResolver: CSSVariablesResolver = () => ({
     "--mantine-color-default-hover": "#f2f2f7",
     "--mantine-color-default-color": "#1d1d1f",
     "--mantine-color-default-border": "rgba(0, 0, 0, 0.09)",
-    "--mantine-color-placeholder": "#86868b",
+    "--mantine-color-placeholder": "var(--text-muted)",
   },
   dark: {
     "--mantine-color-body": "#000000",
@@ -202,6 +229,6 @@ export const appleCssVariablesResolver: CSSVariablesResolver = () => ({
     "--mantine-color-default-hover": "#3a3a3c",
     "--mantine-color-default-color": "#f5f5f7",
     "--mantine-color-default-border": "rgba(255, 255, 255, 0.12)",
-    "--mantine-color-placeholder": "#8e8e93",
+    "--mantine-color-placeholder": "var(--text-muted)",
   },
 });

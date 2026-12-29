@@ -14,7 +14,7 @@ export interface OfflineBannerProps {
 }
 
 export function OfflineBanner({
-  message = "当前显示离线缓存内容，部分数据可能已更新。",
+  message = "当前为离线缓存",
   updatedAt,
   retryLabel = "重试",
   loading = false,
@@ -48,7 +48,7 @@ export function OfflineBanner({
             variant="outline"
             size="sm"
             onClick={onRetry}
-            className="min-h-7.5 shrink-0 border-[var(--warn-border)] bg-[var(--bg-surface)]/90 text-[var(--warn-text)]"
+            className="min-h-11 shrink-0 border-[var(--warn-border)] bg-[var(--bg-surface)]/90 text-[var(--warn-text)] md:min-h-7.5"
           >
             {retryLabel}
           </Button>

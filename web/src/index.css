@@ -6,11 +6,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
   --color-card: var(--bg-surface);
   --color-popover: var(--bg-overlay);
-  --color-primary: var(--brand);
+  --color-primary: var(--brand-solid);
   --color-primary-foreground: #ffffff;
   --color-secondary: var(--brand-soft);
   --color-secondary-foreground: var(--brand-ink);
@@ -43,6 +46,8 @@
   --text-muted: #6e6e73;
   --brand: #0071e3;
   --brand-hover: #0062c4;
+  --brand-solid: #0071e3;
+  --brand-solid-hover: #0066cc;
   --brand-ink: #0066cc;
   --brand-soft: rgba(0, 113, 227, 0.09);
   --brand-soft-border: rgba(0, 113, 227, 0.22);
@@ -52,7 +57,7 @@
   --ok-text: #1c7c36;
   --ok-soft: rgba(52, 199, 89, 0.11);
   --ok-border: rgba(52, 199, 89, 0.28);
-  --warn-text: #a15c07;
+  --warn-text: #945200;
   --warn-soft: rgba(255, 149, 0, 0.11);
   --warn-border: rgba(255, 149, 0, 0.28);
   --danger-text: #c92a2a;
@@ -93,6 +98,8 @@
   --text-muted: #98989d;
   --brand: #2997ff;
   --brand-hover: #40a5ff;
+  --brand-solid: #0071e3;
+  --brand-solid-hover: #0b6fe0;
   --brand-ink: #5cb3ff;
   --brand-soft: rgba(41, 151, 255, 0.16);
   --brand-soft-border: rgba(41, 151, 255, 0.34);
@@ -118,8 +125,7 @@
     border-color: var(--border-subtle);
   }
   html {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC",
-      "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif;
+    font-family: var(--font-sans);
     text-autospace: normal;
     -webkit-tap-highlight-color: transparent;
     font-variant-numeric: tabular-nums;
@@ -128,6 +134,7 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    line-height: 1.65;
     overflow-wrap: break-word;
     overscroll-behavior: none;
   }
@@ -141,7 +148,7 @@
   h1,
   h2,
   h3 {
-    text-wrap: pretty;
+    text-wrap: balance;
   }
   :lang(zh) em,
   :lang(zh) i {
@@ -244,7 +251,7 @@
   .mantine-SegmentedControl-label {
     color: var(--text-secondary);
     font-weight: 500;
-    transition: color 150ms ease;
+    transition: color 150ms ease-out;
   }
   .mantine-SegmentedControl-label[data-active] {
     color: var(--text-primary);
@@ -276,7 +283,7 @@
     background-color: var(--bg-surface);
     border-color: var(--border-strong);
     color: var(--text-primary);
-    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+    transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
   }
   .dark .mantine-Input-input {
     background-color: var(--bg-subtle);
@@ -314,7 +321,7 @@
     font-weight: 500;
     color: var(--text-secondary);
     white-space: nowrap;
-    transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    transition: color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
   }
   .apple-pills > button:hover {
     color: var(--text-primary);
@@ -465,6 +472,27 @@
 }
 
 @media (max-width: 47.999rem) {
+  .apple-pills {
+    gap: 4px;
+  }
+  .apple-pills > button {
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+  }
+  .mantine-Input-wrapper {
+    --input-height-xs: 2.75rem;
+    --input-height-sm: 2.75rem;
+    --input-height-md: 2.75rem;
+  }
+  .mantine-Input-input:not(textarea) {
+    min-height: 2.75rem;
+  }
+  .mantine-SegmentedControl-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+  }
   .wifi-history :is(th, td) {
     padding-inline: 0.75rem;
   }
@@ -559,7 +587,7 @@
   width: 1.85rem;
   height: 1.85rem;
   border-radius: 9999px;
-  background: var(--brand);
+  background: var(--brand-solid);
   color: #ffffff;
   font-weight: 600;
 }

@@ -6,7 +6,7 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
   const { challenge, busy, cooldownSec } = sms;
   return (
     <form
-      className="space-y-2.5"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         void sms.verify();
@@ -35,14 +35,14 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
       )}
 
       {challenge && (
-        <div className="space-y-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-2.5">
-          <div className="flex items-center justify-between text-xs leading-5 text-[var(--text-secondary)]">
+        <div className="space-y-2 rounded-2xl bg-[var(--bg-subtle)]/70 p-3">
+          <div className="flex items-center justify-between gap-2 text-xs leading-5 text-[var(--text-secondary)]">
             <span>拖动滑块对齐缺口后发送短信</span>
             <button
               type="button"
               onClick={() => void sms.loadPuzzle()}
               disabled={busy}
-              className="shrink-0 py-0.5 font-medium text-[var(--brand-ink)] hover:underline"
+              className="-my-2 -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 font-medium text-[var(--brand-ink)] hover:underline md:my-0 md:mr-0 md:min-h-0 md:px-0 md:py-0.5"
             >
               换一张
             </button>
@@ -78,7 +78,7 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
               max={sms.maxSliderX}
               value={Math.min(sms.sliderX, sms.maxSliderX)}
               onChange={(e) => sms.setSliderX(Number(e.target.value))}
-              className="h-5 w-full cursor-pointer accent-[var(--brand)]"
+              className="h-11 w-full cursor-pointer accent-[var(--brand)] md:h-6"
             />
           </div>
           <Button
@@ -98,34 +98,32 @@ export function SMSLoginForm({ sms }: { sms: SMSLoginState }) {
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-        <TextInput
-          id="login-sms-code"
-          label="短信验证码"
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          enterKeyHint="done"
-          radius="lg"
-          size="sm"
-          value={sms.code}
-          onChange={(e) => sms.setCode(e.currentTarget.value)}
-          placeholder="6 位验证码"
-          styles={{
-            label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
-            input: { fontVariantNumeric: "tabular-nums" },
-          }}
-        />
+      <TextInput
+        id="login-sms-code"
+        label="短信验证码"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        enterKeyHint="done"
+        radius="lg"
+        size="sm"
+        value={sms.code}
+        onChange={(e) => sms.setCode(e.currentTarget.value)}
+        placeholder="6 位验证码"
+        styles={{
+          label: { fontSize: "12px", fontWeight: 500, color: "var(--text-secondary)", marginBottom: "4px" },
+          input: { fontVariantNumeric: "tabular-nums" },
+        }}
+      />
 
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || !sms.code.trim()}
-          className="h-[36px] px-4 text-[13px]"
-        >
-          登录教务系统
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        size="lg"
+        disabled={busy || !sms.code.trim()}
+        className="w-full"
+      >
+        登录教务系统
+      </Button>
     </form>
   );
 }

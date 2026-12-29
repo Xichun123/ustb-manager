@@ -18,7 +18,6 @@ import {
   Drawer,
   Modal as MantineModal,
   Paper,
-  Progress,
   Skeleton as MantineSkeleton,
 } from "@mantine/core";
 import { IconAlert, IconCheck, IconClose, IconCopy } from "./Icons";
@@ -167,11 +166,7 @@ export function DetailPanel({
   }
 
   return (
-    <Modal
-      onClose={onClose}
-      size={size}
-      className={cn("flex flex-col overflow-hidden p-0!", className)}
-    >
+    <Modal onClose={onClose} size={size} scrollable={false} className={className}>
       <ModalTitle className="sr-only">{label}</ModalTitle>
       {children}
     </Modal>
@@ -184,7 +179,7 @@ export function Card({ className, children, ...props }: ComponentProps<"div">) {
       data-slot="card"
       data-apple-card="true"
       radius={20}
-      className={cn("min-w-0 p-5 text-[var(--text-primary)] sm:p-6", className)}
+      className={cn("min-w-0 p-4 text-[var(--text-primary)] sm:p-6", className)}
       {...props}
     >
       {children}
@@ -204,7 +199,7 @@ export function SectionTitle({
   return (
     <div className="flex items-center justify-between gap-3 not-last:mb-4">
       <div className="min-w-0">
-        <h2 className="text-[16px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
+        <h2 className="text-[18px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
           {title}
         </h2>
         {subtitle && (
@@ -242,7 +237,7 @@ export function ErrorBanner({
             variant="outline"
             size="sm"
             onClick={onRetry}
-            className="min-h-8 shrink-0 border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)]"
+            className="min-h-11 shrink-0 border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)] md:min-h-8"
           >
             重试
           </Button>
@@ -300,7 +295,7 @@ export function SkeletonList({
   className?: string;
 }) {
   return (
-    <div role="status" aria-busy="true" className={cn("space-y-3.5 p-5 sm:p-6", className)}>
+    <div role="status" aria-busy="true" className={cn("space-y-3.5 p-4 sm:p-6", className)}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3.5">
@@ -309,7 +304,7 @@ export function SkeletonList({
             <MantineSkeleton height={15} width={i % 2 === 0 ? "62%" : "48%"} radius="md" />
             <MantineSkeleton height={12} width="38%" radius="md" />
           </div>
-          <MantineSkeleton height={20} width={52} radius="xl" className="shrink-0" />
+          <MantineSkeleton height={20} width={52} radius={999} className="shrink-0" />
         </div>
       ))}
     </div>
@@ -421,12 +416,18 @@ export function MetricStrip({
         ? "grid-cols-2 sm:grid-cols-3"
         : "grid-cols-2 sm:grid-cols-4";
   return (
-    <div className={cn("grid overflow-hidden rounded-[20px] bg-card", cols, className)}>
+    <div
+      className={cn(
+        "grid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-card shadow-[var(--surface-shadow)]",
+        cols,
+        className
+      )}
+    >
       {items.map((item, idx) => (
         <div
           key={item.label}
           className={cn(
-            "px-5 py-4",
+            "px-4 py-3.5 sm:px-5 sm:py-4",
             idx > 0 && "border-l border-[var(--border-subtle)]",
             idx >= 2 && "max-sm:border-t max-sm:border-[var(--border-subtle)]",
             idx === 2 && "max-sm:border-l-0"
@@ -435,7 +436,7 @@ export function MetricStrip({
           <div className="text-xs font-medium text-[var(--text-muted)]">{item.label}</div>
           <div
             className={cn(
-              "mt-1.5 text-[22px] font-bold leading-tight tracking-tight tabular-nums",
+              "mt-1.5 text-[20px] font-bold leading-tight tracking-tight tabular-nums sm:text-[22px]",
               valueClass[item.tone ?? "default"]
             )}
           >
@@ -468,26 +469,39 @@ export function ProgressBar({
   size?: "xs" | "sm" | "md";
 }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
-  const colorMap: Record<string, string> = {
-    brand: "appleBlue",
-    gold: "orange",
-    emerald: "green",
-    amber: "orange",
-    rose: "red",
+  const fillClass: Record<string, string> = {
+    brand: "bg-[var(--brand)]",
+    gold: "bg-[var(--warn-text)]",
+    emerald: "bg-[var(--ok-text)]",
+    amber: "bg-[var(--warn-text)]",
+    rose: "bg-[var(--danger-text)]",
+  };
+  const heightClass: Record<string, string> = {
+    xs: "h-1",
+    sm: "h-1.5",
+    md: "h-2",
   };
   return (
-    <Progress
+    <div
+      role="progressbar"
       aria-label={label}
-      value={pct}
-      size={size}
-      radius="xl"
-      color={colorMap[tone]}
-      className={cn("w-full bg-[var(--bg-track)]", className)}
-      styles={{
-        root: { backgroundColor: "var(--bg-track)" },
-        section: { transition: "width 240ms cubic-bezier(0.22, 1, 0.36, 1)" },
-      }}
-    />
+      aria-valuenow={Math.round(pct)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={cn(
+        "w-full overflow-hidden rounded-full bg-[var(--bg-track)]",
+        heightClass[size],
+        className
+      )}
+    >
+      <div
+        className={cn(
+          "h-full w-full origin-left rounded-full transition-transform duration-200 ease-out",
+          fillClass[tone]
+        )}
+        style={{ transform: `scaleX(${pct / 100})` }}
+      />
+    </div>
   );
 }
 
@@ -497,12 +511,11 @@ export function Badge({
   className = "",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "indigo" | "brand" | "gold" | "emerald" | "amber" | "rose";
+  tone?: "neutral" | "brand" | "gold" | "emerald" | "amber" | "rose";
   className?: string;
 }) {
   const toneStyles: Record<string, string> = {
     neutral: "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
-    indigo: "bg-[var(--brand-soft)] text-[var(--brand-ink)] border-transparent",
     brand: "bg-[var(--brand-soft)] text-[var(--brand-ink)] border-transparent",
     gold: "bg-[var(--gold-soft)] text-[var(--gold)] border-transparent",
     emerald: "bg-[var(--ok-soft)] text-[var(--ok-text)] border-transparent",
@@ -515,7 +528,7 @@ export function Badge({
       radius={999}
       size="sm"
       className={cn(
-        "h-auto shrink-0 border px-2.5 py-0.5 text-[11px] font-semibold leading-4 normal-case",
+        "h-auto shrink-0 border px-2.5 py-0.5 text-[11px] font-semibold leading-4 tracking-[0.02em] normal-case",
         toneStyles[tone],
         className
       )}
@@ -531,12 +544,14 @@ export function Badge({
 
 export function Modal({
   busy = false,
+  scrollable = true,
   onClose,
   children,
   className,
   size = "md",
 }: {
   busy?: boolean;
+  scrollable?: boolean;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -577,7 +592,7 @@ export function Modal({
           closeOnEscape={!busy}
           returnFocus={false}
           portalProps={{ reuseTargetNode: false }}
-          transitionProps={{ duration: 180, transition: "slide-up" }}
+          transitionProps={{ duration: 180, transition: "slide-up", timingFunction: "ease-out" }}
         >
           <Drawer.Overlay
             backgroundOpacity={0.38}
@@ -588,14 +603,11 @@ export function Modal({
             aria-busy={busy || undefined}
             onClick={(e) => e.stopPropagation()}
             classNames={{
-              content: cn(
-                "max-h-[90dvh] rounded-t-[24px] p-5 safe-bottom",
-                className
-              ),
+              content: "max-h-[90dvh] rounded-t-[20px] safe-bottom",
             }}
             styles={{
               content: {
-                borderRadius: "24px 24px 0 0",
+                borderRadius: "20px 20px 0 0",
                 height: "auto",
                 maxHeight: "90dvh",
                 display: "flex",
@@ -606,9 +618,21 @@ export function Modal({
           >
             <div
               aria-hidden="true"
-              className="mx-auto mt-2.5 mb-1 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]"
-            />
-            {children}
+              className="flex shrink-0 justify-center pt-2.5 pb-1.5"
+            >
+              <span className="h-1 w-9 rounded-full bg-[var(--border-strong)]" />
+            </div>
+            <div
+              className={cn(
+                "min-h-0 flex-auto",
+                scrollable
+                  ? "overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
+                  : "flex flex-col overflow-hidden",
+                className
+              )}
+            >
+              {children}
+            </div>
           </Drawer.Content>
         </Drawer.Root>
       </DialogKindContext.Provider>
@@ -627,7 +651,7 @@ export function Modal({
         closeOnEscape={!busy}
         returnFocus={false}
         portalProps={{ reuseTargetNode: false }}
-        transitionProps={{ duration: 160, transition: "pop" }}
+        transitionProps={{ duration: 160, transition: "pop", timingFunction: "ease-out" }}
       >
         <MantineModal.Overlay
           backgroundOpacity={0.34}
@@ -639,7 +663,9 @@ export function Modal({
           onClick={(e) => e.stopPropagation()}
           classNames={{
             content: cn(
-              "max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain p-6",
+              scrollable
+                ? "max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain p-6"
+                : "flex max-h-[calc(100dvh-4rem)] flex-col overflow-hidden p-0",
               className
             ),
           }}
@@ -674,7 +700,7 @@ export function ModalCloseButton({
       }}
       aria-label="关闭"
       className={cn(
-        "shrink-0 bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+        "shrink-0 bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] max-md:size-11 max-md:min-h-11 max-md:min-w-11",
         className
       )}
     >

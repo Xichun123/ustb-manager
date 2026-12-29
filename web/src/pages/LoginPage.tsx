@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { ActionIcon, Menu, Paper, SegmentedControl } from "@mantine/core";
-import { Check, ShieldCheck, Wifi } from "lucide-react";
+import { Paper, SegmentedControl } from "@mantine/core";
 import { api, type ThemeMode } from "../lib/transport";
-import { appearances } from "../lib/navigation";
-import { cn } from "../lib/utils";
+import { ThemeMenu } from "../app/ThemeMenu";
+import { IconShieldCheck, IconWifi } from "../components/Icons";
 import { ErrorBanner } from "../components/UI";
 import { Button } from "../components/ui/button";
 import { QRLoginPanel } from "./login/QRLoginPanel";
@@ -42,74 +41,34 @@ export function LoginPage({
   // A slow response belongs to the sign-in method that started it.
   const error = { qr: qr.error, sms: sms.error, cookie: cookie.error }[tab];
   const directClient = api.isDirectClient();
-  const currentAppearance = appearances.find((a) => a.key === theme) ?? appearances[0];
-  const AppearanceIcon = currentAppearance.icon;
-
-  const renderThemeMenu = (mobile: boolean) =>
-    onThemeChange ? (
-      <Menu position="bottom-end" width={160} radius={14} shadow="lg" offset={8}>
-        <Menu.Target>
-          <ActionIcon
-            variant={mobile ? "subtle" : "default"}
-            color={mobile ? "gray" : undefined}
-            size={mobile ? 34 : 36}
-            radius={999}
-            aria-label={`切换外观，当前${currentAppearance.label}`}
-            className={
-              mobile
-                ? "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 text-[var(--text-secondary)] backdrop-blur-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            }
-          >
-            <AppearanceIcon size={16} />
-          </ActionIcon>
-        </Menu.Target>
-        <Menu.Dropdown className="p-1.5">
-          {appearances.map(({ key, label, icon: Icon }) => {
-            const active = theme === key;
-            return (
-              <Menu.Item
-                key={key}
-                onClick={() => onThemeChange(key)}
-                leftSection={<Icon size={15} />}
-                rightSection={
-                  active ? <Check size={14} className="text-[var(--brand-ink)]" /> : null
-                }
-                className={cn(
-                  "rounded-lg text-[13px] font-medium",
-                  active
-                    ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]"
-                    : "text-[var(--text-primary)]"
-                )}
-              >
-                {label}
-              </Menu.Item>
-            );
-          })}
-        </Menu.Dropdown>
-      </Menu>
-    ) : null;
 
   return (
-    <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-3 sm:px-6">
+    <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-4 sm:px-6">
       <div
         aria-hidden="true"
-        className="app-drag-region fixed inset-x-0 top-0 z-10 h-14"
+        className="app-drag-region fixed inset-x-0 top-0 z-0 hidden h-14 sm:block"
       />
       {onThemeChange && (
         <div className="app-no-drag fixed top-5 right-5 z-20 hidden sm:block">
-          {renderThemeMenu(false)}
+          <ThemeMenu
+            theme={theme}
+            onThemeChange={onThemeChange}
+            triggerVariant="frosted"
+            desktopSize={36}
+          />
         </div>
       )}
 
       <Paper
         component="section"
         data-apple-card="true"
-        radius={24}
-        className="relative my-auto w-full max-w-[408px] p-5 sm:px-7 sm:py-5"
+        radius={20}
+        className="relative z-10 my-auto w-full max-w-[408px] p-4 sm:p-6"
       >
         {onThemeChange && (
-          <div className="absolute top-4 right-4 sm:hidden">{renderThemeMenu(true)}</div>
+          <div className="absolute top-3 right-3 sm:hidden">
+            <ThemeMenu theme={theme} onThemeChange={onThemeChange} />
+          </div>
         )}
         <header className="flex flex-col items-center text-center">
           <img
@@ -117,17 +76,15 @@ export function LoginPage({
             alt=""
             width={48}
             height={48}
-            className="size-12 rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,0.09)] ring-1 ring-black/6 dark:ring-white/12"
+            className="size-12 rounded-xl shadow-[0_6px_18px_rgba(0,0,0,0.09)] ring-1 ring-black/6 dark:ring-white/12"
           />
-          <h1 className="mt-2.5 text-[22px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
+          <h1 className="mt-3 text-2xl font-bold tracking-[-0.03em] text-[var(--text-primary)]">
             北科教务
           </h1>
-          <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
-            北京科技大学教务与校园网助手
-          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">统一身份认证登录</p>
         </header>
 
-        <div className="mt-3.5">
+        <div className="mt-4">
           <SegmentedControl
             fullWidth
             size="sm"
@@ -148,12 +105,12 @@ export function LoginPage({
         </div>
 
         {error && (
-          <div className="mt-3">
+          <div className="mt-4">
             <ErrorBanner message={error} />
           </div>
         )}
 
-        <div className="mt-3.5 min-h-[248px]">
+        <div className="mt-4 min-h-[248px]">
           {tab === "qr" && (
             <QRLoginPanel
               qr={qr.qr}
@@ -167,9 +124,9 @@ export function LoginPage({
           {tab === "cookie" && <CookieLoginForm cookie={cookie} />}
         </div>
 
-        <footer className="mt-3.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
+        <footer className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-4">
           <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-            <ShieldCheck size={15} className="shrink-0 text-[var(--ok-text)]" />
+            <IconShieldCheck size={15} className="shrink-0 text-[var(--ok-text)]" />
             <span>
               {directClient
                 ? "由本机直连学校，登录凭据加密保存在此设备"
@@ -184,7 +141,7 @@ export function LoginPage({
                 onClick={onOpenWifi}
                 className="text-xs text-[var(--text-secondary)] hover:text-[var(--brand-ink)]"
               >
-                <Wifi size={14} />
+                <IconWifi size={14} />
                 仅查看校园网状态
               </Button>
             </div>

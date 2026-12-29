@@ -17,7 +17,9 @@ export {
   MapPin as IconMapPin,
   RefreshCw as IconRefresh,
   Search as IconSearch,
+  ShieldCheck as IconShieldCheck,
   SlidersHorizontal as IconFilter,
+  Wifi as IconWifi,
   WifiOff as IconWifiOff,
   X as IconClose,
 } from "lucide-react";

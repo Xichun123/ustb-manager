@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "@mantine/core";
 import { IconExternal } from "./Icons";
 import { Button } from "./ui/button";
@@ -8,6 +8,8 @@ export const CLIENT_RELEASES_URL =
   "https://github.com/Xichun123/ustb-manager/releases/latest";
 export const DISMISS_STORAGE_KEY = "ustb_web_download_prompt_dismissed_v1";
 export const SESSION_DISMISS_KEY = "ustb_web_download_prompt_closed_session";
+export const CLIENT_DOWNLOAD_DESCRIPTION =
+  "本机直连学校、凭据本地加密保存，支持离线看课表；前往发布页下载对应安装包。";
 
 export type ClientPlatform = "macos" | "windows" | "linux" | "android" | "ios" | "other";
 
@@ -98,6 +100,56 @@ function getBrowserPlatform(): ClientPlatform {
   return detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 }
 
+export function ClientDownloadContent({
+  title,
+  platform,
+  onClose,
+  footer,
+}: {
+  title: string;
+  platform: ClientPlatform;
+  onClose: () => void;
+  footer?: ReactNode;
+}) {
+  const copy = getPlatformCopy(platform);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <img
+            src="/icon-192.png"
+            alt=""
+            width={44}
+            height={44}
+            className="size-11 shrink-0 rounded-2xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
+          />
+          <ModalTitle>{title}</ModalTitle>
+        </div>
+        <ModalCloseButton onClick={onClose} />
+      </div>
+
+      <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+        {CLIENT_DOWNLOAD_DESCRIPTION}
+      </p>
+
+      <div className="space-y-3 pt-1">
+        <a
+          href={CLIENT_RELEASES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onClose}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-solid)] px-4 text-sm font-medium text-white transition-[background-color] duration-150 ease-out hover:bg-[var(--brand-solid-hover)]"
+        >
+          <span>{copy.ctaLabel}</span>
+          <IconExternal size={15} />
+        </a>
+        {footer}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Standalone web-only outer overlay prompting newly signed-in browser users
  * to try the native desktop/Android client. Never renders in client-direct mode.
@@ -126,8 +178,6 @@ export function WebDownloadPrompt({
 
   if (!visible) return null;
 
-  const copy = getPlatformCopy(platform);
-
   const handleClose = () => {
     if (typeof window !== "undefined") {
       writeStorage(window.sessionStorage, SESSION_DISMISS_KEY, "1");
@@ -140,62 +190,35 @@ export function WebDownloadPrompt({
 
   return (
     <Modal onClose={handleClose} size={440}>
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <img
-              src="/icon-192.png"
-              alt=""
-              className="size-11 shrink-0 rounded-2xl object-cover shadow-xs ring-1 ring-black/8 dark:ring-white/12"
-            />
-            <div className="min-w-0">
-              <ModalTitle>体验北科教务客户端</ModalTitle>
-              <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
-                支持 macOS、Windows、Linux 与 Android
-              </p>
+      <ClientDownloadContent
+        title="体验北科教务客户端"
+        platform={platform}
+        onClose={handleClose}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-h-11 items-center md:min-h-0">
+              <Checkbox
+                label="不再提醒"
+                size="sm"
+                radius="sm"
+                checked={dontRemind}
+                onChange={(e) => {
+                  dontRemindRef.current = e.currentTarget.checked;
+                  setDontRemind(e.currentTarget.checked);
+                }}
+                styles={{
+                  body: { alignItems: "center" },
+                  label: { color: "var(--text-secondary)", fontSize: "13px", cursor: "pointer" },
+                }}
+              />
             </div>
-          </div>
-          <ModalCloseButton onClick={handleClose} />
-        </div>
-
-        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          客户端由本机直连学校，登录凭据加密保存在设备上。离线时也能查看已同步的课表。
-        </p>
-        <p className="text-xs leading-relaxed text-[var(--text-muted)]">{copy.tip}</p>
-
-        <div className="space-y-3 pt-1">
-          <a
-            href={CLIENT_RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleClose}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-medium text-white transition-[background-color] duration-150 hover:bg-[var(--brand-hover)]"
-          >
-            <span>{copy.ctaLabel}</span>
-            <IconExternal size={15} />
-          </a>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Checkbox
-              label="不再提醒"
-              size="sm"
-              radius="sm"
-              checked={dontRemind}
-              onChange={(e) => {
-                dontRemindRef.current = e.currentTarget.checked;
-                setDontRemind(e.currentTarget.checked);
-              }}
-              styles={{
-                label: { color: "var(--text-secondary)", fontSize: "13px", cursor: "pointer" },
-              }}
-            />
 
             <Button variant="outline" onClick={handleClose}>
               继续使用网页版
             </Button>
           </div>
-        </div>
-      </div>
+        }
+      />
     </Modal>
   );
 }

@@ -41,6 +41,7 @@ export function Button({
         size={38}
         radius="lg"
         className={cn(
+          "transition-[background-color,color,border-color,transform] duration-150 ease-out max-md:size-11 max-md:min-h-11 max-md:min-w-11",
           variant === "outline" &&
             "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
           variant === "ghost" &&
@@ -56,10 +57,10 @@ export function Button({
 
   const sizeClass =
     size === "sm"
-      ? "min-h-8.5 px-3 text-xs"
+      ? "min-h-8.5 px-3 text-xs max-md:h-auto max-md:min-h-11 max-md:px-3.5"
       : size === "lg"
         ? "min-h-11 px-5 text-sm font-semibold"
-        : "min-h-9.5 px-4 text-sm";
+        : "min-h-9.5 px-4 text-sm max-md:h-auto max-md:min-h-11";
 
   return (
     <MantineButton
@@ -69,7 +70,7 @@ export function Button({
       size={size === "sm" ? "xs" : size === "lg" ? "md" : "sm"}
       radius="lg"
       className={cn(
-        "shrink-0 transition-[background-color,color,border-color,transform] duration-150",
+        "shrink-0 transition-[background-color,color,border-color,transform] duration-150 ease-out",
         sizeClass,
         variant === "outline" &&
           "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-[var(--bg-hover)]",
