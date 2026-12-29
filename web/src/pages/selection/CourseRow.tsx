@@ -95,7 +95,7 @@ function CourseActions({
     <fieldset
       disabled={busy}
       aria-busy={busy}
-      className="flex min-w-0 flex-col gap-2 disabled:opacity-55 lg:shrink-0 lg:flex-row lg:items-center lg:gap-2"
+      className="relative flex min-w-0 flex-col gap-2 disabled:opacity-55 lg:shrink-0 lg:flex-row lg:items-center lg:gap-2"
     >
       <legend className="sr-only">{c.courseName}选课操作</legend>
       <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-2">

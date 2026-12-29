@@ -125,6 +125,8 @@
     border-color: var(--border-subtle);
   }
   html {
+    height: 100%;
+    overflow: hidden;
     font-family: var(--font-sans);
     text-autospace: normal;
     -webkit-tap-highlight-color: transparent;
@@ -132,11 +134,17 @@
     overscroll-behavior: none;
   }
   body {
+    height: 100%;
+    overflow: hidden;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     line-height: 1.65;
     overflow-wrap: break-word;
     overscroll-behavior: none;
+  }
+  #root {
+    height: 100%;
+    overflow: hidden;
   }
   button:not(:disabled),
   select:not(:disabled) {

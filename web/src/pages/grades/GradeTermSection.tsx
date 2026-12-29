@@ -92,11 +92,11 @@ function GradeTable({ rows, activeId, onPick }: GradeRowsProps) {
                 </Table.Td>
                 <Table.Td className="px-3 py-3.5 text-right text-xs whitespace-nowrap text-[var(--text-secondary)] tabular-nums">
                   {item.rank != null && item.rank > 0 ? (
-                    <>
+                    <span className="relative inline-block">
                       <span className="sr-only">单科排名 </span>
                       {item.rank}
                       {rankText(item)}
-                    </>
+                    </span>
                   ) : (
                     "—"
                   )}

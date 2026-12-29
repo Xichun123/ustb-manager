@@ -124,7 +124,7 @@ export default function App() {
     );
   } else {
     content = (
-      <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)]">
         <AppTopBar
           route={route}
           onNavigate={navigate}
@@ -138,7 +138,7 @@ export default function App() {
           data-scroll-container
           key={`${accountKey}:${route}:${refreshNonce}`}
           data-page={route}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
         >
           <div className={cn("app-content", getCanvasWidthClass(route))}>
             <WorkspaceSubNav
