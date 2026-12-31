@@ -157,7 +157,7 @@ type noInput = struct{}
 
 func newServerHandler(svc *app.Service, opts serverOptions, staticFS fs.FS) (http.Handler, huma.API, *apiRateLimiter) {
 	mux := http.NewServeMux()
-	cfg := huma.DefaultConfig("USTB Manager Web API", "1.1.0")
+	cfg := huma.DefaultConfig("USTB Manager Web API", "1.1.1")
 	cfg.DocsPath = ""
 	cfg.CreateHooks = nil // never inject $schema / Link headers into API responses
 	if !opts.ExposeOpenAPI {

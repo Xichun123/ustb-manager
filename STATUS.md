@@ -6,7 +6,7 @@
 - **全站 UX/UI 重塑与实机细节打磨已合入 `main`**：采用 **方案 B（Apple / macOS 通透美学 + Mantine 9）** 完成全站前端重构，清理全仓过度测试，并已修复真实环境联调中暴露的校园网校内直连与校外 WebVPN（`elib.ustb.edu.cn`）双步登录、动态验证码与多端会话接管、单列设备管理与账单布局、通知公告列表排版与居中阅读弹窗，以及安卓端安全区双重叠加导致的顶部留白问题。
 - **MyGo 运行时已升级至 `v1.0.0-beta.19` 并全面迁用原生能力**：`go.mod` 与 `web/package.json` 精确锁齐 `v1.0.0-beta.19` / `1.0.0-beta.19`；`main.go` 移除手写数据目录与 macOS 专属红绿灯坐标，全面采用原生 `App.Path(PathUserData)` / `App.SetPath`、全桌面 `TitleBarHidden` + `TitleBarHeight: 56`、`StateKey` 窗口状态持久化、单实例锁（隔离模式自动豁免）、`OnWindowAllClosed` / `OnActivate` / `OnQuit` / `OnRenderProcessGone` 生命周期、`DMABUFRendererAuto` 与严格 `mygo.Secrets` 凭据语义（仅隔离模式或平台返回 `ErrUnsupported` 时回退本地 0600 密钥文件）；前端对齐 `--mygo-titlebar-inset-left/right`、`--mygo-titlebar-height` 与 `mygo-runtime` 的 `preferences()` / `onPreferences()` 降低透明度偏好。
 - **全端验证与构建产物**：9 项架构护栏、Go 竞态单测、56 项前端核心单测、隔离网页 E2E（8 用例）、隔离 macOS 桌面 E2E（1 用例，含原生标题栏红绿灯居中目视确认）、`mygo vet` 全部通过；macOS（`build/darwin-arm64/北科教务.app` 与 `ustb-manager-1.1.0-arm64.dmg`）、Windows / Linux、Android（`build/android/ustb-manager-1.1.0.apk` / `.aab`）及网页服务端（`build/web/ustb-web*`）已全部按 `beta.19` 重建，安卓 `1.1.0` 安装包已在直连真机（`PKJ110`）完成安装与亮屏冷启动实机确认。
-- **远端与线上状态**：准备发布 **`v1.1.0`** 正式版本，推送 `main` 与 `v1.1.0` 标签触发 GitHub Actions 五端正式签名发布，并同步更新线上网页版 `https://zio.cc.cd/`。
+- **远端与线上状态**：已完成 **`v1.1.1`** 本地版本号、发版日志与发布前验证，待确认推送 `main` 与 `v1.1.1` 标签以触发 GitHub Actions 五端正式签名发布，并按需同步更新线上网页版 `https://zio.cc.cd/`。
 
 ## 关键决策
 
