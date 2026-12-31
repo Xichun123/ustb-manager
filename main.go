@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
 
@@ -239,40 +240,44 @@ func loadOrCreateLocalMasterKey(dataDir string, isolated bool) ([]byte, error) {
 
 func loadOrCreateLocalMasterKeyWithStore(dataDir string, isolated bool, secrets secretStore) ([]byte, error) {
 	const secretAccount = "master-encryption-key"
-	var keychainErr error
-	if !isolated && secrets != nil {
+	useKeyFile := isolated || secrets == nil
+	if !useKeyFile {
 		raw, err := secrets.Get(secretAccount)
-		if err == nil {
+		switch {
+		case err == nil:
 			key, kErr := storage.ParseKey(string(raw))
-			if kErr == nil {
-				return key, nil
+			if kErr != nil {
+				return nil, fmt.Errorf("系统钥匙串中的加密密钥格式无效，为保护已有数据已中止启动: %w", kErr)
 			}
-			keychainErr = fmt.Errorf("系统钥匙串中的加密密钥格式无效: %w", kErr)
-		} else if !errors.Is(err, mygo.ErrSecretNotFound) && !errors.Is(err, errors.ErrUnsupported) {
-			keychainErr = err
-			log.Printf("system credential store read fallback: %v", err)
+			return key, nil
+		case errors.Is(err, errors.ErrUnsupported):
+			// Platform has no system credential store (e.g. headless Linux without libsecret);
+			// fall back to a 0600 key file inside the app-private data directory.
+			useKeyFile = true
+		case errors.Is(err, mygo.ErrSecretNotFound), errors.Is(err, mygo.ErrSecretInvalidated):
+			// No readable key yet in the credential store; guard against rotating a key for an existing DB below.
+		default:
+			return nil, fmt.Errorf("无法读取系统钥匙串中的加密密钥（可能已锁定或缺少授权），为保护已有本地数据已中止启动: %w", err)
 		}
 	}
 
-	// Fallback (or isolated E2E test) key file inside app-private directory (0600).
 	keyFile := filepath.Join(dataDir, ".master.key")
-	if b, err := os.ReadFile(keyFile); err == nil {
-		key, kErr := storage.ParseKey(strings.TrimSpace(string(b)))
-		if kErr == nil {
-			return key, nil
+	if useKeyFile {
+		if b, err := os.ReadFile(keyFile); err == nil {
+			key, kErr := storage.ParseKey(strings.TrimSpace(string(b)))
+			if kErr == nil {
+				return key, nil
+			}
+			return nil, fmt.Errorf("本地加密密钥文件已损坏（%s），为避免覆盖已有数据已中止启动: %w", keyFile, kErr)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("读取本地加密密钥文件失败（%s）: %w", keyFile, err)
 		}
-		return nil, fmt.Errorf("本地加密密钥文件已损坏（%s），为避免覆盖已有数据已中止启动: %w", keyFile, kErr)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("读取本地加密密钥文件失败（%s）: %w", keyFile, err)
 	}
 
 	// Never silently generate a replacement master key when a local database already exists,
 	// because rotating the key permanently breaks decryption of persisted sessions and snapshots.
 	dbPath := filepath.Join(dataDir, "ustb.db")
 	if info, statErr := os.Stat(dbPath); statErr == nil && !info.IsDir() {
-		if keychainErr != nil {
-			return nil, fmt.Errorf("无法读取系统钥匙串中的加密密钥（可能已锁定或缺少授权），为保护已有本地数据已中止启动: %w", keychainErr)
-		}
 		return nil, fmt.Errorf("检测到已有本地数据库（%s）但未找到对应加密密钥，为保护已有数据已中止启动；请检查系统钥匙串授权或数据目录", dbPath)
 	}
 
@@ -285,9 +290,13 @@ func loadOrCreateLocalMasterKeyWithStore(dataDir string, isolated bool, secrets 
 		return nil, err
 	}
 
-	if !isolated && secrets != nil {
-		if err := secrets.Set(secretAccount, []byte(encoded)); err == nil {
+	if !useKeyFile {
+		err := secrets.Set(secretAccount, []byte(encoded))
+		if err == nil {
 			return key, nil
+		}
+		if !errors.Is(err, errors.ErrUnsupported) {
+			return nil, fmt.Errorf("无法将加密密钥写入系统钥匙串，已中止启动: %w", err)
 		}
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
@@ -376,23 +385,14 @@ func parseLaunchOverrides(args []string) launchOverrides {
 	return out
 }
 
-func resolveDataDir(custom string) (string, bool, error) {
-	if custom != "" {
-		return custom, true, nil
-	}
-	if dir, err := os.UserConfigDir(); err == nil && strings.TrimSpace(dir) != "" {
-		return filepath.Join(dir, "ustb-manager"), false, nil
-	}
-	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
-		return filepath.Join(home, ".ustb-manager"), false, nil
-	}
-	return "", false, errors.New("无法确定用户专属数据目录，请通过 --data-dir 或 USTB_DATA_DIR 指定私密目录")
-}
-
 // startService opens the encrypted local store and the shared application facade.
 // The returned function releases them when the app exits.
 func startService(ov launchOverrides) (*app.Service, func(), error) {
-	dataDir, isolated, err := resolveDataDir(ov.dataDir)
+	isolated := ov.dataDir != ""
+	if isolated {
+		mygo.App.SetPath(mygo.PathUserData, ov.dataDir)
+	}
+	dataDir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return nil, nil, fmt.Errorf("init data directory: %w", err)
 	}
@@ -430,12 +430,77 @@ func startService(ov launchOverrides) (*app.Service, func(), error) {
 func main() {
 	ov := parseLaunchOverrides(os.Args[1:])
 
+	// Keep isolated test/data-dir runs independent of the user's primary desktop instance.
+	if ov.dataDir == "" && !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	mygo.App.SetDMABUFRenderer(mygo.DMABUFRendererAuto)
+
 	// Binding only needs the method set; the key store and database are opened once the app is
 	// actually launching, so generating the TypeScript client never touches local secrets or data.
 	bound := &AppService{}
 	mygo.Bind(bound)
 
-	var shutdown func()
+	var (
+		mainWin      *mygo.Window
+		shutdown     func()
+		shutdownOnce sync.Once
+	)
+	runShutdown := func() {
+		shutdownOnce.Do(func() {
+			if shutdown != nil {
+				shutdown()
+			}
+		})
+	}
+	openMainWindow := func() {
+		if mainWin != nil {
+			mainWin.Restore()
+			mainWin.Show()
+			mainWin.Focus()
+			return
+		}
+		win := mygo.NewWindow(mygo.WindowOptions{
+			Title:           "北科教务",
+			URL:             "/",
+			Width:           1120,
+			Height:          760,
+			MinWidth:        380,
+			MinHeight:       560,
+			StateKey:        "main",
+			TitleBarStyle:   mygo.TitleBarHidden,
+			TitleBarHeight:  56,
+			BackgroundColor: "light-dark(#f5f5f7, #000000)",
+		})
+		mainWin = win
+		win.OnClosed(func() {
+			if mainWin == win {
+				mainWin = nil
+			}
+		})
+		win.Page().OnRenderProcessGone(func(_ string) {
+			win.Page().Reload()
+		})
+	}
+
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		if bound.svc != nil {
+			openMainWindow()
+		}
+	})
+	mygo.App.OnWindowAllClosed(func() {
+		if runtime.GOOS != "darwin" {
+			mygo.App.Quit()
+		}
+	})
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows && bound.svc != nil {
+			openMainWindow()
+		}
+	})
+	mygo.App.OnQuit(runShutdown)
+
 	mygo.App.WhenReady(func() {
 		svc, stop, err := startService(ov)
 		if err != nil {
@@ -445,25 +510,11 @@ func main() {
 		if theme, err := svc.GetTheme(context.Background()); err == nil {
 			applyNativeTheme(theme)
 		}
-		winOpts := mygo.WindowOptions{
-			Title:           "北科教务",
-			URL:             "/",
-			Width:           1120,
-			Height:          760,
-			BackgroundColor: "light-dark(#f5f5f7, #000000)",
-		}
-		if runtime.GOOS == "darwin" {
-			// Hide native title text and align macOS traffic lights inside the 56px top bar.
-			winOpts.TitleBarStyle = mygo.TitleBarHidden
-			winOpts.TrafficLightPosition = &mygo.Point{X: 20, Y: 21}
-		}
-		mygo.NewWindow(winOpts)
+		openMainWindow()
 	})
 
 	err := mygo.App.Run()
-	if shutdown != nil {
-		shutdown()
-	}
+	runShutdown()
 	if err != nil {
 		log.Fatal(err)
 	}

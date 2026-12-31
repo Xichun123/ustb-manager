@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isMyGo, onPreferences, preferences, type ThemePreferences } from "mygo-runtime";
 import { api, applyThemeToDocument, THEME_STORAGE_KEY, type ThemeMode } from "../lib/transport";
 
 function readInitialTheme(): ThemeMode {
@@ -39,6 +40,18 @@ export function useTheme() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!isMyGo()) return;
+    const applyDesktopPreferences = (prefs: ThemePreferences | undefined) => {
+      document.documentElement.toggleAttribute(
+        "data-reduce-transparency",
+        Boolean(prefs?.reduceTransparency)
+      );
+    };
+    applyDesktopPreferences(preferences());
+    return onPreferences(applyDesktopPreferences);
   }, []);
 
   useEffect(() => {

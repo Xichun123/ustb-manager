@@ -43,13 +43,19 @@ export function LoginPage({
   const directClient = api.isDirectClient();
 
   return (
-    <main className="apple-login-bg safe-top safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 py-4 sm:px-6">
+    <main
+      className="apple-login-bg safe-bottom relative flex h-dvh flex-col items-center overflow-y-auto overscroll-none px-4 pb-4 sm:px-6"
+      style={{ paddingTop: "calc(var(--safe-top) + max(1rem, var(--mygo-titlebar-height, 0px)))" }}
+    >
       <div
         aria-hidden="true"
-        className="app-drag-region fixed inset-x-0 top-0 z-0 hidden h-14 sm:block"
+        className="app-drag-region fixed inset-x-0 top-0 z-0 h-14"
       />
       {onThemeChange && (
-        <div className="app-no-drag fixed top-5 right-5 z-20 hidden sm:block">
+        <div
+          className="app-no-drag fixed top-2.5 z-20 hidden sm:block"
+          style={{ right: "calc(var(--mygo-titlebar-inset-right, 0px) + 1rem)" }}
+        >
           <ThemeMenu
             theme={theme}
             onThemeChange={onThemeChange}

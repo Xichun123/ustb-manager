@@ -73,8 +73,9 @@
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-/* MyGo Android's WebWindow already margins the WebView below the status bar and above the nav bar/IME,
-   so zero CSS safe-area insets there to prevent double top/bottom padding on Android 15+/17. */
+/* MyGo Android's WebWindow margins the WebView below the status bar and above the nav bar/IME,
+   while HostImpl does not consume WindowInsets yet; zero CSS safe-area insets there to prevent
+   double top/bottom padding on Android 15+/17. */
 :root[data-native-insets="android"] {
   --safe-top: 0px;
   --safe-bottom: 0px;
@@ -202,6 +203,11 @@
     background-color: var(--bg-glass);
     backdrop-filter: saturate(180%) blur(24px);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
+  }
+  :root[data-reduce-transparency] .apple-glass {
+    background-color: var(--bg-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .apple-surface {
     background-color: var(--bg-surface);

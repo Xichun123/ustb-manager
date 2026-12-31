@@ -72,7 +72,7 @@ export function AppTopBar({
   return (
     <header className="apple-glass app-drag-region safe-top sticky top-0 z-30 shrink-0 border-b border-[var(--border-subtle)] select-none">
       {/* Desktop 56px liquid-glass frosted navigation bar */}
-      <div className="mx-auto hidden h-14 max-w-[76rem] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 md:grid lg:px-8">
+      <div className="mx-auto hidden h-14 max-w-[76rem] grid-cols-[auto_1fr_auto] items-center gap-4 px-6 md:grid lg:grid-cols-[1fr_auto_1fr] lg:px-8">
         <div
           className="flex items-center"
           style={{
@@ -126,7 +126,13 @@ export function AppTopBar({
           )}
         </nav>
 
-        <div className="flex items-center justify-end gap-1.5">
+        <div
+          className="flex items-center justify-end gap-1.5"
+          style={{
+            paddingRight:
+              "max(0px, calc(var(--mygo-titlebar-inset-right, 0px) - max(0px, (100vw - 76rem) / 2) - 0.5rem))",
+          }}
+        >
           {authenticated && (
             <Tooltip label="快速跳转 (⌘K)" position="bottom">
               <button
@@ -150,7 +156,7 @@ export function AppTopBar({
         <button
           type="button"
           onClick={() => onNavigate(authenticated ? "today" : "wifi")}
-          style={{ paddingLeft: "var(--mygo-titlebar-inset-left, 0px)" }}
+          style={{ paddingLeft: "max(0px, calc(var(--mygo-titlebar-inset-left, 0px) - 0.25rem))" }}
           className="inline-flex min-h-11 items-center gap-2 rounded-xl pr-1 text-left transition-opacity duration-150 ease-out hover:opacity-85"
         >
           <img
@@ -165,7 +171,10 @@ export function AppTopBar({
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div
+          className="flex items-center gap-2"
+          style={{ paddingRight: "max(0px, calc(var(--mygo-titlebar-inset-right, 0px) - 0.25rem))" }}
+        >
           {appearanceMenu}
           {avatarButton}
         </div>

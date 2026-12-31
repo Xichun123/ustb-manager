@@ -98,7 +98,46 @@ func TestLoadOrCreateLocalMasterKeyAtomicWriteAndCorruptReject(t *testing.T) {
 	}
 }
 
-func TestParseLaunchOverridesIncludesWebVPNAndResolveDataDir(t *testing.T) {
+func TestLoadOrCreateLocalMasterKeyStrictSecretsFallback(t *testing.T) {
+	// 1. Keychain write error on a supported platform must fail instead of falling back to plaintext disk key.
+	dirFail := t.TempDir()
+	failStore := &fakeSecretStore{getErr: mygo.ErrSecretNotFound, setErr: errors.New("keychain denied")}
+	if _, err := loadOrCreateLocalMasterKeyWithStore(dirFail, false, failStore); err == nil || !strings.Contains(err.Error(), "已中止启动") {
+		t.Fatalf("expected abort on keychain write failure, got %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dirFail, ".master.key")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("must not write .master.key when keychain is supported but failed")
+	}
+
+	// 2. ErrUnsupported (e.g. headless Linux without libsecret) falls back cleanly to 0600 .master.key.
+	dirUnsupported := t.TempDir()
+	unsupportedStore := &fakeSecretStore{getErr: errors.ErrUnsupported, setErr: errors.ErrUnsupported}
+	key1, err := loadOrCreateLocalMasterKeyWithStore(dirUnsupported, false, unsupportedStore)
+	if err != nil || len(key1) != 32 {
+		t.Fatalf("expected .master.key fallback on ErrUnsupported, got len=%d err=%v", len(key1), err)
+	}
+	key2, err := loadOrCreateLocalMasterKeyWithStore(dirUnsupported, false, unsupportedStore)
+	if err != nil || !bytes.Equal(key1, key2) {
+		t.Fatalf("expected stable reloaded key on ErrUnsupported, got err=%v", err)
+	}
+
+	// 3. Native Secrets store happy path writes directly to keychain without creating .master.key.
+	dirNative := t.TempDir()
+	nativeStore := &fakeSecretStore{getErr: mygo.ErrSecretNotFound}
+	keyN1, err := loadOrCreateLocalMasterKeyWithStore(dirNative, false, nativeStore)
+	if err != nil || len(keyN1) != 32 || nativeStore.setHit != 1 {
+		t.Fatalf("native secrets create failed: len=%d setHit=%d err=%v", len(keyN1), nativeStore.setHit, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dirNative, ".master.key")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("must not create .master.key when native secrets succeeded")
+	}
+	keyN2, err := loadOrCreateLocalMasterKeyWithStore(dirNative, false, nativeStore)
+	if err != nil || !bytes.Equal(keyN1, keyN2) {
+		t.Fatalf("native secrets reload mismatch: err=%v", err)
+	}
+}
+
+func TestParseLaunchOverridesAndNativePathIsolation(t *testing.T) {
 	t.Setenv("USTB_WIFI_WEBVPN_URL", "https://env-webvpn.local")
 	ovEnv := parseLaunchOverrides(nil)
 	if ovEnv.wifiWebVPNURL != "https://env-webvpn.local" {
@@ -118,12 +157,12 @@ func TestParseLaunchOverridesIncludesWebVPNAndResolveDataDir(t *testing.T) {
 		t.Fatalf("unexpected parsed overrides: %+v", ovFlag)
 	}
 
-	customDir, isolated, err := resolveDataDir("/custom/dir")
-	if err != nil || !isolated || customDir != "/custom/dir" {
-		t.Fatalf("custom resolveDataDir: dir=%q isolated=%v err=%v", customDir, isolated, err)
-	}
-	defDir, defIsolated, err := resolveDataDir("")
-	if err != nil || defIsolated || defDir == "" || strings.HasPrefix(defDir, os.TempDir()) {
-		t.Fatalf("default resolveDataDir must be private user dir, got dir=%q isolated=%v err=%v", defDir, defIsolated, err)
+	isolatedDir := t.TempDir()
+	mygo.App.SetPath(mygo.PathUserData, isolatedDir)
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+
+	gotDir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil || gotDir != isolatedDir {
+		t.Fatalf("native App.Path(PathUserData) override mismatch: dir=%q err=%v", gotDir, err)
 	}
 }
